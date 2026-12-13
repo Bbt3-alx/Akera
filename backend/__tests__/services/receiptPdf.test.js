@@ -1,11 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, jest } from "@jest/globals";
 import QRCode from "qrcode";
 import { generateReceiptPdf } from "../../utils/generateReceiptPdf.js";
 
-it("embeds the public token URL rather than the receipt number in the PDF QR", async () => {
+it("renders the public token QR in memory without writing uncommitted files", async () => {
   const directory = mkdtempSync(join(tmpdir(), "akera-qr-"));
   const verificationToken = "v2." + "b".repeat(64);
   try {
@@ -15,7 +15,7 @@ it("embeds the public token URL rather than the receipt number in the PDF QR", a
       BASE_URL: "https://akera.example/",
     });
     const encodeQr = jest.spyOn(QRCode, "toDataURL");
-    const pdfPath = await generateReceiptPdf({
+    const pdf = await generateReceiptPdf({
       receiptNumber: "RCPT-A8F23C-000012",
       verificationToken,
       company: { name: "Test company" },
@@ -33,7 +33,9 @@ it("embeds the public token URL rather than the receipt number in the PDF QR", a
     expect(encodeQr).toHaveBeenCalledWith(
       "https://akera.example/api/v1/receipts/verify/" + verificationToken,
     );
-    expect(readFileSync(pdfPath).subarray(0, 5).toString()).toBe("%PDF-");
+    expect(readdirSync(directory)).toEqual([]);
+    expect(Buffer.isBuffer(pdf)).toBe(true);
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   } finally {
     jest.restoreAllMocks();
     rmSync(directory, { recursive: true, force: true });

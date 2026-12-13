@@ -18,6 +18,7 @@ describe("receipt serializer", () => {
       },
       signatureHash: "signature-hash",
       pdfPath: "private/receipts/receipt-1.pdf",
+      pdfData: Buffer.from("private PDF"),
       generatedBy: "manager-1",
       createdAt: "2026-06-11T18:00:00.000Z",
       updatedAt: "2026-06-11T18:01:00.000Z",

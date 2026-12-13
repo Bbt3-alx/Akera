@@ -87,6 +87,20 @@ it.each([
   expect(response.body).toEqual(pdf);
 });
 
+it("serves the stored bytes only after the transaction access check", async () => {
+  Receipt.collection.findOne.mockResolvedValue({
+    _id: receipt._id, company, transaction: transaction._id, receiptNumber: "R-1", pdfData: pdf,
+  });
+  await download({ user: otherUser }).expect(404, notFound);
+  expect(Receipt.collection.findOne).toHaveBeenCalledTimes(1);
+  const response = await download()
+    .expect(200)
+    .expect("Content-Type", /application\/pdf/)
+    .expect("Content-Disposition", /attachment/)
+    .expect("Cache-Control", "private, no-store");
+  expect(response.body).toEqual(pdf);
+});
+
 it("hides another partner's receipt in the same company", async () => {
   await download({ user: otherUser }).expect(404, notFound);
 });

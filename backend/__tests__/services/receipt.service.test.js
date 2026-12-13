@@ -3,9 +3,7 @@ import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
 jest.mock("../../utils/generateReceiptPdf.js", () => ({
-  generateReceiptPdf: jest.fn(async ({ receiptNumber }) =>
-    `/tmp/receipt-${receiptNumber}.pdf`
-  ),
+  generateReceiptPdf: jest.fn(async () => Buffer.from("%PDF-mock")),
 }));
 
 import Company from "../../models/Company.js";
@@ -69,6 +67,8 @@ describe("receipt service", () => {
         session: "session-1",
       });
       const { verificationToken } = generateReceiptPdf.mock.calls[i][0];
+      expect(receipt.pdfData).toEqual(Buffer.from("%PDF-mock"));
+      expect(receipt.pdfPath).toBeUndefined();
       expect(verificationToken).toMatch(/^v2\.[a-f0-9]{64}$/);
       expect(receipt.verificationTokenHash).toBe(
         createHash("sha256").update(verificationToken).digest("hex"),

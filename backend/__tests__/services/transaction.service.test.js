@@ -2,9 +2,7 @@ import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
 jest.mock("../../utils/generateReceiptPdf.js", () => ({
-  generateReceiptPdf: jest.fn(async ({ receiptNumber }) =>
-    `/tmp/receipt-${receiptNumber}.pdf`
-  ),
+  generateReceiptPdf: jest.fn(async () => Buffer.from("%PDF-mock")),
 }));
 
 import { ACCOUNTS } from "../../constants/accounts.js";

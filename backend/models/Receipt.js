@@ -39,9 +39,14 @@ const receiptSchema = new Schema(
       select: false,
     },
 
-    pdfPath: {
-      type: String,
-      required: true,
+    // Existing receipts still point to a file. New PDFs commit with the payment.
+    pdfPath: String,
+    pdfData: {
+      type: Buffer,
+      select: false,
+      required() {
+        return !this.pdfPath;
+      },
     },
 
     generatedBy: {

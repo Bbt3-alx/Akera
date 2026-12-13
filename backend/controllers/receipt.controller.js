@@ -31,7 +31,20 @@ export const downloadReceipt = async (req, res) => {
     return res.status(404).json({ success: false, message: "Not found" });
   }
 
-  res.download(receipt.pdfPath, {
-    headers: { "Cache-Control": "private, no-store" },
-  });
+  res.set("Cache-Control", "private, no-store");
+  if (receipt.pdfPath) {
+    return res.download(receipt.pdfPath, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
+
+  // Fetch the private bytes only for the authorized company and transaction.
+  const stored = await Receipt.findOne(
+    { _id: receipt._id, company: companyId, transaction: receipt.transaction },
+    "receiptNumber pdfData",
+  );
+  if (!stored?.pdfData?.length) {
+    return res.status(404).json({ success: false, message: "Not found" });
+  }
+  return res.attachment(`receipt-${stored.receiptNumber}.pdf`).send(stored.pdfData);
 };

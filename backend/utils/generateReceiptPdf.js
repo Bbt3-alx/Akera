@@ -1,6 +1,5 @@
 import PDFDocument from "pdfkit";
-import fs from "fs";
-import path from "path";
+import { buffer } from "node:stream/consumers";
 import QRcode from "qrcode";
 
 export async function generateReceiptPdf({
@@ -10,24 +9,11 @@ export async function generateReceiptPdf({
   company,
   branding,
   signatureHash,
-}
-) {
-  const receiptsDir = path.join(process.cwd(), "uploads", "receipts");
-
-  if(!fs.existsSync(receiptsDir)) {
-    fs.mkdirSync(receiptsDir, {recursive: true});
-  }
-
-  const fileName = `receipt-${receiptNumber}.pdf`;
-  const filePath = path.join(receiptsDir, fileName);
-
+}) {
   const doc = new PDFDocument({
     size: "A4",
     margin: 50,
   });
-
-  const stream = fs.createWriteStream(filePath);
-  doc.pipe(stream);
 
   // QR verification
   const baseUrl = (process.env.BASE_URL || process.env.API_URL || "http://localhost:3000")
@@ -99,9 +85,6 @@ export async function generateReceiptPdf({
 
   doc.end();
 
-  return new Promise((resolve) => {
-    stream.on("finish", () => {
-      resolve(filePath)
-    })
-  });
+  // MongoDB can retry the payment callback. Keep each render private until commit.
+  return buffer(doc);
 }

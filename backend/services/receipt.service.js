@@ -175,7 +175,7 @@ async function createReceiptAttempt({
   if (numberAlreadyExists) return null;
 
   const verificationToken = "v2." + randomBytes(32).toString("hex");
-  const pdfPath = await generateReceiptPdf({
+  const pdfData = await generateReceiptPdf({
     verificationToken,
     receiptNumber,
     snapshot,
@@ -194,7 +194,7 @@ async function createReceiptAttempt({
           snapshot,
           signatureHash,
           verificationTokenHash: hashVerificationToken(verificationToken),
-          pdfPath,
+          pdfData,
           generatedBy: managerId,
         },
       ],
