@@ -67,6 +67,32 @@ This application is targeted at:
    npm start
    ```
 
+## Verifying a checkout
+
+Run these commands from the repository root with Node.js 24.14.1 and npm 11.
+Use a clean checkout without a local `.env`. No production database or credentials
+are needed. The first run downloads MongoDB 7.0.26 for disposable local replica sets.
+
+```sh
+npm ci
+npm ci --prefix frontend
+npm run verify
+```
+
+The [Akera verification workflow](.github/workflows/ci.yml) runs on pushes and pull
+requests. It stops on the first failed command. To repeat a single stage, run
+the corresponding command below.
+
+| Command | Coverage |
+| --- | --- |
+| `npm test` | Backend Jest tests and frontend Vitest tests |
+| `npm run test:integration` | MongoDB ledger, access control, idempotency and payment atomicity |
+| `npm run test:contract` | Frontend API client against Express over loopback, including sign-in, company switching, transfer, payment and PDF download |
+| `npm run lint --prefix frontend` | Frontend ESLint checks |
+| `npm run build --prefix frontend` | TypeScript checks and Vite production build |
+
+The workflow has read-only repository access. It does not merge or deploy.
+
 ## API Documentation
 For complete API documentation, visit: [API Documentation.](https://akera.onrender.com/api-docs/)
 

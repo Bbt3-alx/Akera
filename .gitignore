@@ -43,7 +43,6 @@ build/Release
 # Dependency directories
 node_modules/
 jspm_packages/
-package-lock.json
 
 # Snowpack dependency directory (https://snowpack.dev/)
 web_modules/
@@ -136,9 +135,9 @@ uploads
 docs/
 !/docs/
 /docs/*
-docs
 !/docs/domain/
-!/docs/domain/**
+/docs/domain/*
+!/docs/domain/correspondent-collection.md
 !/docs/qa/
 !/docs/qa/**
 !backend/__tests__/docs/
