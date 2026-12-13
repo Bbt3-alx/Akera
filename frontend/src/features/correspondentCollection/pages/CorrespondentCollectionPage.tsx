@@ -95,7 +95,7 @@ export function CorrespondentCollectionPage() {
     Boolean(isManager || isPartner),
   )
   const transactionsQuery = useCorrespondentTransactions(
-    {
+    activeTab === 'overview' ? undefined : {
       ...LIST_PARAMS,
       correspondentMembershipId:
         isManager && transactionFilters.correspondentMembershipId
@@ -105,10 +105,12 @@ export function CorrespondentCollectionPage() {
       status: transactionFilters.status || undefined,
     },
     Boolean(isManager || isPartner),
+    activeTab === 'overview',
   )
   const withdrawalsQuery = useCorrespondentWithdrawals(
-    LIST_PARAMS,
+    activeTab === 'overview' ? undefined : LIST_PARAMS,
     Boolean(isManager || isPartner),
+    activeTab === 'overview',
   )
   const modificationRequestsQuery = useCorrespondentModificationRequests(
     LIST_PARAMS,
@@ -191,7 +193,7 @@ export function CorrespondentCollectionPage() {
       {isManager && activeTab === 'overview' ? (
         <OverviewSection overview={overview} />
       ) : null}
-      {isManager && activeTab === 'pay-by-code' ? <PayByCodeSection /> : null}
+      {isManager && activeTab === 'pay-by-code' ? <PayByCodeSection key={activeCompanyId} /> : null}
       {isManager && activeTab === 'transactions' ? (
         <TransactionsSection
           correspondents={correspondents}
@@ -515,25 +517,56 @@ function CreateTransactionSection({
   )
 }
 
+function paymentIdentity(tx: CorrespondentTransaction) {
+  return JSON.stringify([tx.id, tx.transactionCode, tx.beneficiaryName, tx.beneficiaryPhone,
+    tx.payoutAmount, tx.payoutCurrency, tx.status])
+}
+
 function PayByCodeSection() {
   const [codeInput, setCodeInput] = useState('')
   const [lookupCode, setLookupCode] = useState('')
-  const [transactionPin, setTransactionPin] = useState('')
-  const [success, setSuccess] = useState<string | null>(null)
   const transactionQuery = useCorrespondentTransaction(lookupCode, Boolean(lookupCode))
-  const payTransaction = usePayCorrespondentTransactionByCode()
-  const transaction = transactionQuery.data
+  const transaction = transactionQuery.error ? undefined : transactionQuery.data
 
   const onLookup = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setSuccess(null)
     setLookupCode(codeInput.trim())
   }
+
+  return (
+    <section className="space-y-4">
+      <PanelTitle>Payer par code</PanelTitle>
+      <form className="flex max-w-2xl flex-col gap-3 sm:flex-row" onSubmit={onLookup}>
+        <TextField
+          label={CORRESPONDENT_UI_TEXT.transactionCode}
+          onChange={(code) => {
+            setCodeInput(code)
+            setLookupCode('')
+          }}
+          required
+          value={codeInput}
+        />
+        <SubmitButton disabled={!codeInput.trim() || transactionQuery.isFetching}>
+          Rechercher
+        </SubmitButton>
+      </form>
+      <QueryErrors errors={[transactionQuery.error]} />
+      {transaction && lookupCode && codeInput.trim() === lookupCode ? (
+        <PaymentResult key={paymentIdentity(transaction)} transaction={transaction} />
+      ) : null}
+    </section>
+  )
+}
+
+export function PaymentResult({ transaction }: { transaction: CorrespondentTransaction }) {
+  const [transactionPin, setTransactionPin] = useState('')
+  const [success, setSuccess] = useState<string | null>(null)
+  const payTransaction = usePayCorrespondentTransactionByCode()
 
   const onPay = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    if (!transaction) {
+    if (transaction.status !== 'pending' || !transactionPin || payTransaction.isPending) {
       return
     }
 
@@ -553,50 +586,33 @@ function PayByCodeSection() {
   }
 
   return (
-    <section className="space-y-4">
-      <PanelTitle>Payer par code</PanelTitle>
-      <form className="flex max-w-2xl flex-col gap-3 sm:flex-row" onSubmit={onLookup}>
-        <TextField
+    <section className="rounded border border-slate-200 bg-white p-4 shadow-sm">
+      <dl className="grid gap-3 text-sm md:grid-cols-2">
+        <Detail
           label={CORRESPONDENT_UI_TEXT.transactionCode}
-          onChange={setCodeInput}
-          required
-          value={codeInput}
+          value={transaction.transactionCode}
         />
-        <SubmitButton disabled={!codeInput.trim() || transactionQuery.isFetching}>
-          Rechercher
-        </SubmitButton>
-      </form>
-      <QueryErrors errors={[transactionQuery.error]} />
-      {transaction ? (
-        <section className="rounded border border-slate-200 bg-white p-4 shadow-sm">
-          <dl className="grid gap-3 text-sm md:grid-cols-2">
-            <Detail
-              label={CORRESPONDENT_UI_TEXT.transactionCode}
-              value={transaction.transactionCode}
-            />
-            <Detail label="Correspondant" value={transaction.correspondentName ?? transaction.correspondentEmail ?? 'Correspondant sans nom'} />
-            <Detail label="Bénéficiaire" value={transaction.beneficiaryName} />
-            <Detail label="Montant à payer" value={formatCorrespondentAmount(transaction.payoutAmount, transaction.payoutCurrency)} />
-            <Detail label="Fonds détenus" value={formatCorrespondentAmount(transaction.amount, transaction.currency)} />
-            {getTransactionRateLabel(transaction) ? (
-              <Detail label="Taux utilisé" value={getTransactionRateLabel(transaction)} />
-            ) : null}
-            <Detail label="Statut" value={getTransactionStatusLabel(transaction.status)} />
-          </dl>
-          <p className="mt-3 text-sm text-slate-600">
-            {getTransactionStatusMessage(transaction.status)}
-          </p>
-          {transaction.status === 'pending' ? (
-            <form className="mt-4 flex max-w-xl flex-col gap-3 sm:flex-row" onSubmit={onPay}>
-              <PinField onChange={setTransactionPin} value={transactionPin} />
-              <SubmitButton disabled={payTransaction.isPending || !transactionPin}>
-                Confirmer le paiement
-              </SubmitButton>
-            </form>
-          ) : null}
-          <FormFeedback error={payTransaction.error} success={success} />
-        </section>
+        <Detail label="Correspondant" value={transaction.correspondentName ?? transaction.correspondentEmail ?? 'Correspondant sans nom'} />
+        <Detail label="Bénéficiaire" value={transaction.beneficiaryName} />
+        <Detail label="Montant à payer" value={formatCorrespondentAmount(transaction.payoutAmount, transaction.payoutCurrency)} />
+        <Detail label="Fonds détenus" value={formatCorrespondentAmount(transaction.amount, transaction.currency)} />
+        {getTransactionRateLabel(transaction) ? (
+          <Detail label="Taux utilisé" value={getTransactionRateLabel(transaction)} />
+        ) : null}
+        <Detail label="Statut" value={getTransactionStatusLabel(transaction.status)} />
+      </dl>
+      <p className="mt-3 text-sm text-slate-600">
+        {getTransactionStatusMessage(transaction.status)}
+      </p>
+      {transaction.status === 'pending' ? (
+        <form className="mt-4 flex max-w-xl flex-col gap-3 sm:flex-row" onSubmit={onPay}>
+          <PinField onChange={setTransactionPin} value={transactionPin} />
+          <SubmitButton disabled={payTransaction.isPending || !transactionPin}>
+            Confirmer le paiement
+          </SubmitButton>
+        </form>
       ) : null}
+      <FormFeedback error={payTransaction.error} success={success} />
     </section>
   )
 }
@@ -716,6 +732,7 @@ export function TransactionsSection({
 
           {selectedTransaction ? (
             <TransactionDetailPanel
+              key={paymentIdentity(selectedTransaction)}
               isManager={isManager}
               transaction={selectedTransaction}
             />

@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { invalidateCompanyDashboard } from '../dashboard/hooks.ts'
+import { loadOverview } from '../../shared/api/overview.ts'
+import { companyCashKeys } from '../companyCash/hooks.ts'
+import { transactionKeys } from '../transactions/hooks.ts'
 import { useCompaniesStore } from '../companies/store.ts'
 import {
   cancelCorrespondentTransaction,
@@ -120,12 +123,16 @@ export function useCorrespondents(
 export function useCorrespondentTransactions(
   params?: CorrespondentListParams,
   enabled = true,
+  overview = false,
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
+  const key = correspondentCollectionKeys.transactionList(activeCompanyId, params)
 
   return useQuery({
-    queryKey: correspondentCollectionKeys.transactionList(activeCompanyId, params),
-    queryFn: () => listCorrespondentTransactions(params),
+    queryKey: overview ? [...key, 'overview'] : key,
+    queryFn: ({ signal }) => overview
+      ? loadOverview((page) => listCorrespondentTransactions({ ...params, page, limit: 100 }), signal)
+      : listCorrespondentTransactions(params),
     enabled: Boolean(activeCompanyId && enabled),
   })
 }
@@ -146,12 +153,16 @@ export function useCorrespondentTransaction(code?: string, enabled = true) {
 export function useCorrespondentWithdrawals(
   params?: CorrespondentListParams,
   enabled = true,
+  overview = false,
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
+  const key = correspondentCollectionKeys.withdrawalList(activeCompanyId, params)
 
   return useQuery({
-    queryKey: correspondentCollectionKeys.withdrawalList(activeCompanyId, params),
-    queryFn: () => listCorrespondentWithdrawals(params),
+    queryKey: overview ? [...key, 'overview'] : key,
+    queryFn: ({ signal }) => overview
+      ? loadOverview((page) => listCorrespondentWithdrawals({ ...params, page, limit: 100 }), signal)
+      : listCorrespondentWithdrawals(params),
     enabled: Boolean(activeCompanyId && enabled),
   })
 }
@@ -196,6 +207,18 @@ export function useCreateCorrespondentTransaction() {
   })
 }
 
+export async function invalidatePayment(
+  queryClient: ReturnType<typeof useQueryClient>,
+  activeCompanyId: ActiveCompanyId,
+) {
+  if (!activeCompanyId) return
+  await Promise.all([
+    invalidateCorrespondentState(queryClient, activeCompanyId),
+    queryClient.invalidateQueries({ queryKey: companyCashKeys.current(activeCompanyId) }),
+    queryClient.invalidateQueries({ queryKey: transactionKeys.trialBalance(activeCompanyId) }),
+  ])
+}
+
 export function usePayCorrespondentTransactionByCode() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
@@ -206,7 +229,7 @@ export function usePayCorrespondentTransactionByCode() {
       payload,
     }: CodeMutationVariables<PayCorrespondentTransactionPayload>) =>
       payCorrespondentTransactionByCode(code, payload),
-    onSuccess: async () => invalidateCorrespondentState(queryClient, activeCompanyId),
+    onSuccess: () => invalidatePayment(queryClient, activeCompanyId),
   })
 }
 
@@ -220,7 +243,7 @@ export function usePayCorrespondentTransactionById() {
       payload,
     }: IdMutationVariables<PayCorrespondentTransactionPayload>) =>
       payCorrespondentTransactionById(id, payload),
-    onSuccess: async () => invalidateCorrespondentState(queryClient, activeCompanyId),
+    onSuccess: () => invalidatePayment(queryClient, activeCompanyId),
   })
 }
 

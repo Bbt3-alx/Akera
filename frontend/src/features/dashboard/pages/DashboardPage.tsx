@@ -73,8 +73,6 @@ const STATUS_STYLES: Record<string, string> = {
   reversing: 'bg-purple-50 text-purple-700 ring-purple-200',
   reversed: 'bg-slate-100 text-slate-700 ring-slate-200',
 }
-const REMOTE_DASHBOARD_LIST_PARAMS = { page: 1, limit: 50 } as const
-const CORRESPONDENT_DASHBOARD_LIST_PARAMS = { page: 1, limit: 50 } as const
 const EMPTY_REMOTE_AGENT_GROUPS: RemoteAgentGroup[] = []
 const EMPTY_REMOTE_AGENT_OPERATIONS: RemoteAgentOperation[] = []
 const EMPTY_CORRESPONDENTS: CorrespondentSummary[] = []
@@ -260,12 +258,14 @@ function CorrespondentDashboard({
     Boolean(isManager || isPartner),
   )
   const transactionsQuery = useCorrespondentTransactions(
-    CORRESPONDENT_DASHBOARD_LIST_PARAMS,
+    undefined,
     Boolean(isManager || isPartner),
+    true,
   )
   const withdrawalsQuery = useCorrespondentWithdrawals(
-    CORRESPONDENT_DASHBOARD_LIST_PARAMS,
+    undefined,
     Boolean(isManager || isPartner),
+    true,
   )
   const correspondents = correspondentsQuery.data ?? EMPTY_CORRESPONDENTS
   const transactions =
@@ -520,13 +520,15 @@ function RemoteAgentDashboard({
     Boolean(isManager || isEmployee),
   )
   const managerGroupsQuery = useRemoteAgentGroups(
-    REMOTE_DASHBOARD_LIST_PARAMS,
+    undefined,
     isManager,
+    true,
   )
   const myGroupsQuery = useMyRemoteAgentGroups(isEmployee)
   const operationsQuery = useRemoteAgentOperations(
-    REMOTE_DASHBOARD_LIST_PARAMS,
+    undefined,
     Boolean(isManager || isEmployee),
+    true,
   )
   const groups = isManager
     ? managerGroupsQuery.data?.data ?? EMPTY_REMOTE_AGENT_GROUPS

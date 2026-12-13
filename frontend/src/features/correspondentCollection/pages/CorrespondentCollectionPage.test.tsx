@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -74,6 +77,7 @@ vi.mock('../hooks.ts', () => ({
 
 import {
   CorrespondentCollectionPage,
+  PaymentResult,
   WithdrawalSuccessCard,
 } from './CorrespondentCollectionPage.tsx'
 
@@ -309,6 +313,57 @@ describe('CorrespondentCollectionPage', () => {
     expect(html).not.toContain('Filtrer par correspondant')
   })
 
+  it.each(['pay-by-code', 'transactions'])('clears authorization when changing beneficiary in %s', async (tab) => {
+    const first = createTransaction()
+    const second = createTransaction({ id: 'tx-2', transactionCode: 'TX-99210454', beneficiaryName: 'Fatou' })
+    mocks.useMe.mockReturnValue({ data: { memberships: [createMembership('manager')] } })
+    mocks.useCorrespondentTransactions.mockReturnValue({ data: { data: [first, second] } })
+    mocks.useCorrespondentTransaction.mockImplementation((code) => ({
+      data: [first, second].find((tx) => tx.transactionCode === code),
+    }))
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    const pin = () => container.querySelector<HTMLInputElement>('input[type=password]')!
+    const enter = (input: HTMLInputElement, value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const click = (text: string) => act(() => {
+      Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes(text))!.click()
+    })
+    try {
+      await act(async () => root.render(
+        <MemoryRouter initialEntries={['/app/correspondent-collections?tab=' + tab]}>
+          <CorrespondentCollectionPage />
+        </MemoryRouter>,
+      ))
+      const code = container.querySelector<HTMLInputElement>('#code-transaction')!
+      if (tab === 'pay-by-code') {
+        await enter(code, first.transactionCode)
+        await click('Rechercher')
+      }
+      await enter(pin(), '123456')
+      expect(pin().value).toBe('123456')
+      if (tab === 'pay-by-code') {
+        await enter(code, second.transactionCode)
+        expect(container.textContent).not.toContain('Confirmer le paiement')
+        expect(container.textContent).not.toContain('Kadidia')
+        await click('Rechercher')
+      } else {
+        await click('Fatou')
+      }
+      expect(container.textContent).toContain('Fatou')
+      expect(pin().value).toBe('')
+      expect(pin().closest('form')!.querySelector('button')!.disabled).toBe(true)
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('shows payout amount first and contextual status message in pay-by-code', () => {
     mocks.useMe.mockReturnValue({
       data: {
@@ -316,17 +371,11 @@ describe('CorrespondentCollectionPage', () => {
       },
       isLoading: false,
     })
-    mocks.useCorrespondentTransaction.mockReturnValue({
-      data: createTransaction({
-        rateValue: 82000,
-        rateBaseAmount: 5000,
-        status: 'paid',
-      }),
-      error: null,
-      isFetching: false,
-    })
-
-    const html = renderPage('/app/correspondent-collections?tab=pay-by-code')
+    const html = renderToString(<PaymentResult transaction={createTransaction({
+      rateValue: 82000,
+      rateBaseAmount: 5000,
+      status: 'paid',
+    })} />)
 
     expectInOrder(html, [
       'Montant à payer',

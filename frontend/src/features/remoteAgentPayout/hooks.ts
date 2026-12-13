@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { invalidateCompanyDashboard } from '../dashboard/hooks.ts'
+import { loadOverview } from '../../shared/api/overview.ts'
 import { useCompaniesStore } from '../companies/store.ts'
 import {
   addRemoteAgentGroupMember,
@@ -92,12 +93,16 @@ export const remoteAgentPayoutKeys = {
 export function useRemoteAgentGroups(
   params?: RemoteAgentListParams,
   enabled = true,
+  overview = false,
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
+  const key = remoteAgentPayoutKeys.groupList(activeCompanyId, params)
 
   return useQuery({
-    queryKey: remoteAgentPayoutKeys.groupList(activeCompanyId, params),
-    queryFn: () => listRemoteAgentGroups(params),
+    queryKey: overview ? [...key, 'overview'] : key,
+    queryFn: ({ signal }) => overview
+      ? loadOverview((page) => listRemoteAgentGroups({ ...params, page, limit: 100 }), signal)
+      : listRemoteAgentGroups(params),
     enabled: Boolean(activeCompanyId && enabled),
   })
 }
@@ -158,12 +163,16 @@ export function useRemoteAgentPayouts(
 export function useRemoteAgentOperations(
   params?: RemoteAgentOperationListParams,
   enabled = true,
+  overview = false,
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
+  const key = remoteAgentPayoutKeys.operationList(activeCompanyId, params)
 
   return useQuery({
-    queryKey: remoteAgentPayoutKeys.operationList(activeCompanyId, params),
-    queryFn: () => listRemoteAgentOperations(params),
+    queryKey: overview ? [...key, 'overview'] : key,
+    queryFn: ({ signal }) => overview
+      ? loadOverview((page) => listRemoteAgentOperations({ ...params, page, limit: 100 }), signal)
+      : listRemoteAgentOperations(params),
     enabled: Boolean(activeCompanyId && enabled),
   })
 }
