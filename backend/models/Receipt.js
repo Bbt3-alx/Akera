@@ -31,6 +31,14 @@ const receiptSchema = new Schema(
       required: true,
     },
 
+    // Legacy receipts have no token. Never expose the digest in normal reads.
+    verificationTokenHash: {
+      type: String,
+      unique: true,
+      sparse: true,
+      select: false,
+    },
+
     pdfPath: {
       type: String,
       required: true,

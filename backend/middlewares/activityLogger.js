@@ -1,4 +1,5 @@
 import morgan from "morgan";
+import { redactReceiptUrl } from "../utils/redactReceiptUrl.js";
 
 const REDACTED_VALUE = "[REDACTED]";
 const SENSITIVE_BODY_KEYS = new Set(
@@ -28,7 +29,7 @@ export function formatActivityLog(tokens, req, res) {
   return [
     `[${new Date().toISOString()}]`,
     tokens.method(req, res),
-    tokens.url(req, res),
+    redactReceiptUrl(tokens.url(req, res)),
     tokens.status(req, res),
     `${tokens["response-time"](req, res)}ms`,
     `User: ${req.user?.id || "anonymous"}`,

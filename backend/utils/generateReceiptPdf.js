@@ -5,6 +5,7 @@ import QRcode from "qrcode";
 
 export async function generateReceiptPdf({
   receiptNumber,
+  verificationToken,
   snapshot,
   company,
   branding,
@@ -29,7 +30,9 @@ export async function generateReceiptPdf({
   doc.pipe(stream);
 
   // QR verification
-  const verificationUrl = `${process.env.BASE_URL}/api/v1/receipts/verify/${receiptNumber}`;
+  const baseUrl = (process.env.BASE_URL || process.env.API_URL || "http://localhost:3000")
+    .replace(/\/+$/, "");
+  const verificationUrl = `${baseUrl}/api/v1/receipts/verify/${verificationToken}`;
   const qrImage = await QRcode.toDataURL(verificationUrl);
 
   // Header with company branding

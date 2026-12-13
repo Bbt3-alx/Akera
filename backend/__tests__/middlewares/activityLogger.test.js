@@ -70,6 +70,14 @@ describe("activity logger", () => {
     });
   });
 
+  it("omits receipt verification references and query strings from logs", () => {
+    const tokens = createTokens();
+    tokens.url = () => "/api/v1/receipts/verify/v2.private?source=private";
+    const logLine = formatActivityLog(tokens, {}, {});
+    expect(logLine).toContain("/api/v1/receipts/verify/[REDACTED]");
+    expect(logLine).not.toContain("private");
+  });
+
   it("formats activity logs with a redacted body", () => {
     const tokens = createTokens();
     const req = {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
@@ -48,6 +49,34 @@ describe("receipt service", () => {
     expect(receiptA.receiptNumber).toBe("RCPT-A8F23C-000001");
     expect(receiptB.receiptNumber).toBe("RCPT-B7E91D-000001");
     expect(receiptA.receiptNumber).not.toBe(receiptB.receiptNumber);
+  });
+
+  it("passes a fresh random reference to each PDF and stores only its digest", async () => {
+    const companyId = new mongoose.Types.ObjectId();
+    mockCompanyLookup();
+    jest.spyOn(Receipt, "findOne").mockReturnValue(createSessionQuery(null));
+    jest.spyOn(CompanyBranding, "findOneAndUpdate")
+      .mockResolvedValueOnce({ receiptCounter: 1 })
+      .mockResolvedValueOnce({ receiptCounter: 2 });
+    jest.spyOn(Receipt, "create").mockImplementation(createReceiptDocument);
+
+    const references = new Set();
+    for (let i = 0; i < 2; i += 1) {
+      const receipt = await generateReceipt({
+        transaction: createTransaction({ companyId }),
+        companyId,
+        managerId: new mongoose.Types.ObjectId(),
+        session: "session-1",
+      });
+      const { verificationToken } = generateReceiptPdf.mock.calls[i][0];
+      expect(verificationToken).toMatch(/^v2\.[a-f0-9]{64}$/);
+      expect(receipt.verificationTokenHash).toBe(
+        createHash("sha256").update(verificationToken).digest("hex"),
+      );
+      expect(JSON.stringify(receipt)).not.toContain(verificationToken);
+      references.add(verificationToken);
+    }
+    expect(references.size).toBe(2);
   });
 
   it("returns an existing receipt for a repeated transaction without incrementing the counter", async () => {
@@ -123,6 +152,14 @@ describe("receipt service", () => {
     expect(receipt.receiptNumber).toBe("RCPT-A8F23C-000002");
     expect(CompanyBranding.findOneAndUpdate).toHaveBeenCalledTimes(2);
     expect(Receipt.create).toHaveBeenCalledTimes(2);
+  });
+
+  it("indexes token digests without requiring them on historical receipts", () => {
+    expect(Receipt.schema.path("verificationTokenHash").options).toMatchObject({
+      unique: true,
+      sparse: true,
+      select: false,
+    });
   });
 
   it("keeps receipt numbers globally unique", () => {

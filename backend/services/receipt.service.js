@@ -1,4 +1,6 @@
-import crypto from "crypto";
+import { createHash, randomBytes } from "node:crypto";
+import Transaction from "../models/Transaction.js";
+import { generateReceiptSignature } from "../utils/receiptSignature.js";
 import CompanyBranding from "../models/CompanyBranding.js";
 import Receipt from "../models/Receipt.js";
 import Company from "../models/Company.js";
@@ -7,11 +9,36 @@ import { ApiError } from "../middlewares/errorHandler.js";
 
 const MAX_RECEIPT_CREATE_ATTEMPTS = 3;
 
-function generateSignature(snapshot) {
-  return crypto
-    .createHash("sha256")
-    .update(JSON.stringify(snapshot))
-    .digest("hex");
+function hashVerificationToken(token) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export async function verifyReceiptReference(reference) {
+  // Only receipts issued before token support may be checked by number.
+  const filter = /^v2\.[a-f0-9]{64}$/.test(reference)
+    ? { verificationTokenHash: hashVerificationToken(reference) }
+    : { receiptNumber: reference, verificationTokenHash: { $exists: false } };
+
+  const receipt = await Receipt.findOne(
+    filter,
+    "company transaction snapshot signatureHash",
+  ).lean();
+
+  if (!receipt?.company || !receipt.transaction || !receipt.snapshot?.transactionCode) {
+    return false;
+  }
+  if (generateReceiptSignature(receipt.snapshot) !== receipt.signatureHash) {
+    return false;
+  }
+
+  // Reversing a payment leaves the original receipt snapshot unchanged.
+  const payment = await Transaction.exists({
+    _id: receipt.transaction,
+    company: receipt.company,
+    transactionCode: receipt.snapshot.transactionCode,
+    status: "completed",
+  });
+  return Boolean(payment);
 }
 
 function buildCompanyShortCode(companyId) {
@@ -95,7 +122,7 @@ export async function generateReceipt({
   }
 
   const snapshot = buildReceiptSnapshot(transaction);
-  const signatureHash = generateSignature(snapshot);
+  const signatureHash = generateReceiptSignature(snapshot);
 
   for (let attempt = 0; attempt < MAX_RECEIPT_CREATE_ATTEMPTS; attempt += 1) {
     const receipt = await createReceiptAttempt({
@@ -143,7 +170,9 @@ async function createReceiptAttempt({
 
   if (numberAlreadyExists) return null;
 
+  const verificationToken = "v2." + randomBytes(32).toString("hex");
   const pdfPath = await generateReceiptPdf({
+    verificationToken,
     receiptNumber,
     snapshot,
     company,
@@ -160,6 +189,7 @@ async function createReceiptAttempt({
           receiptNumber,
           snapshot,
           signatureHash,
+          verificationTokenHash: hashVerificationToken(verificationToken),
           pdfPath,
           generatedBy: managerId,
         },

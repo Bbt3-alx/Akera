@@ -219,27 +219,45 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  "/api/v1/receipts/verify/{receiptNumber}":
+  "/api/v1/receipts/verify/{reference}":
     get:
-      summary: Verify a receipt by receipt number
+      summary: Verify the receipt reference from a QR code
+      description: |
+        Public check of the stored snapshot and the linked payment. A valid result
+        requires a matching payment in completed status. The check cannot authenticate
+        the text of a printed copy. No payment or customer details are returned.
       tags: [Receipts]
       security: []
       parameters:
-        - name: receiptNumber
+        - name: reference
           in: path
           required: true
+          description: Opaque QR token, or the receipt number for pre-token receipts only.
           schema:
             type: string
       responses:
         "200":
-          description: Receipt verification result.
+          description: The stored receipt matches a completed payment.
           content:
             application/json:
               schema:
                 type: object
-                additionalProperties: true
+                additionalProperties: false
+                required: [success, valid]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  valid: { type: boolean, enum: [true] }
         "404":
-          $ref: "#/components/responses/NotFound"
+          description: Unknown reference, inconsistent receipt or unconfirmed payment.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, valid]
+                properties:
+                  success: { type: boolean, enum: [false] }
+                  valid: { type: boolean, enum: [false] }
         "500":
           $ref: "#/components/responses/ServerError"
 
