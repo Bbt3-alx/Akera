@@ -138,3 +138,14 @@ Run `node --test backend/integration/correspondentPayment.mjs` from the reposito
 - [ ] A company with GNF cash cannot pay out FCFA from that balance.
 - [ ] A failed journal insert rolls back the status and cash debit. A subsequent retry completes exactly once.
 - [ ] Another company's cash, collection, ledger and correspondent balance remain unchanged.
+
+## Phase 27E.2 corrections
+
+Run `node --test backend/integration/correspondentCorrections.mjs` on a temporary replica set. Use a fresh company for each scenario.
+
+- [ ] Request a payout change to 25 M FCFA, pay 20 M FCFA, then try to approve the change. The approval fails with HTTP 409 and the payout stays at 20 M FCFA.
+- [ ] Approving the same change before payment leaves cash unchanged until payment. Only the approved amount is paid.
+- [ ] Reduce a 328 M GNF collection to 300 M GNF. Check the 28 M adjustment, then cancel and verify zero held funds and a zero partner ledger balance.
+- [ ] Reduce a 100 M GNF delivery to 60 M GNF. Confirm it and verify that only unrelated reservations remain. Increasing a delivery must respect available funds.
+- [ ] Competing approvals must not apply stale values. Audit failures must roll back request creation and approval.
+- [ ] Retry a company cash deposit with identical normalized values. Expect the original result. Changing amount, currency, method, reference or note with that key returns HTTP 409 `IDEMPOTENCY_KEY_CONFLICT`, including concurrent retries.

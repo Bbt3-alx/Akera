@@ -40,7 +40,7 @@ export async function createCompanyCashDeposit({
         .lean();
 
       if (existingDeposit) {
-        return existingDeposit;
+        return replayDeposit(existingDeposit, normalized);
       }
 
       const company = await Company.findById(companyId)
@@ -128,12 +128,25 @@ export async function createCompanyCashDeposit({
       }).lean();
 
       if (existingDeposit) {
-        return existingDeposit;
+        return replayDeposit(existingDeposit, normalized);
       }
     }
 
     throw error;
   }
+}
+
+function replayDeposit(deposit, input) {
+  for (const field of ["amount", "currency", "method", "reference", "note"]) {
+    if ((deposit[field] ?? undefined) !== input[field]) {
+      throw new ApiError(
+        409,
+        "Idempotency key already used with different payload",
+        "IDEMPOTENCY_KEY_CONFLICT",
+      );
+    }
+  }
+  return deposit;
 }
 
 function normalizeDepositPayload(payload) {

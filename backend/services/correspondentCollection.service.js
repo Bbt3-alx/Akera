@@ -201,59 +201,59 @@ async function createCollectionTransaction({
       );
     }
 
-    const currentBalance = updatedMembership.balance ?? 0;
-    const previousBalance = currentBalance - normalized.amount;
-    const [operation] = await AccountOperation.create(
-      [
-        {
-          company: companyId,
-          targetMembership: normalized.correspondentMembershipId,
-          createdByMembership: membershipId,
-          createdBy: userId,
-          linkedCorrespondentCollection: collection._id,
-          workflow: "correspondent_collection",
-          type: "deposit",
-          status: "completed",
-          amount: normalized.amount,
-          currency: normalized.currency,
-          previousBalance,
-          currentBalance,
-          operationCode: generateAccountOperationCode(),
-        },
-      ],
-      { session },
-    );
-
-    const ledgerEntries = await writeJournalEntries({
-      accountOperationId: operation._id,
-      companyId,
-      userId,
-      session,
-      entries: [
-        {
-          accountCode: ACCOUNTS.CASH_HELD_BY_CORRESPONDENT,
-          currency: normalized.currency,
-          debit: normalized.amount,
-          credit: 0,
-        },
-        {
-          accountCode: ACCOUNTS.PARTNER_BALANCE,
-          membership: operation.targetMembership,
-          currency: normalized.currency,
-          debit: 0,
-          credit: normalized.amount,
-        },
-      ],
+    const operation = await recordCollectionMovement({
+      collection, companyId, membershipId, userId, session,
+      delta: normalized.amount, currentBalance: updatedMembership.balance,
     });
-
-    operation.ledgerEntries = ledgerEntries.map((entry) => entry._id);
-    await operation.save({ session });
 
     collection.accountOperation = operation._id;
     await collection.save({ session });
 
     return collection;
   });
+}
+
+// Keep the original deposit intact. Corrections and cancellations append their own movements.
+export async function recordCollectionMovement({
+  collection, companyId, membershipId, userId, session, delta, currentBalance,
+}) {
+  const amount = Math.abs(delta);
+  const { currency, correspondentMembership } = collection;
+  const [operation] = await AccountOperation.create(
+    [{
+      company: companyId,
+      targetMembership: correspondentMembership,
+      createdByMembership: membershipId,
+      createdBy: userId,
+      linkedCorrespondentCollection: collection._id,
+      workflow: "correspondent_collection",
+      type: delta > 0 ? "deposit" : "withdrawal",
+      status: "completed",
+      amount,
+      currency,
+      previousBalance: currentBalance - delta,
+      currentBalance,
+      operationCode: generateAccountOperationCode(),
+    }],
+    { session },
+  );
+
+  const held = { accountCode: ACCOUNTS.CASH_HELD_BY_CORRESPONDENT, currency };
+  const partner = { accountCode: ACCOUNTS.PARTNER_BALANCE, membership: correspondentMembership, currency };
+  const [debit, credit] = delta > 0 ? [held, partner] : [partner, held];
+  const entries = await writeJournalEntries({
+    accountOperationId: operation._id,
+    companyId,
+    userId,
+    session,
+    entries: [
+      { ...debit, debit: amount, credit: 0 },
+      { ...credit, debit: 0, credit: amount },
+    ],
+  });
+  operation.ledgerEntries = entries.map((entry) => entry._id);
+  await operation.save({ session });
+  return operation;
 }
 
 export async function listCorrespondentCollections({
@@ -685,53 +685,10 @@ async function cancelPendingCollection({
     );
   }
 
-  const currentBalance = updatedMembership.balance ?? 0;
-  const previousBalance = currentBalance + collection.amount;
-  const [operation] = await AccountOperation.create(
-    [
-      {
-        company: companyId,
-        targetMembership: collection.correspondentMembership,
-        createdByMembership: membershipId,
-        createdBy: userId,
-        linkedCorrespondentCollection: collection._id,
-        workflow: "correspondent_collection",
-        type: "withdrawal",
-        status: "completed",
-        amount: collection.amount,
-        currency: collection.currency,
-        previousBalance,
-        currentBalance,
-        operationCode: generateAccountOperationCode(),
-      },
-    ],
-    { session },
-  );
-
-  const ledgerEntries = await writeJournalEntries({
-    accountOperationId: operation._id,
-    companyId,
-    userId,
-    session,
-    entries: [
-      {
-        accountCode: ACCOUNTS.PARTNER_BALANCE,
-        membership: operation.targetMembership,
-        currency: collection.currency,
-        debit: collection.amount,
-        credit: 0,
-      },
-      {
-        accountCode: ACCOUNTS.CASH_HELD_BY_CORRESPONDENT,
-        currency: collection.currency,
-        debit: 0,
-        credit: collection.amount,
-      },
-    ],
+  const operation = await recordCollectionMovement({
+    collection, companyId, membershipId, userId, session,
+    delta: -collection.amount, currentBalance: updatedMembership.balance,
   });
-
-  operation.ledgerEntries = ledgerEntries.map((entry) => entry._id);
-  await operation.save({ session });
 
   canceledCollection.cancellationAccountOperation = operation._id;
   await canceledCollection.save({ session });

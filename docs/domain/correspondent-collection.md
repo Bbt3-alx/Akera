@@ -18,6 +18,14 @@ At payment, the manager uses the stored `payoutAmount` and `payoutCurrency`. The
 
 Payment by code, confirmation and payment by ID share this rule. A failed debit or journal write leaves the collection pending. A repeated confirmation of a paid collection is rejected. Previously paid or confirmed records are not reposted.
 
+## Pending corrections
+
+Only pending collections and deliveries can be corrected. Approval checks the current editable values against the snapshot taken when the request was opened. If the operation has been paid, confirmed, canceled or changed, approval returns a conflict. The manager can reject an obsolete request. A currency change requires cancellation and a new operation.
+
+An approved change to the held amount records the difference as a separate account operation and balanced journal in the original currency. The initial deposit remains intact. A decrease must leave all existing reservations covered. Cancellation reverses the corrected amount. The held amount and the beneficiary payout are separate fields. Only explicitly approved values change, and the original rate snapshot is retained. An approved payout change affects cash at payment.
+
+Changing a pending delivery amount adjusts its reservation by the difference. An increase requires sufficient available funds. Confirmation consumes the revised amount and cancellation releases it. The target, balance or reservation, any journal entries, decision and audit record commit together.
+
 Rate snapshot fields are stored for audit and future margin analysis. They capture historical context such as a GNF/FCFA rate used for a specific collection or delivery and do not depend on mutable global rates.
 
 For Phase 27A.1, beneficiaryName and beneficiaryPhone are enough to represent Kallo or another receiver. No customer debt or order model exists yet.

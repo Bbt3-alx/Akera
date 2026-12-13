@@ -1,7 +1,10 @@
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
+import AccountOperation from "../../models/AccountOperation.js";
 import AuditLog from "../../models/AuditLog.js";
+import CompanyMembership from "../../models/CompanyMembership.js";
+import LedgerEntry from "../../models/LedgerEntry.js";
 import CorrespondentCollection from "../../models/CorrespondentCollection.js";
 import CorrespondentModificationRequest from "../../models/CorrespondentModificationRequest.js";
 import {
@@ -17,6 +20,7 @@ describe("correspondent modification request service", () => {
   });
 
   it("partner creates an auditable transaction modification request for own collection", async () => {
+    const session = mockMongooseSession();
     const ids = createIds();
     const collection = createCollection(ids);
     const request = createRequest(ids);
@@ -25,7 +29,7 @@ describe("correspondent modification request service", () => {
       .mockReturnValue(createLeanQuery(collection));
     jest
       .spyOn(CorrespondentModificationRequest, "create")
-      .mockResolvedValue(request);
+      .mockResolvedValue([request]);
     const auditCreate = jest.spyOn(AuditLog, "create").mockResolvedValue({});
 
     const result = await createCorrespondentCollectionModificationRequest({
@@ -44,7 +48,7 @@ describe("correspondent modification request service", () => {
       correspondentMembership: ids.partnerMembershipId,
     });
     expect(CorrespondentModificationRequest.create).toHaveBeenCalledWith(
-      expect.objectContaining({
+      [expect.objectContaining({
         company: ids.companyId,
         targetType: "collection",
         targetId: ids.collectionId,
@@ -54,21 +58,23 @@ describe("correspondent modification request service", () => {
         initiatedBy: ids.partnerUserId,
         initiatedByMembership: ids.partnerMembershipId,
         status: "pending",
-      }),
+      })],
+      { session },
     );
     expect(auditCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
+      [expect.objectContaining({
         action: "CORRESPONDENT_MODIFICATION_REQUEST_CREATE",
         collectionName: "CorrespondentModificationRequest",
         targetId: request._id,
         userId: ids.partnerUserId,
         companyId: ids.companyId,
-      }),
+      })],
+      { session },
     );
   });
 
   it("manager approves a pending collection modification request and applies requested values", async () => {
-    mockMongooseSession();
+    const session = mockMongooseSession();
     const ids = createIds();
     const request = createRequest(ids, {
       requestedValues: { amount: 330000000, note: "Corrected amount" },
@@ -86,7 +92,12 @@ describe("correspondent modification request service", () => {
       .mockResolvedValue(approved);
     const collectionUpdate = jest
       .spyOn(CorrespondentCollection, "findOneAndUpdate")
-      .mockResolvedValue({});
+      .mockResolvedValue(createCollection(ids));
+    jest.spyOn(CompanyMembership, "findOneAndUpdate").mockResolvedValue({ balance: 330000000 });
+    jest.spyOn(AccountOperation, "create").mockResolvedValue([{
+      _id: new mongoose.Types.ObjectId(), save: jest.fn(),
+    }]);
+    jest.spyOn(LedgerEntry, "insertMany").mockResolvedValue([]);
     const auditCreate = jest.spyOn(AuditLog, "create").mockResolvedValue({});
 
     const result = await approveCorrespondentModificationRequest({
@@ -99,9 +110,9 @@ describe("correspondent modification request service", () => {
 
     expect(result).toBe(approved);
     expect(collectionUpdate).toHaveBeenCalledWith(
-      { _id: ids.collectionId, company: ids.companyId },
+      { _id: ids.collectionId, company: ids.companyId, status: "pending" },
       { $set: { amount: 330000000, note: "Corrected amount" } },
-      { new: true, session: expect.any(Object) },
+      { returnDocument: "before", runValidators: true, session },
     );
     expect(requestUpdate).toHaveBeenCalledWith(
       { _id: ids.requestId, company: ids.companyId, status: "pending" },
@@ -116,18 +127,19 @@ describe("correspondent modification request service", () => {
       { new: true, session: expect.any(Object) },
     );
     expect(auditCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
+      [expect.objectContaining({
         action: "CORRESPONDENT_MODIFICATION_REQUEST_APPROVE",
         changes: {
           oldValues: request.oldValues,
           requestedValues: request.requestedValues,
         },
-      }),
+      })],
+      { session },
     );
   });
 
   it("manager rejects a pending modification request without applying requested values", async () => {
-    mockMongooseSession();
+    const session = mockMongooseSession();
     const ids = createIds();
     const request = createRequest(ids);
     const rejected = createRequest(ids, { status: "rejected" });
@@ -152,10 +164,11 @@ describe("correspondent modification request service", () => {
     ).resolves.toBe(rejected);
     expect(collectionUpdate).not.toHaveBeenCalled();
     expect(auditCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
+      [expect.objectContaining({
         action: "CORRESPONDENT_MODIFICATION_REQUEST_REJECT",
         details: expect.objectContaining({ decisionReason: "No supporting receipt" }),
-      }),
+      })],
+      { session },
     );
   });
 

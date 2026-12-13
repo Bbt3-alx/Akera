@@ -1,11 +1,15 @@
+import { isDeepStrictEqual } from "node:util";
 import { Types } from "mongoose";
 
 import AuditLog from "../models/AuditLog.js";
+import CompanyMembership from "../models/CompanyMembership.js";
 import CorrespondentCollection from "../models/CorrespondentCollection.js";
 import CorrespondentDelivery from "../models/CorrespondentDelivery.js";
 import CorrespondentModificationRequest from "../models/CorrespondentModificationRequest.js";
 import { ApiError } from "../middlewares/errorHandler.js";
+import { availableBalanceAtLeast } from "../utils/availableBalance.js";
 import { runTransaction } from "../utils/dbTransaction.js";
+import { recordCollectionMovement } from "./correspondentCollection.service.js";
 
 const VALID_STATUSES = new Set(["pending", "approved", "rejected"]);
 const COLLECTION_EDITABLE_FIELDS = new Set([
@@ -175,18 +179,27 @@ export async function approveCorrespondentModificationRequest({
         ? CorrespondentDelivery
         : CorrespondentCollection;
 
-    const updatedTarget = await model.findOneAndUpdate(
-      { _id: request.targetId, company: companyId },
-      { $set: request.requestedValues },
-      { new: true, session },
+    const changes = normalizeRequestedValues(request.requestedValues, request.targetType);
+    // Read the actual pre-image in the same write. A stale approval aborts the transaction.
+    const previous = await model.findOneAndUpdate(
+      { _id: request.targetId, company: companyId, status: "pending" },
+      { $set: changes },
+      { returnDocument: "before", runValidators: true, session },
     );
 
-    if (!updatedTarget) {
+    if (!previous || !isDeepStrictEqual(snapshotTargetValues(previous, request.targetType), request.oldValues)) {
       throw new ApiError(
-        404,
-        "Correspondent modification target not found",
-        "CORRESPONDENT_MODIFICATION_TARGET_NOT_FOUND",
+        409,
+        "The original transaction is no longer pending or its details have changed",
+        "CORRESPONDENT_MODIFICATION_STALE",
       );
+    }
+    assertEditable(previous, changes);
+    if (changes.amount !== undefined && changes.amount !== previous.amount) {
+      await adjustHeldFunds({
+        target: previous, targetType: request.targetType, delta: changes.amount - previous.amount,
+        companyId, membershipId, userId, session,
+      });
     }
 
     const decidedAt = new Date();
@@ -205,6 +218,7 @@ export async function approveCorrespondentModificationRequest({
 
     await writeModificationAudit({
       action: "CORRESPONDENT_MODIFICATION_REQUEST_APPROVE",
+      session,
       companyId,
       request,
       userId,
@@ -262,6 +276,7 @@ export async function rejectCorrespondentModificationRequest({
 
     await writeModificationAudit({
       action: "CORRESPONDENT_MODIFICATION_REQUEST_REJECT",
+      session,
       companyId,
       request,
       userId,
@@ -274,6 +289,61 @@ export async function rejectCorrespondentModificationRequest({
 
     return rejected;
   });
+}
+
+function assertEditable(target, changes) {
+  if (target.status !== "pending") {
+    throw new ApiError(409, "Only pending operations can be modified", "CORRESPONDENT_MODIFICATION_STALE");
+  }
+  for (const field of ["currency", "payoutCurrency"]) {
+    if (changes[field] !== undefined && changes[field] !== target[field]) {
+      throw new ApiError(
+        409,
+        "Cancel and recreate the operation to change currency",
+        "CORRESPONDENT_MODIFICATION_CURRENCY_CHANGE",
+      );
+    }
+  }
+}
+
+async function adjustHeldFunds({ target, targetType, delta, companyId, membershipId, userId, session }) {
+  const delivery = targetType === "delivery";
+  const filter = {
+    _id: target.correspondentMembership,
+    company: companyId,
+    role: "partner",
+    status: "active",
+    currency: target.currency,
+  };
+  // A delivery already owns its original reservation. Only an increase consumes more.
+  if (delivery) {
+    filter.reservedBalance = { $gte: target.amount };
+    if (delta > 0) filter.$expr = availableBalanceAtLeast(delta);
+  } else if (delta < 0) {
+    filter.$expr = availableBalanceAtLeast(-delta);
+  } else {
+    filter.balance = { $lte: Number.MAX_SAFE_INTEGER - delta };
+  }
+
+  const member = await CompanyMembership.findOneAndUpdate(
+    filter,
+    { $inc: delivery ? { reservedBalance: delta } : { balance: delta } },
+    { returnDocument: "after", session },
+  );
+  if (!member) {
+    throw new ApiError(
+      409,
+      "Cannot adjust the correspondent balance or reservation",
+      "CORRESPONDENT_MODIFICATION_BALANCE_UNAVAILABLE",
+    );
+  }
+
+  if (!delivery) {
+    await recordCollectionMovement({
+      collection: target, companyId, membershipId, userId, session,
+      delta, currentBalance: member.balance,
+    });
+  }
 }
 
 async function createModificationRequest({
@@ -289,38 +359,36 @@ async function createModificationRequest({
     payload.requestedValues ?? payload.changes,
     targetType,
   );
+  assertEditable(target, requestedValues);
   const reason = normalizeOptionalString({
     label: "Reason",
     maxLength: 300,
     value: payload.reason,
   });
   const oldValues = snapshotTargetValues(target, targetType);
-  const request = await CorrespondentModificationRequest.create({
-    company: companyId,
-    targetType,
-    targetId,
-    oldValues,
-    requestedValues,
-    reason,
-    initiatedBy: userId,
-    initiatedByMembership: membershipId,
-    status: "pending",
-  });
-
-  await writeModificationAudit({
-    action: "CORRESPONDENT_MODIFICATION_REQUEST_CREATE",
-    companyId,
-    request,
-    userId,
-    details: {
-      reason,
-      requestedValues,
-      targetId,
+  return runTransaction(async (session) => {
+    const [request] = await CorrespondentModificationRequest.create([{
+      company: companyId,
       targetType,
-    },
-  });
+      targetId,
+      oldValues,
+      requestedValues,
+      reason,
+      initiatedBy: userId,
+      initiatedByMembership: membershipId,
+      status: "pending",
+    }], { session });
 
-  return request;
+    await writeModificationAudit({
+      action: "CORRESPONDENT_MODIFICATION_REQUEST_CREATE",
+      companyId,
+      request,
+      userId,
+      session,
+      details: { reason, requestedValues, targetId, targetType },
+    });
+    return request;
+  });
 }
 
 async function findPendingRequest({ companyId, requestId, session }) {
@@ -435,9 +503,10 @@ async function writeModificationAudit({
   companyId,
   details,
   request,
+  session,
   userId,
 }) {
-  await AuditLog.create({
+  const entry = {
     action,
     collectionName: "CorrespondentModificationRequest",
     targetId: request._id,
@@ -446,7 +515,8 @@ async function writeModificationAudit({
     companyId,
     details,
     changes,
-  });
+  };
+  await AuditLog.create([entry], { session });
 }
 
 function normalizePagination(query) {
