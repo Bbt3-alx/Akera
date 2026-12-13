@@ -95,6 +95,11 @@ paths:
   "/api/v1/transactions/receipt/{id}":
     get:
       summary: Download a transaction receipt
+      description: |
+        The receipt and its transaction must belong to the active company.
+        Managers and employees can download company receipts. Partners can
+        download receipts only for transactions they created. Missing and
+        inaccessible receipts both return 404.
       tags: [Transactions]
       security:
         - bearerAuth: []
@@ -103,7 +108,18 @@ paths:
         - $ref: "#/components/parameters/IdPath"
       responses:
         "200":
-          description: Receipt PDF or receipt payload.
+          description: Receipt PDF attachment.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":

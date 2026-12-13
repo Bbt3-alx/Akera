@@ -73,6 +73,21 @@ export async function getTransactionByIdForContext({
   });
 }
 
+export async function canReadTransactionById({ companyId, userId, role, id }) {
+  if (!companyId || !userId || !id) return false;
+
+  const filter = buildTransactionReadFilter({
+    companyId,
+    userId,
+    role,
+    identifierFilter: { _id: id },
+  });
+
+  if (!filter) return false;
+
+  return Boolean(await Transaction.exists(filter));
+}
+
 export async function getTrialBalanceForCompany({ companyId, role }) {
   if (role !== "manager") {
     throw new ApiError(

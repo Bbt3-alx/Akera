@@ -1,6 +1,7 @@
 import Receipt from '../models/Receipt.js';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
+import { canReadTransactionById } from '../services/transaction.service.js';
 
 function generateSignature(snapshot) {
     return crypto
@@ -51,14 +52,24 @@ export const downloadReceipt = async (req, res) => {
     return res.status(404).json({ success: false, message: "Not found" });
   }
 
-  const receipt = await Receipt.findOne({
-    _id: req.params.id,
-    company: req.context.companyId,
+  const { companyId, role } = req.context;
+  const receipt = await Receipt.findOne(
+    { _id: req.params.id, company: companyId },
+    "transaction pdfPath",
+  ).lean();
+
+  const canDownload = await canReadTransactionById({
+    id: receipt?.transaction,
+    companyId,
+    userId: req.user.id,
+    role,
   });
 
-  if (!receipt) {
+  if (!canDownload) {
     return res.status(404).json({ success: false, message: "Not found" });
   }
 
-  res.download(receipt.pdfPath);
+  res.download(receipt.pdfPath, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 };
