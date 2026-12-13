@@ -233,6 +233,7 @@ async function createCollectionTransaction({
         },
         {
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: operation.targetMembership,
           currency: normalized.currency,
           debit: 0,
           credit: normalized.amount,
@@ -679,6 +680,7 @@ async function cancelPendingCollection({
     entries: [
       {
         accountCode: ACCOUNTS.PARTNER_BALANCE,
+        membership: operation.targetMembership,
         currency: collection.currency,
         debit: collection.amount,
         credit: 0,

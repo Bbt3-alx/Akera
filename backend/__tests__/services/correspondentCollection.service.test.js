@@ -149,6 +149,7 @@ describe("correspondent collection service", () => {
         }),
         expect.objectContaining({
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: ids.correspondentMembershipId,
           debit: 0,
           credit: 25000,
           currency: "FCFA",
@@ -441,6 +442,7 @@ describe("correspondent collection service", () => {
         }),
         expect.objectContaining({
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: ids.correspondentMembershipId,
           debit: 0,
           credit: 328000000,
           currency: "GNF",
@@ -1311,6 +1313,7 @@ describe("correspondent collection service", () => {
       [
         expect.objectContaining({
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: ids.correspondentMembershipId,
           debit: 328000000,
           credit: 0,
           currency: "GNF",
@@ -1596,6 +1599,7 @@ describe("correspondent collection service", () => {
       [
         expect.objectContaining({
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: ids.correspondentMembershipId,
           debit: 328000000,
           credit: 0,
         }),

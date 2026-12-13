@@ -438,6 +438,13 @@ describe("transaction service helpers", () => {
       const result = await createTransactionService(createServiceInput(ids));
 
       expect(result).toBe(createdTransaction);
+      const [[partnerEntry, clearingEntry]] = LedgerEntry.insertMany.mock.calls[0];
+      expect(partnerEntry).toMatchObject({
+        accountCode: ACCOUNTS.PARTNER_BALANCE,
+        membership: ids.membershipId,
+        debit: 1000,
+      });
+      expect(clearingEntry.membership).toBeUndefined();
       expect(transactionCreate).toHaveBeenCalledWith(
         [
           expect.objectContaining({
@@ -577,6 +584,7 @@ describe("transaction service helpers", () => {
           }),
           expect.objectContaining({
             accountCode: ACCOUNTS.PARTNER_BALANCE,
+            membership: ids.membershipId,
             accountOperation: ids.operationId,
             currency: "GNF",
             debit: 0,
@@ -789,6 +797,56 @@ describe("transaction service helpers", () => {
 
       expect(membershipUpdate).not.toHaveBeenCalled();
     });
+  });
+
+  it.each([
+    ["canceling", cancelPendingTransactionService],
+    ["reversing", reverseCompletedTransactionService],
+  ])("re-credits only the original partner in their currency when %s", async (status, service) => {
+    const session = mockMongooseSession();
+    const ids = createIds();
+    const managerId = new mongoose.Types.ObjectId();
+    const transaction = createTransaction(ids, {
+      status,
+      partnerAmount: 17000,
+      partnerCurrency: "GNF",
+      save: jest.fn().mockResolvedValue(undefined),
+    });
+    jest.spyOn(CompanyMembership, "findOne").mockReturnValue(
+      createSessionQuery({
+        _id: new mongoose.Types.ObjectId(),
+        user: managerId,
+        company: ids.companyId,
+        role: "manager",
+        status: "active",
+      }),
+    );
+    jest.spyOn(Transaction, "findOneAndUpdate").mockResolvedValue(transaction);
+    jest.spyOn(CompanyMembership, "updateOne").mockResolvedValue({ modifiedCount: 1 });
+    jest.spyOn(Company, "updateOne").mockResolvedValue({ modifiedCount: 1 });
+    jest.spyOn(LedgerEntry, "insertMany").mockResolvedValue([]);
+
+    await service({
+      companyId: ids.companyId,
+      transactionCode: transaction.transactionCode,
+      managerId,
+      reason: "Correction",
+    });
+
+    const [entries] = LedgerEntry.insertMany.mock.calls[0];
+    expect(entries.filter((entry) => entry.membership != null)).toEqual([
+      expect.objectContaining({
+        accountCode: ACCOUNTS.PARTNER_BALANCE,
+        membership: ids.membershipId,
+        credit: 17000,
+        currency: "GNF",
+      }),
+    ]);
+    expect(CompanyMembership.updateOne).toHaveBeenCalledWith(
+      { _id: ids.membershipId, company: ids.companyId, currency: "GNF" },
+      { $inc: { balance: 17000 } },
+      { session },
+    );
   });
 
   describe("collection transaction cancel/reverse guards", () => {

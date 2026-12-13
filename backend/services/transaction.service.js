@@ -264,6 +264,7 @@ export async function createTransactionService({
       entries: [
         {
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: membershipId,
           currency: membership.currency,
           debit: transaction.partnerAmount,
           credit: 0,
@@ -465,6 +466,7 @@ export async function createCollectionTransactionService({
         },
         {
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: membershipId,
           currency: accountOperation.currency,
           debit: 0,
           credit: accountOperation.amount,
@@ -688,6 +690,8 @@ export async function cancelPendingTransactionService({
     const creditPartner = await CompanyMembership.updateOne(
       {
         _id: transaction.membership,
+        company: companyId,
+        currency: transaction.partnerCurrency,
       },
       {
         $inc: {
@@ -720,6 +724,7 @@ export async function cancelPendingTransactionService({
         },
         {
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: transaction.membership,
           currency: transaction.partnerCurrency,
           debit: 0,
           credit: transaction.partnerAmount,
@@ -822,6 +827,8 @@ export async function reverseCompletedTransactionService({
     const restorePartner = await CompanyMembership.updateOne(
       {
         _id: transaction.membership,
+        company: companyId,
+        currency: transaction.partnerCurrency,
       },
       {
         $inc: {
@@ -905,6 +912,7 @@ export async function reverseCompletedTransactionService({
         },
         {
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: transaction.membership,
           currency: transaction.partnerCurrency,
           debit: 0,
           credit: transaction.partnerAmount,

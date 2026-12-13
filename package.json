@@ -18,6 +18,8 @@
     "supertest": "^7.0.0"
   },
   "scripts": {
+    "check:ledger": "node backend/scripts/checkLedgerBalances.js",
+    "test:ledger": "node --test backend/integration/ledgerBalances.mjs",
     "test:transaction-idempotency": "node --test backend/integration/transactionIdempotency.mjs",
     "test": "jest --runInBand && npm run test --prefix frontend -- --run",
     "backfill:correspondent-transaction-codes": "node backend/scripts/backfillCorrespondentTransactionCodes.js",

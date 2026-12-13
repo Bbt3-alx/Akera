@@ -9,6 +9,7 @@ import { sendCompanyInvitationEmail } from "../../mail/mails.js";
 import Company from "../../models/Company.js";
 import CompanyInvitation from "../../models/CompanyInvitation.js";
 import CompanyMembership from "../../models/CompanyMembership.js";
+import LedgerEntry from "../../models/LedgerEntry.js";
 import User from "../../models/User.js";
 import {
   acceptCompanyInvitation,
@@ -327,7 +328,8 @@ describe("company invitation service", () => {
   });
 
   it("accepts a matching pending invitation and creates an active membership", async () => {
-    mockMongooseSession();
+    const session = mockMongooseSession();
+    const insert = jest.spyOn(LedgerEntry, "insertMany").mockResolvedValue([]);
     const ids = createIds();
     const invitation = createInvitation({
       ...ids,
@@ -373,6 +375,16 @@ describe("company invitation service", () => {
       ],
       { session: expect.any(Object) },
     );
+    expect(insert).toHaveBeenCalledWith([
+      expect.objectContaining({
+        company: ids.companyId, invitation: ids.invitationId, currency: "GNF",
+        accountCode: "OPENING_BALANCE", debit: 7500, credit: 0,
+      }),
+      expect.objectContaining({
+        company: ids.companyId, invitation: ids.invitationId, currency: "GNF",
+        accountCode: "PARTNER_BALANCE", membership: ids.membershipId, debit: 0, credit: 7500,
+      }),
+    ], { session });
     expect(invitation.status).toBe("accepted");
     expect(invitation.acceptedAt).toEqual(expect.any(Date));
     expect(invitation.save).toHaveBeenCalledWith({ session: expect.any(Object) });

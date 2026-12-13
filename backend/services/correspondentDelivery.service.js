@@ -447,6 +447,7 @@ async function confirmPendingDelivery({
     entries: [
       {
         accountCode: ACCOUNTS.PARTNER_BALANCE,
+        membership: operation.targetMembership,
         currency: delivery.currency,
         debit: delivery.amount,
         credit: 0,

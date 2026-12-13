@@ -201,6 +201,7 @@ export async function confirmWithdrawalRequest({
       entries: [
         {
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: completedOperation.targetMembership,
           currency: completedOperation.currency,
           debit: completedOperation.amount,
           credit: 0,

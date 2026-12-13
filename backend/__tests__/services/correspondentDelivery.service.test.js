@@ -335,6 +335,7 @@ describe("correspondent delivery service", () => {
       [
         expect.objectContaining({
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: ids.correspondentMembershipId,
           credit: 0,
           currency: "GNF",
           debit: 200000000,

@@ -4,6 +4,8 @@ import CompanyMembership from "../models/CompanyMembership.js";
 import User from "../models/User.js";
 import { ApiError } from "../middlewares/errorHandler.js";
 import { runTransaction } from "../utils/dbTransaction.js";
+import { ACCOUNTS } from "../constants/accounts.js";
+import { writeJournalEntries } from "./ledger.service.js";
 import { sendCompanyInvitationEmail } from "../mail/mails.js";
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -242,6 +244,31 @@ export async function acceptCompanyInvitation({
       ],
       { session },
     );
+
+    if (membership.role === "partner" && membership.balance > 0) {
+      // An opening balance is not a cash deposit.
+      await writeJournalEntries({
+        companyId: invitation.company,
+        invitationId: invitation._id,
+        userId,
+        session,
+        entries: [
+          {
+            accountCode: ACCOUNTS.OPENING_BALANCE,
+            currency: membership.currency,
+            debit: membership.balance,
+            credit: 0,
+          },
+          {
+            accountCode: ACCOUNTS.PARTNER_BALANCE,
+            membership: membership._id,
+            currency: membership.currency,
+            debit: 0,
+            credit: membership.balance,
+          },
+        ],
+      });
+    }
 
     invitation.status = "accepted";
     invitation.acceptedAt = new Date();

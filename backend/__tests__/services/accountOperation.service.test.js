@@ -163,6 +163,7 @@ describe("account operation service", () => {
       [
         expect.objectContaining({
           accountCode: ACCOUNTS.PARTNER_BALANCE,
+          membership: ids.targetMembershipId,
           accountOperation: ids.operationId,
           credit: 0,
           debit: 2000000,
