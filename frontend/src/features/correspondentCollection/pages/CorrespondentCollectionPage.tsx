@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { ReceiptActions } from '../components/ReceiptActions.tsx'
 
 import { createIdempotencyKey } from '../../../shared/utils/idempotency.ts'
 import { useMe } from '../../auth/hooks.ts'
@@ -613,6 +614,7 @@ export function PaymentResult({ transaction }: { transaction: CorrespondentTrans
         </form>
       ) : null}
       <FormFeedback error={payTransaction.error} success={success} />
+      <ReceiptActions transaction={transaction} />
     </section>
   )
 }
@@ -869,6 +871,7 @@ function TransactionDetailPanel({
         {getTransactionStatusMessage(transaction.status)}
       </p>
 
+      {isManager ? <ReceiptActions transaction={transaction} /> : null}
       {transaction.status === 'pending' ? (
         <div className="grid gap-3">
           {isManager ? <PayTransactionForm transaction={transaction} /> : null}

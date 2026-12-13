@@ -23,6 +23,16 @@ import type {
   PayCorrespondentTransactionPayload,
 } from './types.ts'
 
+export async function getCorrespondentReceipt(id: string, signal: AbortSignal) {
+  const data = await http.post<Blob, Blob>(
+    `/correspondent-collections/id/${encodeURIComponent(id)}/receipt`,
+    null,
+    { responseType: 'blob', signal },
+  )
+  if (data.type !== 'application/pdf' || !data.size) throw new Error('PDF indisponible')
+  return data
+}
+
 type ApiPagination = {
   page: number
   limit: number

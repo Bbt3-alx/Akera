@@ -18,6 +18,14 @@ At payment, the manager uses the stored `payoutAmount` and `payoutCurrency`. The
 
 Payment by code, confirmation and payment by ID share this rule. A failed debit or journal write leaves the collection pending. A repeated confirmation of a paid collection is rejected. Previously paid or confirmed records are not reposted.
 
+## Correspondent receipts
+
+New payments store a private PDF in the same MongoDB transaction as the cash debit and journal. A receipt write failure aborts payment. The collection ID is the unique receipt key. The amount on the receipt is the beneficiary payout.
+
+Managers in the active company can call `POST /api/v1/correspondent-collections/id/:collectionId/receipt` to retrieve the PDF. The first request for an older paid or confirmed collection may create a receipt from the recorded payment details and current company name. Incomplete records return HTTP 409. Reprints read the stored bytes without replaying payment. No historical balances are adjusted.
+
+Set `BASE_URL` (or `API_URL`) to the public HTTPS origin serving the API, without the `/api/v1` suffix, before issuing receipts. The QR links to `GET /api/v1/receipts/verify/:reference` using a random token. Verification checks the payment status and stored payment details. It returns only a validity result and cannot authenticate altered text on a printed copy. Keep the verification URL private.
+
 ## Pending corrections
 
 Only pending collections and deliveries can be corrected. Approval checks the current editable values against the snapshot taken when the request was opened. If the operation has been paid, confirmed, canceled or changed, approval returns a conflict. The manager can reject an obsolete request. A currency change requires cancellation and a new operation.

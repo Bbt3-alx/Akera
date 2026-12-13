@@ -139,6 +139,15 @@ Run `node --test backend/integration/correspondentPayment.mjs` from the reposito
 - [ ] A failed journal insert rolls back the status and cash debit. A subsequent retry completes exactly once.
 - [ ] Another company's cash, collection, ledger and correspondent balance remain unchanged.
 
+## Phase 27E.5 receipts
+
+Run `node --test backend/integration/correspondentPayment.mjs` against its temporary replica set.
+
+- [ ] Pay by code, download the PDF, open the same payment in history and download again. Compare file hashes and check the print preview on A4.
+- [ ] Verify the QR against the test API. A modified token must fail. Check that no personal details appear in the public response.
+- [ ] Reprint without changing the journal, cash or held funds. Verify that a partner, a manager in another company and a pending operation cannot obtain a PDF.
+- [ ] Check concurrent first editions of a historical payment and rollback on a simulated receipt write failure.
+
 ## Phase 27E.2 corrections
 
 Run `node --test backend/integration/correspondentCorrections.mjs` on a temporary replica set. Use a fresh company for each scenario.

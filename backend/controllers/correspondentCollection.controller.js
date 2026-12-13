@@ -14,6 +14,16 @@ import {
   serializeCorrespondentSummaries,
 } from "../serializers/correspondentCollection.serializer.js";
 
+import { getCorrespondentReceipt } from "../services/correspondentReceipt.service.js";
+
+export async function downloadCollectionReceipt(req, res) {
+  res.set("Cache-Control", "private, no-store");
+  const { receiptNumber, pdfData } = await getCorrespondentReceipt(
+    req.context.companyId, req.params.collectionId,
+  );
+  return res.attachment(receiptNumber + ".pdf").send(pdfData);
+}
+
 export const createCollection = async (req, res) => {
   const collection = await createCorrespondentCollection({
     companyId: req.context.companyId,

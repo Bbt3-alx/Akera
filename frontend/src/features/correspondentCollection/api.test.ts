@@ -9,6 +9,7 @@ import {
   createCorrespondentTransaction,
   createCorrespondentWithdrawal,
   getCorrespondentTransaction,
+  getCorrespondentReceipt,
   listCorrespondentTransactions,
   listCorrespondentModificationRequests,
   listCorrespondentWithdrawals,
@@ -28,6 +29,16 @@ import type {
 } from './types.ts'
 
 describe('correspondent collection API helpers', () => {
+  it('downloads the PDF blob returned directly by the shared response interceptor', async () => {
+    const pdf = new Blob(['%PDF-'], { type: 'application/pdf' })
+    const post = vi.spyOn(http, 'post').mockResolvedValue(pdf)
+    const { signal } = new AbortController()
+    expect(await getCorrespondentReceipt('tx-1', signal)).toBe(pdf)
+    expect(post).toHaveBeenCalledWith('/correspondent-collections/id/tx-1/receipt', null, {
+      responseType: 'blob', signal,
+    })
+  })
+
   afterEach(() => {
     vi.restoreAllMocks()
   })

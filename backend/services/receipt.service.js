@@ -6,6 +6,7 @@ import Receipt from "../models/Receipt.js";
 import Company from "../models/Company.js";
 import { generateReceiptPdf } from "../utils/generateReceiptPdf.js";
 import { ApiError } from "../middlewares/errorHandler.js";
+import { verifyCorrespondentReceipt } from "./correspondentReceipt.service.js";
 
 const MAX_RECEIPT_CREATE_ATTEMPTS = 3;
 
@@ -14,6 +15,7 @@ function hashVerificationToken(token) {
 }
 
 export async function verifyReceiptReference(reference) {
+  if (/^v3\.[a-f0-9]{64}$/.test(reference)) return verifyCorrespondentReceipt(reference);
   // Only receipts issued before token support may be checked by number.
   const filter = /^v2\.[a-f0-9]{64}$/.test(reference)
     ? { verificationTokenHash: hashVerificationToken(reference) }

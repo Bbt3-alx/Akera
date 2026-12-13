@@ -5,6 +5,7 @@ import {
   cancelCollectionById,
   confirmCollection,
   createCollection,
+  downloadCollectionReceipt,
   getCollection,
   listCorrespondents,
   listCollections,
@@ -49,6 +50,13 @@ router.post(
 router.get("/", activeCompanyAccess, catchAsync(listCollections));
 
 router.get("/correspondents", activeCompanyAccess, catchAsync(listCorrespondents));
+
+router.post(
+  "/id/:collectionId/receipt",
+  activeCompanyAccess,
+  requireManagerContext,
+  catchAsync(downloadCollectionReceipt),
+);
 
 router.post(
   "/id/:collectionId/pay",

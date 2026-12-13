@@ -6,12 +6,15 @@ import jwt from "jsonwebtoken";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import request from "supertest";
+import QRCode from "qrcode";
+import receiptRouter from "../routes/receiptRoute.js";
 
 import { errorHandler } from "../middlewares/errorHandler.js";
 import Company from "../models/Company.js";
 import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
 import CompanyMembership from "../models/CompanyMembership.js";
 import CorrespondentCollection from "../models/CorrespondentCollection.js";
+import CorrespondentReceipt from "../models/CorrespondentReceipt.js";
 import LedgerEntry from "../models/LedgerEntry.js";
 import User from "../models/User.js";
 import router from "../routes/correspondentCollectionRoute.js";
@@ -20,7 +23,8 @@ import { getAccountBalance } from "../services/ledger.service.js";
 import { hashPin } from "../utils/hashPin.js";
 
 const path = "/api/v1/correspondent-collections";
-const app = express().use(express.json()).use(path, router).use(errorHandler);
+const app = express().use(express.json()).use(path, router)
+  .use("/api/v1/receipts", receiptRouter).use(errorHandler);
 const pin = String(randomInt(100000, 1000000));
 let replica, manager, partner;
 
@@ -126,8 +130,65 @@ async function fixture({ cash = 50_000_000, baseCurrency = "FCFA" } = {}) {
   }
 
   await unchanged();
-  return { companyId, pay, payById, paidOnce, unchanged };
+  const receipt = (user = manager, id = collection._id) => {
+    const token = jwt.sign({ sub: user.id, tokenVersion: user.tokenVersion }, process.env.JWT_SECRET);
+    return request(app).post(path + "/id/" + id + "/receipt")
+      .set("Authorization", "Bearer " + token).set("x-company-id", company.id);
+  };
+  return { companyId, id: collection._id, receipt, pay, payById, paidOnce, unchanged };
 }
+
+test("AT-27E-05: manager reprints the same verifiable PDF without posting again", async (t) => {
+  const f = await fixture();
+  const other = await fixture();
+  await f.receipt().expect(409);
+  const qr = t.mock.method(QRCode, "toDataURL");
+  await f.pay().expect(200);
+  const paid = await f.paidOnce(30_000_000);
+  assert.equal(qr.mock.callCount(), 1);
+  const verify = new URL(qr.mock.calls[0].arguments[0]).pathname;
+  await request(app).get(verify).expect(200, { success: true, valid: true });
+  await request(app).get(verify + "x").expect(404);
+  await f.receipt(partner).expect(403);
+  await other.receipt(manager, f.id).expect(404);
+  const first = await f.receipt().expect(200).expect("Content-Type", /pdf/).expect("Cache-Control", /no-store/);
+  assert.equal(first.body.subarray(0, 5).toString(), "%PDF-");
+  assert.deepEqual((await f.receipt().expect(200)).body, first.body);
+  assert.equal(qr.mock.callCount(), 1);
+  assert.deepEqual(await f.paidOnce(30_000_000), paid);
+  await other.unchanged();
+});
+
+test("historical first editions race safely and become invalid if the payment changes", async (t) => {
+  const f = await fixture();
+  await f.payById().expect(200);
+  const paid = await f.paidOnce(30_000_000);
+  await CorrespondentReceipt.deleteOne({ _id: f.id });
+  const qr = t.mock.method(QRCode, "toDataURL");
+  const copies = await Promise.all([f.receipt().expect(200), f.receipt().expect(200)]);
+  assert.deepEqual(copies[0].body, copies[1].body);
+  assert.equal(await CorrespondentReceipt.countDocuments({ company: f.companyId }), 1);
+  assert.deepEqual(await f.paidOnce(30_000_000), paid);
+  const paths = qr.mock.calls.map(call => new URL(call.arguments[0]).pathname);
+  const checks = await Promise.all(paths.map(url => request(app).get(url)));
+  assert.equal(checks.filter(r => r.status === 200).length, 1);
+  await CorrespondentCollection.updateOne({ _id: f.id }, { $inc: { payoutAmount: 1 } });
+  for (const url of paths) await request(app).get(url).expect(404);
+  await f.receipt().expect(409);
+});
+
+test("receipt write failure rolls back the payment, cash and journal", async (t) => {
+  const f = await fixture();
+  const write = t.mock.method(CorrespondentReceipt, "create", async () => {
+    throw new Error("Simulated receipt failure");
+  });
+  await f.payById().expect(500);
+  await f.unchanged();
+  write.mock.restore();
+  await f.payById().expect(200);
+  await f.paidOnce(30_000_000);
+  await f.receipt().expect(200);
+});
 
 test("AT-27E-01: paying by code reduces cash once from 50M to 30M and preserves 328M GNF", async () => {
   const f = await fixture();

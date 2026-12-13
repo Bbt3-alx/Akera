@@ -392,6 +392,8 @@ describe('CorrespondentCollectionPage', () => {
       'Bénéficiaire payé. Le solde du correspondant n’a pas été modifié à nouveau.',
     )
     expect(html).not.toContain('Confirmer le paiement')
+    expect(html).toContain('Télécharger le reçu')
+    expect(html).toContain('Imprimer')
   })
 
   it('does not show the withdrawal amount integer error on initial render', () => {

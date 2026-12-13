@@ -13,6 +13,7 @@ import { runTransaction } from "../utils/dbTransaction.js";
 import { generateAccountOperationCode } from "./accountOperation.service.js";
 import { getCurrentCompanyExchangeRate } from "./companyExchangeRate.service.js";
 import { writeJournalEntries } from "./ledger.service.js";
+import { issueCorrespondentReceipt } from "./correspondentReceipt.service.js";
 
 const VALID_LIST_STATUSES = new Set(["pending", "paid", "confirmed", "canceled"]);
 const VALID_CURRENCIES = new Set(["FCFA", "GNF"]);
@@ -590,6 +591,7 @@ async function payPendingCollection({
     ],
   });
 
+  await issueCorrespondentReceipt(paidCollection, session);
   return paidCollection;
 }
 

@@ -9,6 +9,7 @@ import CompanyExchangeRate from "../../models/CompanyExchangeRate.js";
 import CompanyMembership from "../../models/CompanyMembership.js";
 import CorrespondentCollection from "../../models/CorrespondentCollection.js";
 import LedgerEntry from "../../models/LedgerEntry.js";
+import * as receipts from "../../services/correspondentReceipt.service.js";
 import {
   cancelCorrespondentCollection,
   cancelCorrespondentCollectionById,
@@ -1735,6 +1736,7 @@ describe("correspondent collection service", () => {
 });
 
 function mockMongooseSession() {
+  jest.spyOn(receipts, "issueCorrespondentReceipt").mockResolvedValue(undefined);
   const session = {
     endSession: jest.fn().mockResolvedValue(undefined),
     withTransaction: jest.fn(async (work) => {
