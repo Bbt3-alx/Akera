@@ -157,6 +157,23 @@ test("normalized retries succeed, changed fields conflict, suspended members los
   await checkPosting(membership, 1000);
 });
 
+test("a zero conversion leaves no posting and a decimal half unit rounds up on retry", async () => {
+  const { submit, membership } = await partner(10000);
+  await CompanyExchangeRate.updateOne({ company: company._id }, { rate: 82008.32 });
+  try {
+    const invalid = await submit({ inputCurrency: "GNF", inputAmount: 1 }).expect(400);
+    assert.equal(invalid.body.errorCode, "INVALID_CONVERTED_AMOUNT");
+    await checkPosting(membership, 0);
+    const fields = { inputCurrency: "GNF", inputAmount: 128138 };
+    const original = await submit(fields).expect(201);
+    assert.equal(original.body.data.transaction.companyAmount, 7813);
+    assert.equal(original.body.data.transaction.exchangeRate, 82008.32);
+    await checkPosting(membership, 7813, fields.inputAmount);
+  } finally {
+    await CompanyExchangeRate.updateOne({ company: company._id }, { rate: 85000 });
+  }
+});
+
 test("an FX rate change never reprices a committed retry", async () => {
   const { submit, membership } = await partner();
   const fields = { inputCurrency: "GNF", inputAmount: 17000 };

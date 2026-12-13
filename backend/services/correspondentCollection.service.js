@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { Types } from "mongoose";
+import { exchangeAmount, FCFA_BASE, isValidRate } from "../../shared/exchange.js";
 
 import { ACCOUNTS } from "../constants/accounts.js";
 import AccountOperation from "../models/AccountOperation.js";
@@ -13,7 +14,6 @@ import { writeJournalEntries } from "./ledger.service.js";
 
 const VALID_LIST_STATUSES = new Set(["pending", "paid", "confirmed", "canceled"]);
 const VALID_CURRENCIES = new Set(["FCFA", "GNF"]);
-const CORRESPONDENT_RATE_BASE_AMOUNT = 5000;
 const CORRESPONDENT_RATE_BASE_CURRENCY = "FCFA";
 const CORRESPONDENT_RATE_QUOTE_CURRENCY = "GNF";
 const MAX_TRANSACTION_CODE_ATTEMPTS = 5;
@@ -905,7 +905,7 @@ async function normalizeCollectionAmountInput(payload, { companyId, role }) {
   const exchangeRate = await getCurrentCompanyExchangeRate({ companyId });
   const rateValue = Number(exchangeRate?.rate);
 
-  if (!Number.isFinite(rateValue) || rateValue <= 0) {
+  if (!isValidRate(rateValue)) {
     throw new ApiError(
       400,
       "No correspondent transaction rate is configured",
@@ -934,7 +934,7 @@ async function normalizeCollectionAmountInput(payload, { companyId, role }) {
     inputCurrency,
     inputSide,
     rateValue,
-    rateBaseAmount: CORRESPONDENT_RATE_BASE_AMOUNT,
+    rateBaseAmount: FCFA_BASE,
     rateQuoteCurrency: CORRESPONDENT_RATE_QUOTE_CURRENCY,
     rateBaseCurrency: CORRESPONDENT_RATE_BASE_CURRENCY,
     counterAmount:
@@ -951,13 +951,9 @@ function computeCorrespondentConversion({
   inputSide,
   rateValue,
 }) {
+  const converted = convertCollectionAmount(inputAmount, inputCurrency, rateValue);
+
   if (inputCurrency === "GNF") {
-    const converted = Math.floor(
-      (inputAmount * CORRESPONDENT_RATE_BASE_AMOUNT) / rateValue,
-    );
-
-    assertPositiveConvertedAmount(converted);
-
     return inputSide === "account"
       ? {
           amount: inputAmount,
@@ -974,12 +970,6 @@ function computeCorrespondentConversion({
           conversionDirection: "GNF_TO_FCFA",
         };
   }
-
-  const converted = Math.floor(
-    (inputAmount / CORRESPONDENT_RATE_BASE_AMOUNT) * rateValue,
-  );
-
-  assertPositiveConvertedAmount(converted);
 
   return inputSide === "account"
     ? {
@@ -998,14 +988,16 @@ function computeCorrespondentConversion({
       };
 }
 
-function assertPositiveConvertedAmount(amount) {
-  if (!Number.isSafeInteger(amount) || amount <= 0) {
+function convertCollectionAmount(amount, currency, rate) {
+  const converted = exchangeAmount(amount, currency, rate, "floor");
+  if (converted === null) {
     throw new ApiError(
       400,
-      "Computed payout amount must be greater than 0",
+      "Computed payout amount is out of range",
       "INVALID_COLLECTION_PAYOUT_AMOUNT",
     );
   }
+  return converted;
 }
 
 async function buildPartnerPayoutAndRateSnapshot({
@@ -1027,7 +1019,7 @@ async function buildPartnerPayoutAndRateSnapshot({
   const exchangeRate = await getCurrentCompanyExchangeRate({ companyId });
   const rateValue = Number(exchangeRate?.rate);
 
-  if (!Number.isFinite(rateValue) || rateValue <= 0) {
+  if (!isValidRate(rateValue)) {
     throw new ApiError(
       400,
       "No correspondent transaction rate is configured",
@@ -1035,23 +1027,13 @@ async function buildPartnerPayoutAndRateSnapshot({
     );
   }
 
-  const payoutAmount = Math.floor(
-    (amount * CORRESPONDENT_RATE_BASE_AMOUNT) / rateValue,
-  );
-
-  if (!Number.isSafeInteger(payoutAmount) || payoutAmount <= 0) {
-    throw new ApiError(
-      400,
-      "Computed payout amount must be greater than 0",
-      "INVALID_COLLECTION_PAYOUT_AMOUNT",
-    );
-  }
+  const payoutAmount = convertCollectionAmount(amount, currency, rateValue);
 
   return {
     payoutAmount,
     payoutCurrency: CORRESPONDENT_RATE_BASE_CURRENCY,
     rateValue,
-    rateBaseAmount: CORRESPONDENT_RATE_BASE_AMOUNT,
+    rateBaseAmount: FCFA_BASE,
     rateQuoteCurrency: CORRESPONDENT_RATE_QUOTE_CURRENCY,
     rateBaseCurrency: CORRESPONDENT_RATE_BASE_CURRENCY,
   };
@@ -1141,7 +1123,7 @@ function normalizeAmount(value) {
     );
   }
 
-  if (!Number.isInteger(amount)) {
+  if (!Number.isSafeInteger(amount)) {
     throw new ApiError(
       400,
       "FCFA/GNF amount must be an integer",
@@ -1163,7 +1145,7 @@ function normalizePayoutAmount(value) {
     );
   }
 
-  if (!Number.isInteger(amount)) {
+  if (!Number.isSafeInteger(amount)) {
     throw new ApiError(
       400,
       "FCFA/GNF payout amount must be an integer",

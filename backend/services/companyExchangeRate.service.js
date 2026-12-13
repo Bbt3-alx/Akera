@@ -1,5 +1,6 @@
 import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
 import { ApiError } from "../middlewares/errorHandler.js";
+import { isValidRate } from "../../shared/exchange.js";
 
 export const CANONICAL_EXCHANGE_RATE_FROM = "FCFA";
 export const CANONICAL_EXCHANGE_RATE_TO = "GNF";
@@ -47,10 +48,10 @@ function assertManagerRole(role) {
 }
 
 function normalizeRate(rate) {
-  if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) {
+  if (!isValidRate(rate)) {
     throw new ApiError(
       400,
-      "Exchange rate must be a finite number greater than 0",
+      "Exchange rate must be positive and within the safe numeric range",
       "INVALID_EXCHANGE_RATE",
     );
   }

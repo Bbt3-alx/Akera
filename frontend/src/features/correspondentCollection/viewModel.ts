@@ -1,3 +1,4 @@
+import { exchangeAmount, FCFA_BASE, isValidRate } from '../../../../shared/exchange.js'
 import type { AuthRole } from '../auth/types.ts'
 import type {
   CorrespondentCurrency,
@@ -256,18 +257,13 @@ export function calculateCorrespondentPayoutPreview({
 }): number | null {
   if (
     typeof receivedAmount !== 'number' ||
-    !Number.isFinite(receivedAmount) ||
-    receivedAmount <= 0 ||
-    typeof rateValue !== 'number' ||
-    !Number.isFinite(rateValue) ||
-    rateValue <= 0
+    !Number.isSafeInteger(receivedAmount) ||
+    !isValidRate(rateValue)
   ) {
     return null
   }
 
-  const payoutAmount = Math.floor((receivedAmount * 5000) / rateValue)
-
-  return payoutAmount > 0 ? payoutAmount : null
+  return exchangeAmount(receivedAmount, 'GNF', rateValue, 'floor')
 }
 
 export type CorrespondentTransactionPreview = {
@@ -292,23 +288,17 @@ export function calculateCorrespondentTransactionPreview({
 }): CorrespondentTransactionPreview | null {
   if (
     typeof inputAmount !== 'number' ||
-    !Number.isFinite(inputAmount) ||
-    inputAmount <= 0 ||
+    !Number.isSafeInteger(inputAmount) ||
     !inputCurrency ||
-    typeof rateValue !== 'number' ||
-    !Number.isFinite(rateValue) ||
-    rateValue <= 0
+    !isValidRate(rateValue)
   ) {
     return null
   }
 
+  const converted = exchangeAmount(inputAmount, inputCurrency, rateValue, 'floor')
+  if (converted === null) return null
+
   if (inputCurrency === 'GNF') {
-    const converted = Math.floor((inputAmount * 5000) / rateValue)
-
-    if (converted <= 0) {
-      return null
-    }
-
     if (inputSide === 'account') {
       return {
         amount: inputAmount,
@@ -328,12 +318,6 @@ export function calculateCorrespondentTransactionPreview({
       conversionDirection: 'GNF_TO_FCFA',
       formula: `${formatCorrespondentAmount(inputAmount, 'GNF')} × 5\u202f000 / ${formatNumber(rateValue)} = ${formatCorrespondentAmount(converted, 'FCFA')}`,
     }
-  }
-
-  const converted = Math.floor((inputAmount / 5000) * rateValue)
-
-  if (converted <= 0) {
-    return null
   }
 
   if (inputSide === 'account') {
@@ -358,7 +342,7 @@ export function calculateCorrespondentTransactionPreview({
 }
 
 export function formatCorrespondentRate({
-  rateBaseAmount = 5000,
+  rateBaseAmount = FCFA_BASE,
   rateValue,
 }: {
   rateBaseAmount?: number

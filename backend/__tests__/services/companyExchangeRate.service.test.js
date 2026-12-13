@@ -83,6 +83,7 @@ describe("company exchange rate service", () => {
     ["missing", {}],
     ["zero", { rate: 0 }],
     ["negative", { rate: -1 }],
+    ["unsafe", { rate: Number.MAX_SAFE_INTEGER + 1 }],
     ["not finite", { rate: Number.POSITIVE_INFINITY }],
     ["not numeric", { rate: "abc" }],
   ])("rejects an invalid %s rate", async (_label, payload) => {

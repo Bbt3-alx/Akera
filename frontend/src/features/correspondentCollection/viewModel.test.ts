@@ -119,6 +119,29 @@ describe('correspondent collection view model', () => {
     ).toBe('Taux actuel : 82\u202f000 GNF / 5\u202f000 FCFA')
   })
 
+  it('floors the exact quotient in both directions, including legacy previews', () => {
+    expect(calculateCorrespondentTransactionPreview({
+      inputAmount: 215, inputCurrency: 'FCFA', inputSide: 'company', rateValue: 82000,
+    })).toMatchObject({ amount: 3526, payoutAmount: 215 })
+    expect(calculateCorrespondentTransactionPreview({
+      inputAmount: 8200007, inputCurrency: 'GNF', inputSide: 'account', rateValue: 82000.07,
+    })).toMatchObject({ payoutAmount: 500000 })
+    expect(calculateCorrespondentPayoutPreview({
+      receivedAmount: 8200007, rateValue: 82000.07,
+    })).toBe(500000)
+    expect(calculateCorrespondentTransactionPreview({
+      inputAmount: 3, inputCurrency: 'FCFA', inputSide: 'account', rateValue: 82500,
+    })).toMatchObject({ payoutAmount: 49 })
+  })
+
+  it('hides unrepresentable and zero conversions', () => {
+    expect(calculateCorrespondentTransactionPreview({
+      inputAmount: Number.MAX_SAFE_INTEGER, inputCurrency: 'FCFA', inputSide: 'account', rateValue: 82000,
+    })).toBeNull()
+    expect(calculateCorrespondentPayoutPreview({ receivedAmount: 1, rateValue: 82000 })).toBeNull()
+    expect(calculateCorrespondentPayoutPreview({ receivedAmount: 123.45, rateValue: 82000 })).toBeNull()
+  })
+
   it('calculates correspondent transaction previews in account and company currencies', () => {
     expect(
       calculateCorrespondentTransactionPreview({

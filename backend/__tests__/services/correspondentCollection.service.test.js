@@ -455,33 +455,36 @@ describe("correspondent collection service", () => {
     expect(companyUpdate).not.toHaveBeenCalled();
   });
 
-  it("partner-created GNF collections compute floor payout and store the current rate snapshot", async () => {
+  it.each([
+    [328000001, 82000, 20000000],
+    [8200007, 82000.07, 500000],
+  ])("floors %s GNF at the saved rate %s to %s FCFA", async (amount, rate, payoutAmount) => {
     mockMongooseSession();
     const ids = createIds();
     const membership = createMembership(ids, { balance: 0, currency: "GNF" });
     const collection = createCollection(ids, {
-      amount: 328000001,
+      amount,
       beneficiaryName: "Kadidia",
       beneficiaryPhone: "+22371000000",
       currency: "GNF",
-      payoutAmount: 20000000,
+      payoutAmount,
       payoutCurrency: "FCFA",
-      rateValue: 82000,
+      rateValue: rate,
       rateBaseAmount: 5000,
       rateQuoteCurrency: "GNF",
       rateBaseCurrency: "FCFA",
       save: jest.fn().mockResolvedValue(undefined),
     });
     const operation = createAccountOperation(ids, {
-      amount: 328000001,
+      amount,
       currency: "GNF",
-      currentBalance: 328000001,
+      currentBalance: amount,
       previousBalance: 0,
       save: jest.fn().mockResolvedValue(undefined),
     });
     jest
       .spyOn(CompanyExchangeRate, "findOne")
-      .mockReturnValue(createLeanQuery(createExchangeRate(ids, { rate: 82000 })));
+      .mockReturnValue(createLeanQuery(createExchangeRate(ids, { rate })));
     jest
       .spyOn(CorrespondentCollection, "findOne")
       .mockReturnValue(createSessionLeanQuery(null));
@@ -493,7 +496,7 @@ describe("correspondent collection service", () => {
       .mockResolvedValue([collection]);
     jest.spyOn(CompanyMembership, "findOneAndUpdate").mockResolvedValue({
       _id: ids.correspondentMembershipId,
-      balance: 328000001,
+      balance: amount,
     });
     jest.spyOn(AccountOperation, "create").mockResolvedValue([operation]);
     jest
@@ -506,7 +509,7 @@ describe("correspondent collection service", () => {
       userId: ids.partnerUserId,
       role: "partner",
       payload: collectionPayload(ids, {
-        amount: 328000001,
+        amount,
         beneficiaryName: " Kadidia ",
         beneficiaryPhone: " +22371000000 ",
         currency: "gnf",
@@ -521,20 +524,20 @@ describe("correspondent collection service", () => {
     expect(collectionCreate).toHaveBeenCalledWith(
       [
         expect.objectContaining({
-          amount: 328000001,
+          amount,
           currency: "GNF",
-          payoutAmount: 20000000,
+          payoutAmount,
           payoutCurrency: "FCFA",
-          rateValue: 82000,
+          rateValue: rate,
           rateBaseAmount: 5000,
           rateQuoteCurrency: "GNF",
           rateBaseCurrency: "FCFA",
           idempotencyPayload: expect.objectContaining({
-            amount: 328000001,
+            amount,
             currency: "GNF",
-            payoutAmount: 20000000,
+            payoutAmount,
             payoutCurrency: "FCFA",
-            rateValue: 82000,
+            rateValue: rate,
             rateBaseAmount: 5000,
             rateQuoteCurrency: "GNF",
             rateBaseCurrency: "FCFA",
@@ -594,25 +597,28 @@ describe("correspondent collection service", () => {
     expect(collectionCreate).not.toHaveBeenCalled();
   });
 
-  it("partner-created company-currency collections compute account amount from FCFA input", async () => {
+  it.each([
+    [20000000, 328000000],
+    [215, 3526],
+  ])("computes the account amount for %s FCFA as %s GNF", async (inputAmount, amount) => {
     mockMongooseSession();
     const ids = createIds();
     const membership = createMembership(ids, { balance: 0, currency: "GNF" });
     const collection = createCollection(ids, {
-      amount: 328000000,
+      amount,
       currency: "GNF",
-      payoutAmount: 20000000,
+      payoutAmount: inputAmount,
       payoutCurrency: "FCFA",
-      inputAmount: 20000000,
+      inputAmount,
       inputCurrency: "FCFA",
       inputSide: "company",
       conversionDirection: "FCFA_TO_GNF",
       referenceCode: null,
     });
     const operation = createAccountOperation(ids, {
-      amount: 328000000,
+      amount,
       currency: "GNF",
-      currentBalance: 328000000,
+      currentBalance: amount,
       previousBalance: 0,
       save: jest.fn().mockResolvedValue(undefined),
     });
@@ -630,7 +636,7 @@ describe("correspondent collection service", () => {
       .mockResolvedValue([collection]);
     jest.spyOn(CompanyMembership, "findOneAndUpdate").mockResolvedValue({
       _id: ids.correspondentMembershipId,
-      balance: 328000000,
+      balance: amount,
     });
     jest.spyOn(AccountOperation, "create").mockResolvedValue([operation]);
     jest
@@ -645,7 +651,7 @@ describe("correspondent collection service", () => {
       payload: collectionPayload(ids, {
         amount: undefined,
         currency: undefined,
-        inputAmount: 20000000,
+        inputAmount,
         inputCurrency: "fcfa",
         inputSide: "company",
         payoutAmount: undefined,
@@ -660,20 +666,20 @@ describe("correspondent collection service", () => {
           collectionCode: undefined,
           referenceCode: undefined,
           transactionCode: expect.stringMatching(/^TX-\d{8}$/),
-          amount: 328000000,
+          amount,
           currency: "GNF",
-          payoutAmount: 20000000,
+          payoutAmount: inputAmount,
           payoutCurrency: "FCFA",
-          inputAmount: 20000000,
+          inputAmount,
           inputCurrency: "FCFA",
           inputSide: "company",
           conversionDirection: "FCFA_TO_GNF",
           idempotencyPayload: expect.objectContaining({
-            amount: 328000000,
+            amount,
             currency: "GNF",
-            payoutAmount: 20000000,
+            payoutAmount: inputAmount,
             payoutCurrency: "FCFA",
-            inputAmount: 20000000,
+            inputAmount,
             inputCurrency: "FCFA",
             inputSide: "company",
             conversionDirection: "FCFA_TO_GNF",
