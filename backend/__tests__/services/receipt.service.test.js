@@ -79,6 +79,16 @@ describe("receipt service", () => {
     expect(references.size).toBe(2);
   });
 
+  it("rejects a transaction from a different company before issuing a receipt", async () => {
+    const lookup = jest.spyOn(Receipt, "findOne").mockReturnValue(createSessionQuery({}));
+    await expect(generateReceipt({
+      transaction: createTransaction({ companyId: new mongoose.Types.ObjectId() }),
+      companyId: new mongoose.Types.ObjectId(),
+      managerId: new mongoose.Types.ObjectId(),
+    })).rejects.toMatchObject({ statusCode: 404, errorCode: "TRANSACTION_NOT_FOUND" });
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
   it("returns an existing receipt for a repeated transaction without incrementing the counter", async () => {
     const existingReceipt = {
       _id: new mongoose.Types.ObjectId(),
@@ -111,6 +121,10 @@ describe("receipt service", () => {
     });
 
     expect(result).toBe(existingReceipt);
+    expect(Receipt.findOne).toHaveBeenCalledWith({
+      company: new mongoose.Types.ObjectId("000000000000000000a8f23c"),
+      transaction: expect.any(mongoose.Types.ObjectId),
+    });
     expect(incrementCounter).not.toHaveBeenCalled();
     expect(createReceipt).not.toHaveBeenCalled();
     expect(generateReceiptPdf).not.toHaveBeenCalled();

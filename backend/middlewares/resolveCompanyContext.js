@@ -1,3 +1,4 @@
+import { isObjectIdOrHexString } from "mongoose";
 import { MEMBERSHIP_STATUS } from "../constants/membershipStatus.js";
 import {
   normalizeCompanyEnabledModules,
@@ -20,15 +21,25 @@ const resolveCompanyContext = async (req, res, next) => {
       );
     }
 
+    if (typeof companyId !== "string" || !isObjectIdOrHexString(companyId)) {
+      return next(new ApiError(400, "Invalid company ID", "COMPANY_ID_INVALID"));
+    }
+
     const membership = await CompanyMembership.findOne({
       user: req.user.id,
       company: companyId,
       status: MEMBERSHIP_STATUS.ACTIVE,
     })
-      .populate("company", "_id name businessType transferWorkflows enabledModules")
+      .populate("company", "_id name status deletedAt businessType transferWorkflows enabledModules")
       .lean();
 
-    if (!membership) {
+    const company = membership?.company;
+    if (
+      !company?._id ||
+      company._id.toString() !== companyId.toLowerCase() ||
+      company.deletedAt ||
+      (company.status !== undefined && company.status !== "active")
+    ) {
       return next(
         new ApiError(
           403,
@@ -38,18 +49,15 @@ const resolveCompanyContext = async (req, res, next) => {
       );
     }
 
-    const company = membership.company;
-    const resolvedCompanyId = company?._id || membership.company;
-
     req.context = {
-      companyId: resolvedCompanyId,
+      companyId: company._id,
       membershipId: membership._id,
       role: membership.role,
       permissions: membership.permissions || [],
       company: {
-        id: resolvedCompanyId,
-        name: company?.name,
-        businessType: company?.businessType || "transfer",
+        id: company._id,
+        name: company.name,
+        businessType: company.businessType || "transfer",
         transferWorkflows: normalizeCompanyTransferWorkflows(company),
         enabledModules: normalizeCompanyEnabledModules(company),
       },

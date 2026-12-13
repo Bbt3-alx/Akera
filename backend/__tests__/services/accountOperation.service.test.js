@@ -154,6 +154,9 @@ describe("account operation service", () => {
       {
         _id: ids.targetMembershipId,
         company: ids.companyId,
+        role: "partner",
+        status: "active",
+        currency: completedOperation.currency,
         balance: { $gte: 2000000 },
       },
       { $inc: { balance: -2000000 } },

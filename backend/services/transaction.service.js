@@ -283,6 +283,10 @@ export async function createTransactionService({
       {
         _id: membershipId,
         company: companyId,
+        user: userId,
+        role: "partner",
+        status: "active",
+        currency: membership.currency,
         balance: { $gte: partnerAmount },
       },
       {
@@ -344,9 +348,13 @@ export async function createCollectionTransactionService({
     if (existingOperation) {
       assertSameIdempotencyPayload(existingOperation, normalized);
 
-      const existingTransaction = await Transaction.findById(
-        existingOperation.linkedTransaction,
-      ).session(session);
+      const existingTransaction = await Transaction.findOne({
+        _id: existingOperation.linkedTransaction,
+        company: companyId,
+        membership: membershipId,
+        createdBy: userId,
+        sourceType: "correspondent_collection",
+      }).session(session);
 
       if (!existingTransaction) {
         throw new ApiError(
@@ -478,7 +486,14 @@ export async function createCollectionTransactionService({
     await accountOperation.save({ session });
 
     const balanceUpdate = await CompanyMembership.updateOne(
-      { _id: membershipId, company: companyId },
+      {
+        _id: membershipId,
+        company: companyId,
+        user: userId,
+        role: "partner",
+        status: "active",
+        currency: normalized.collectedCurrency,
+      },
       { $inc: { balance: normalized.collectedAmount } },
       { session },
     );

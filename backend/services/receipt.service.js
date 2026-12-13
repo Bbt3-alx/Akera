@@ -81,9 +81,10 @@ function isDuplicateKeyFor(error, field) {
   return Boolean(error?.keyPattern?.[field] || error?.keyValue?.[field]);
 }
 
-function findReceiptForTransaction(transactionId, session) {
+function findReceiptForTransaction(transactionId, companyId, session) {
   return Receipt.findOne({
     transaction: transactionId,
+    company: companyId,
   }).session(session);
 }
 
@@ -113,7 +114,10 @@ export async function generateReceipt({
   managerId,
   session,
 }) {
-  const existing = await findReceiptForTransaction(transaction._id, session);
+  if (!companyId || String(transaction.company) !== String(companyId)) {
+    throw new ApiError(404, "Transaction not found", "TRANSACTION_NOT_FOUND");
+  }
+  const existing = await findReceiptForTransaction(transaction._id, companyId, session);
   if (existing) return existing;
 
   const company = await Company.findById(companyId).session(session);
@@ -154,7 +158,7 @@ async function createReceiptAttempt({
   snapshot,
   transaction,
 }) {
-  const existing = await findReceiptForTransaction(transaction._id, session);
+  const existing = await findReceiptForTransaction(transaction._id, companyId, session);
   if (existing) return existing;
 
   const branding = await getNextReceiptBranding({ company, companyId, session });
@@ -201,7 +205,7 @@ async function createReceiptAttempt({
   } catch (error) {
     if (!isDuplicateKeyError(error)) throw error;
 
-    const existing = await findReceiptForTransaction(transaction._id, session);
+    const existing = await findReceiptForTransaction(transaction._id, companyId, session);
     if (existing) return existing;
 
     if (isDuplicateKeyFor(error, "receiptNumber")) return null;

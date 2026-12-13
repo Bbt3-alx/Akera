@@ -569,7 +569,10 @@ describe("transaction service helpers", () => {
         { session },
       );
       expect(membershipCredit).toHaveBeenCalledWith(
-        { _id: ids.membershipId, company: ids.companyId },
+        {
+          _id: ids.membershipId, company: ids.companyId, user: ids.userId,
+          role: "partner", status: "active", currency: "GNF",
+        },
         { $inc: { balance: 2000000 } },
         { session },
       );
@@ -623,7 +626,7 @@ describe("transaction service helpers", () => {
         .spyOn(AccountOperation, "findOne")
         .mockReturnValue(createSessionLeanQuery(existingOperation));
       jest
-        .spyOn(Transaction, "findById")
+        .spyOn(Transaction, "findOne")
         .mockReturnValue(createSessionQuery(existingTransaction));
       const transactionCreate = jest.spyOn(Transaction, "create");
       const membershipUpdate = jest.spyOn(CompanyMembership, "updateOne");

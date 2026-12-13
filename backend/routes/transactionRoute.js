@@ -27,17 +27,20 @@ const router = express.Router();
 router.use(verifyToken);
 router.use(requireVerifiedUser);
 router.use(resolveCompanyContext);
+const requireTransfers = requireCompanyModule(COMPANY_MODULES.TRANSFERS);
 
 // ROUTE TO MAKE A NEW TRANSACTION
 
 router.post(
   "/",
+  requireTransfers,
   audit("TRANSACTION_CREATE", "Transaction"),
   catchAsync(createTransaction),
 );
 
 router.post(
   "/collections",
+  requireTransfers,
   requireCompanyModule(COMPANY_MODULES.CORRESPONDENT_COLLECTIONS),
   audit("ACCOUNT_OPERATION_COLLECTION_DEPOSIT", "AccountOperation"),
   catchAsync(createCollectionTransaction),
@@ -45,6 +48,7 @@ router.post(
 
 router.post(
   "/pay/:transactionCode",
+  requireTransfers,
   audit("TRANSACTION_PAY", "Transaction"),
   catchAsync(payTransaction),
 );
@@ -67,6 +71,7 @@ router.put("/:id/edit", legacyTransactionRouteDisabled);
 // ROUTE TO CANCEL A TRANSACTION
 router.put(
   "/:transactionCode/cancel",
+  requireTransfers,
   audit("TRANSACTION_CANCEL", "Transaction"),
   catchAsync(cancelPendingTransaction),
 );
@@ -74,6 +79,7 @@ router.put(
 // Route to reverse a completed transaction
 router.post(
   "/:transactionCode/reverse",
+  requireTransfers,
   audit("TRANSACTION_REVERSE", "Transaction"),
   verifyTransactionPin,
   catchAsync(reverseCompletedTransaction),

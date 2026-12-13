@@ -181,6 +181,9 @@ export async function confirmWithdrawalRequest({
       {
         _id: completedOperation.targetMembership,
         company: companyId,
+        role: "partner",
+        status: "active",
+        currency: completedOperation.currency,
         balance: { $gte: completedOperation.amount },
       },
       { $inc: { balance: -completedOperation.amount } },

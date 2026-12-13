@@ -19,6 +19,7 @@
   },
   "scripts": {
     "check:ledger": "node backend/scripts/checkLedgerBalances.js",
+    "test:company-access": "node --test backend/integration/companyAccess.mjs",
     "test:ledger": "node --test backend/integration/ledgerBalances.mjs",
     "test:transaction-idempotency": "node --test backend/integration/transactionIdempotency.mjs",
     "test": "jest --runInBand && npm run test --prefix frontend -- --run",
