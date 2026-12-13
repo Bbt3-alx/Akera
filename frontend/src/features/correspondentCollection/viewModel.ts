@@ -1,4 +1,5 @@
 import { exchangeAmount, FCFA_BASE, isValidRate } from '../../../../shared/exchange.js'
+import { formatExchangeRate } from '../exchangeRates/formatExchangeRate.ts'
 import type { AuthRole } from '../auth/types.ts'
 import type {
   CorrespondentCurrency,
@@ -297,6 +298,7 @@ export function calculateCorrespondentTransactionPreview({
 
   const converted = exchangeAmount(inputAmount, inputCurrency, rateValue, 'floor')
   if (converted === null) return null
+  const quote = formatExchangeRate(rateValue, 'fr-FR')
 
   if (inputCurrency === 'GNF') {
     if (inputSide === 'account') {
@@ -306,7 +308,7 @@ export function calculateCorrespondentTransactionPreview({
         payoutAmount: converted,
         payoutCurrency: 'FCFA',
         conversionDirection: 'GNF_TO_FCFA',
-        formula: `${formatCorrespondentAmount(inputAmount, 'GNF')} × 5\u202f000 / ${formatNumber(rateValue)} = ${formatCorrespondentAmount(converted, 'FCFA')}`,
+        formula: `${formatCorrespondentAmount(inputAmount, 'GNF')} × 5\u202f000 / ${quote} = ${formatCorrespondentAmount(converted, 'FCFA')}`,
       }
     }
 
@@ -316,7 +318,7 @@ export function calculateCorrespondentTransactionPreview({
       payoutAmount: inputAmount,
       payoutCurrency: 'GNF',
       conversionDirection: 'GNF_TO_FCFA',
-      formula: `${formatCorrespondentAmount(inputAmount, 'GNF')} × 5\u202f000 / ${formatNumber(rateValue)} = ${formatCorrespondentAmount(converted, 'FCFA')}`,
+      formula: `${formatCorrespondentAmount(inputAmount, 'GNF')} × 5\u202f000 / ${quote} = ${formatCorrespondentAmount(converted, 'FCFA')}`,
     }
   }
 
@@ -327,7 +329,7 @@ export function calculateCorrespondentTransactionPreview({
       payoutAmount: converted,
       payoutCurrency: 'GNF',
       conversionDirection: 'FCFA_TO_GNF',
-      formula: `${formatCorrespondentAmount(inputAmount, 'FCFA')} / 5\u202f000 × ${formatNumber(rateValue)} = ${formatCorrespondentAmount(converted, 'GNF')}`,
+      formula: `${formatCorrespondentAmount(inputAmount, 'FCFA')} / 5\u202f000 × ${quote} = ${formatCorrespondentAmount(converted, 'GNF')}`,
     }
   }
 
@@ -337,7 +339,7 @@ export function calculateCorrespondentTransactionPreview({
     payoutAmount: inputAmount,
     payoutCurrency: 'FCFA',
     conversionDirection: 'FCFA_TO_GNF',
-    formula: `${formatCorrespondentAmount(inputAmount, 'FCFA')} / 5\u202f000 × ${formatNumber(rateValue)} = ${formatCorrespondentAmount(converted, 'GNF')}`,
+    formula: `${formatCorrespondentAmount(inputAmount, 'FCFA')} / 5\u202f000 × ${quote} = ${formatCorrespondentAmount(converted, 'GNF')}`,
   }
 }
 
@@ -348,10 +350,7 @@ export function formatCorrespondentRate({
   rateBaseAmount?: number
   rateValue: number
 }): string {
-  return `Taux actuel : ${formatCorrespondentAmount(
-    rateValue,
-    'GNF',
-  )} / ${formatCorrespondentAmount(rateBaseAmount, 'FCFA')}`
+  return `Taux actuel : ${formatExchangeRate(rateValue, 'fr-FR')} GNF / ${formatCorrespondentAmount(rateBaseAmount, 'FCFA')}`
 }
 
 export function getCorrespondentVisibleIdentity(

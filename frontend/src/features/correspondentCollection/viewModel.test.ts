@@ -134,6 +134,18 @@ describe('correspondent collection view model', () => {
     })).toMatchObject({ payoutAmount: 49 })
   })
 
+  it('shows the same decimal quote in the rate and preview formula', () => {
+    expect(formatCorrespondentRate({ rateValue: 82000.07 })).toBe(
+      'Taux actuel : 82\u202f000,07 GNF / 5\u202f000 FCFA',
+    )
+    expect(calculateCorrespondentTransactionPreview({
+      inputAmount: 8200007, inputCurrency: 'GNF', inputSide: 'account', rateValue: 82000.07,
+    })?.formula).toBe('8\u202f200\u202f007 GNF × 5\u202f000 / 82\u202f000,07 = 500\u202f000 FCFA')
+    expect(calculateCorrespondentTransactionPreview({
+      inputAmount: 5000, inputCurrency: 'FCFA', inputSide: 'company', rateValue: 82000.0075,
+    })?.formula).toContain('82\u202f000,0075')
+  })
+
   it('hides unrepresentable and zero conversions', () => {
     expect(calculateCorrespondentTransactionPreview({
       inputAmount: Number.MAX_SAFE_INTEGER, inputCurrency: 'FCFA', inputSide: 'account', rateValue: 82000,

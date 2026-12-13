@@ -5,6 +5,7 @@ import { useForm, type UseFormRegisterReturn } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { z } from 'zod'
 
+import { formatExchangeRate } from '../../exchangeRates/formatExchangeRate.ts'
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
 import { useCurrentExchangeRate } from '../../exchangeRates/hooks.ts'
@@ -316,7 +317,7 @@ function ExchangeRateCard({
           {!isLoading && !isError && exchangeRate ? (
             <>
               <p className="mt-2 text-xl font-semibold text-slate-950">
-                5000 FCFA = {formatNumber(exchangeRate.rate)} GNF
+                5000 FCFA = {formatExchangeRate(exchangeRate.rate)} GNF
               </p>
               <p className="mt-1 text-sm text-slate-600">
                 Last updated: {formatDate(exchangeRate.updatedAt)}
@@ -442,12 +443,6 @@ function getErrorMessage(error: unknown): string | null {
   }
 
   return 'Unable to create transaction. Please try again.'
-}
-
-function formatNumber(value: number) {
-  return new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: 2,
-  }).format(value)
 }
 
 function formatDate(value: string) {

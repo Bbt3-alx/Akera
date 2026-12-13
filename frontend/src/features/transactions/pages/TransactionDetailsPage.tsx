@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
+import { formatExchangeRate } from '../../exchangeRates/formatExchangeRate.ts'
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
 import { CancelTransactionButton } from '../components/CancelTransactionButton.tsx'
@@ -142,7 +143,7 @@ export function TransactionDetailsPage() {
             {typeof data.exchangeRate === 'number' ? (
               <DetailItem
                 label="Exchange rate"
-                value={formatNumber(data.exchangeRate)}
+                value={formatExchangeRate(data.exchangeRate)}
               />
             ) : null}
             <DetailItem label="Created at" value={formatDate(data.createdAt)} />
@@ -239,12 +240,6 @@ function formatAmount(amount: number, currency: TransactionCurrency) {
   return `${new Intl.NumberFormat(undefined, {
     maximumFractionDigits: 2,
   }).format(amount)} ${currency}`
-}
-
-function formatNumber(value: number) {
-  return new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: 6,
-  }).format(value)
 }
 
 function formatDate(value: string) {

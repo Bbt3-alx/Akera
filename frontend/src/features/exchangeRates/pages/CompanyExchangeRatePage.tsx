@@ -3,6 +3,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useForm, type UseFormRegisterReturn } from 'react-hook-form'
 import { z } from 'zod'
 
+import { isValidRate } from '../../../../../shared/exchange.js'
+import { formatExchangeRate } from '../formatExchangeRate.ts'
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
 import {
@@ -14,8 +16,7 @@ import type { CompanyExchangeRate } from '../types.ts'
 const exchangeRateSchema = z.object({
   rate: z
     .number({ error: 'Rate is required' })
-    .refine(Number.isFinite, 'Rate must be a finite number')
-    .positive('Rate must be greater than 0'),
+    .refine(isValidRate, 'Rate must be positive and within the safe numeric range'),
 })
 
 type ExchangeRateFormValues = z.infer<typeof exchangeRateSchema>
@@ -180,7 +181,7 @@ function RateSummary({ exchangeRate }: RateSummaryProps) {
     <div>
       <p className="text-sm font-medium text-slate-500">Current rate</p>
       <p className="mt-2 text-2xl font-semibold text-slate-950">
-        5000 FCFA = {formatNumber(exchangeRate.rate)} GNF
+        5000 FCFA = {formatExchangeRate(exchangeRate.rate)} GNF
       </p>
       <p className="mt-2 text-sm text-slate-600">
         Last updated: {formatDate(exchangeRate.updatedAt)}
@@ -236,7 +237,7 @@ function FormField({
         className="mt-1 h-10 w-full rounded border border-slate-300 px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
         id={id}
         min={type === 'number' ? '0' : undefined}
-        step={type === 'number' ? '0.01' : undefined}
+        step={type === 'number' ? 'any' : undefined}
         type={type}
         {...registration}
       />
@@ -251,12 +252,6 @@ function toOptionalNumber(value: unknown) {
   }
 
   return Number(value)
-}
-
-function formatNumber(value: number) {
-  return new Intl.NumberFormat(undefined, {
-    maximumFractionDigits: 2,
-  }).format(value)
 }
 
 function formatDate(value: string) {

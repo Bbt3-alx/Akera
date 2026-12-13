@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
+import { formatExchangeRate } from '../../exchangeRates/formatExchangeRate.ts'
 import { useMe } from '../../auth/hooks.ts'
 import type { Membership } from '../../auth/types.ts'
 import {
@@ -1042,7 +1043,7 @@ function MetricGrid({ dashboard }: { dashboard: CompanyDashboard }) {
         label="Exchange rate"
         value={
           dashboard.exchangeRate.configured
-            ? `5000 FCFA = ${formatNumber(dashboard.exchangeRate.rate)} GNF`
+            ? `5000 FCFA = ${formatExchangeRate(dashboard.exchangeRate.rate)} GNF`
             : 'Exchange rate not configured'
         }
       />
