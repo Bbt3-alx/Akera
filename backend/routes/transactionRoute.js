@@ -18,6 +18,7 @@ import resolveCompanyContext from "../middlewares/resolveCompanyContext.js";
 import express from "express";
 import { audit } from "../middlewares/audit.js";
 import verifyTransactionPin from "../middlewares/verifyTransactionPin.js";
+import { requireManagerContext } from "../middlewares/requireManagerContext.js";
 import { requireVerifiedUser } from "../middlewares/requireVerifiedUser.js";
 import { requireCompanyModule } from "../middlewares/requireCompanyModule.js";
 import { COMPANY_MODULES } from "../constants/companyModules.js";
@@ -80,6 +81,7 @@ router.put(
 router.post(
   "/:transactionCode/reverse",
   requireTransfers,
+  requireManagerContext,
   audit("TRANSACTION_REVERSE", "Transaction"),
   verifyTransactionPin,
   catchAsync(reverseCompletedTransaction),

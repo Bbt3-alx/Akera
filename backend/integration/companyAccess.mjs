@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import bcrypt from "bcrypt";
 import express from "express";
 import jwt from "jsonwebtoken";
@@ -9,6 +10,7 @@ import mongoose from "mongoose";
 import request from "supertest";
 import { errorHandler } from "../middlewares/errorHandler.js";
 import AccountOperation from "../models/AccountOperation.js";
+import AuditLog from "../models/AuditLog.js";
 import Company from "../models/Company.js";
 import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
 import CompanyMembership from "../models/CompanyMembership.js";
@@ -189,4 +191,51 @@ test("disabled transfers cannot debit a partner even with valid membership", asy
   }).expect(403);
   assert.equal((await CompanyMembership.findById(membership.id)).balance, 500);
   assert.equal(await LedgerEntry.countDocuments({ company: tenant.id }), 0);
+});
+
+test("the reversal role is checked before requesting a PIN", async () => {
+  const member = await actor();
+  const tenant = await company(await actor());
+  await join(member, tenant, "employee");
+  await member.call(tenant.id, "post", "/transactions/TEST/reverse").send({}).expect(403);
+});
+
+test("five failed PIN checks share one user limit across companies and routes", async () => {
+  const manager = await actor();
+  const other = await actor();
+  const a = await company(manager);
+  const b = await company(manager);
+  await join(manager, a, "manager");
+  await join(manager, b, "manager");
+  await join(other, b, "manager");
+  for (const tenant of [a, b, a, b, a]) {
+    const path = tenant === a ? "/cash/deposits" : "/operations/withdrawal-requests";
+    const denial = await manager.call(tenant.id, "post", path)
+      .send({ ...deposit, transactionPin: "999999" }).expect(401);
+    assert.equal(denial.body.errorCode, "INVALID_TRANSACTION_PIN");
+  }
+  const blocked = await manager.call(b.id, "post", "/cash/deposits").send(deposit).expect(429);
+  assert.equal(blocked.body.errorCode, "TRANSACTION_PIN_RATE_LIMITED");
+  assert.ok(Number(blocked.headers["retry-after"]) > 0);
+  assert.equal(await LedgerEntry.countDocuments({ company: { $in: [a.id, b.id] } }), 0);
+  await other.call(b.id, "post", "/cash/deposits").send(deposit).expect(201);
+  assert.equal((await Company.findById(b.id)).balance, 100);
+});
+
+test("valid PINs do not consume the failure limit, even if a business rule rejects the request", async () => {
+  const manager = await actor();
+  const tenant = await company(manager);
+  await join(manager, tenant, "manager");
+  for (let n = 0; n < 6; n += 1) {
+    await manager.call(tenant.id, "post", "/cash/deposits")
+      .send({ ...deposit, amount: 0 }).expect(400);
+  }
+  await manager.call(tenant.id, "post", "/cash/deposits").send(deposit).expect(201);
+  assert.equal((await Company.findById(tenant.id)).balance, 100);
+  // Audit entries are written after the HTTP response has finished.
+  const filter = { companyId: tenant.id, userId: manager.user, action: "COMPANY_CASH_DEPOSIT" };
+  for (let i = 0; i < 50 && !(await AuditLog.exists(filter)); i += 1) await delay(20);
+  const records = await AuditLog.find(filter).lean();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].details.transactionPin, undefined);
 });

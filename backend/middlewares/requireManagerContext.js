@@ -5,7 +5,7 @@ export const requireManagerContext = (req, res, next) => {
     return next(
       new ApiError(
         403,
-        "Only managers can manage transaction PINs",
+        "This operation requires a manager in the active company",
         "TRANSACTION_PIN_MANAGER_REQUIRED",
       ),
     );
