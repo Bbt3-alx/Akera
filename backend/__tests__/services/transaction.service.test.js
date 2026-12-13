@@ -214,6 +214,102 @@ describe("transaction service helpers", () => {
       expect(session.endSession).toHaveBeenCalled();
     });
 
+    it.each([
+      ["amount", { inputAmount: 2000 }],
+      ["currency", { inputCurrency: "GNF" }],
+      ["beneficiary", { beneficiaryName: "Fatou Diallo" }],
+      ["description", { description: "Different invoice" }],
+      ["source", { sourceType: "correspondent_collection" }],
+    ])("rejects a different %s on legacy rows without posting entries", async (_, fields) => {
+      mockMongooseSession();
+      const ids = createIds();
+      jest.spyOn(CompanyMembership, "findOne")
+        .mockReturnValue(createSessionQuery(createMembership(ids)));
+      jest.spyOn(Transaction, "findOne")
+        .mockReturnValue(createSessionQuery(createTransaction(ids, fields)));
+      const debit = jest.spyOn(CompanyMembership, "updateOne");
+      const journal = jest.spyOn(LedgerEntry, "insertMany");
+
+      await expect(createTransactionService(createServiceInput(ids))).rejects.toMatchObject({
+        statusCode: 409,
+        errorCode: "IDEMPOTENCY_KEY_CONFLICT",
+      });
+      expect(debit).not.toHaveBeenCalled();
+      expect(journal).not.toHaveBeenCalled();
+    });
+
+    it("normalizes amount and whitespace before comparing a legacy retry", async () => {
+      mockMongooseSession();
+      const ids = createIds();
+      const existing = createTransaction(ids, { status: "completed" });
+      jest.spyOn(CompanyMembership, "findOne")
+        .mockReturnValue(createSessionQuery(createMembership(ids)));
+      jest.spyOn(Transaction, "findOne").mockReturnValue(createSessionQuery(existing));
+      const input = createServiceInput(ids);
+      input.payload = {
+        description: "  ",
+        ...input.payload,
+        inputAmount: "1000.00",
+        beneficiaryName: " Awa Diallo ",
+      };
+      expect(await createTransactionService(input)).toBe(existing);
+    });
+
+    it.each([" ", 42, {}])("rejects invalid keys before querying (%#)", async (key) => {
+      const input = createServiceInput(createIds());
+      input.payload.idempotencyKey = key;
+      const lookup = jest.spyOn(Transaction, "findOne");
+      mockMongooseSession();
+      jest.spyOn(CompanyMembership, "findOne").mockReturnValue(createSessionQuery(null));
+      await expect(createTransactionService(input)).rejects.toMatchObject({ statusCode: 400 });
+      expect(lookup).not.toHaveBeenCalled();
+    });
+
+    it.each(["same", "changed", "missing", "unrelated"])(
+      "handles an insert collision with a %s result",
+      async (scenario) => {
+        const first = mockMongooseSession();
+        const second = mockMongooseSession();
+        mongoose.startSession.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+        const ids = createIds();
+        const winner = createTransaction(ids, {
+          inputAmount: scenario === "changed" ? 2000 : 1000,
+        });
+        const collision = Object.assign(new Error("duplicate"), {
+          code: 11000,
+          keyPattern: scenario === "unrelated"
+            ? { transactionCode: 1 }
+            : { idempotencyKey: 1, company: 1, createdBy: 1, membership: 1 },
+        });
+        const membership = jest.spyOn(CompanyMembership, "findOne")
+          .mockReturnValue(createSessionQuery(createMembership(ids)));
+        const lookup = jest.spyOn(Transaction, "findOne")
+          .mockReturnValueOnce(createSessionQuery(null))
+          .mockReturnValueOnce(createSessionQuery(scenario === "missing" ? null : winner));
+        jest.spyOn(Company, "findById")
+          .mockReturnValue(createSessionQuery({ baseCurrency: "FCFA", code: "QA" }));
+        jest.spyOn(CompanyExchangeRate, "findOne")
+          .mockReturnValue(createSessionQuery({ rate: 85000 }));
+        const insert = jest.spyOn(Transaction, "create").mockRejectedValue(collision);
+        const result = createTransactionService(createServiceInput(ids));
+
+        if (scenario === "same") {
+          await expect(result).resolves.toBe(winner);
+        } else if (scenario === "changed") {
+          await expect(result).rejects.toMatchObject({ errorCode: "IDEMPOTENCY_KEY_CONFLICT" });
+        } else {
+          await expect(result).rejects.toBe(collision);
+        }
+
+        const attempts = scenario === "unrelated" ? 1 : 2;
+        expect(insert).toHaveBeenCalledTimes(1);
+        expect(lookup).toHaveBeenCalledTimes(attempts);
+        expect(membership).toHaveBeenCalledTimes(attempts);
+        expect(first.endSession).toHaveBeenCalledTimes(1);
+        expect(second.endSession).toHaveBeenCalledTimes(attempts - 1);
+      },
+    );
+
     it("rejects managers before idempotency lookup can return an existing transaction", async () => {
       mockMongooseSession();
       const ids = createIds();
@@ -347,6 +443,7 @@ describe("transaction service helpers", () => {
           expect.objectContaining({
             company: ids.companyId,
             membership: ids.membershipId,
+            idempotencyHash: expect.stringMatching(/^[0-9a-f]{64}$/),
             idempotencyKey: "idem-1",
             createdBy: ids.userId,
           }),

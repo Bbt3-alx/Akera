@@ -1,4 +1,10 @@
 import Transaction from "../models/Transaction.js";
+import {
+  assertSameTransactionInput,
+  isTransactionKeyCollision,
+  normalizeTransactionInput,
+  transactionInputHash,
+} from "../utils/transactionIdempotency.js";
 import Company from "../models/Company.js";
 import AccountOperation from "../models/AccountOperation.js";
 import CompanyMembership from "../models/CompanyMembership.js";
@@ -153,43 +159,11 @@ export async function createTransactionService({
   userId,
   payload,
 }) {
-  return runTransaction(async (session) => {
-    const {
-      inputAmount,
-      inputCurrency,
-      beneficiaryName,
-      description,
-      idempotencyKey,
-    } = payload;
+  const input = normalizeTransactionInput(payload);
+  const { inputAmount, inputCurrency, idempotencyKey } = input;
+  const idempotencyHash = transactionInputHash(input);
 
-    if (!inputAmount || isNaN(inputAmount) || inputAmount <= 0) {
-      throw new ApiError(400, "Invalid amount", "INVALID_AMOUNT");
-    }
-
-    if (!["FCFA", "GNF"].includes(inputCurrency)) {
-      throw new ApiError(
-        400,
-        "Unsupported currency. Allowed: FCFA, GNF",
-        "UNSUPPORTED_CURRENCY",
-      );
-    }
-
-    if (!beneficiaryName || beneficiaryName.trim().length < 3) {
-      throw new ApiError(
-        400,
-        "Beneficiary name is required and must be at least 3 characters",
-        "INVALID_BENEFICIARY_NAME",
-      );
-    }
-
-    if (!idempotencyKey) {
-      throw new ApiError(
-        400,
-        "Idempotency key is required",
-        "MISSING_IDEMPOTENCY_KEY",
-      );
-    }
-
+  const createOrReplay = async (session, collision) => {
     const membership = await CompanyMembership.findOne({
       _id: membershipId,
       user: userId,
@@ -212,7 +186,12 @@ export async function createTransactionService({
       createdBy: userId,
       membership: membership._id,
     }).session(session);
-    if (existing) return existing;
+    if (existing) {
+      assertSameTransactionInput(existing, idempotencyHash);
+      return existing;
+    }
+    // A collision retry is read-only, even if the winning row has disappeared.
+    if (collision) throw collision;
 
     const company = await Company.findById(companyId).session(session);
     if (!company)
@@ -266,10 +245,10 @@ export async function createTransactionService({
 
           exchangeRate: rate,
 
-          beneficiaryName: beneficiaryName.trim(),
-          description: description?.trim(),
-
+          beneficiaryName: input.beneficiaryName,
+          description: input.description,
           idempotencyKey,
+          idempotencyHash,
           createdBy: userId,
         },
       ],
@@ -302,6 +281,7 @@ export async function createTransactionService({
     const debitResult = await CompanyMembership.updateOne(
       {
         _id: membershipId,
+        company: companyId,
         balance: { $gte: partnerAmount },
       },
       {
@@ -314,7 +294,16 @@ export async function createTransactionService({
     }
 
     return transaction;
-  });
+  };
+
+  try {
+    return await runTransaction(createOrReplay);
+  } catch (error) {
+    if (!isTransactionKeyCollision(error)) throw error;
+    // MongoDB aborts the losing transaction. Recheck membership and read the
+    // committed winner in a fresh session, never inside the aborted snapshot.
+    return runTransaction((session) => createOrReplay(session, error));
+  }
 }
 
 export async function createCollectionTransactionService({

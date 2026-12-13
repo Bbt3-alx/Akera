@@ -2,6 +2,12 @@ paths:
   "/api/v1/transactions":
     post:
       summary: Create a transaction
+      description: |
+        A key is scoped to the active company, authenticated partner and membership.
+        Resend the same key and business fields to retrieve the original transaction
+        without another debit. Leading and trailing whitespace in the beneficiary
+        and description is ignored. An empty description equals an omitted one.
+        Use a different key for a new transfer.
       tags: [Transactions]
       security:
         - bearerAuth: []
@@ -13,19 +19,27 @@ paths:
           application/json:
             schema:
               type: object
-              required: [amount, description, partnerId]
+              required: [inputAmount, inputCurrency, beneficiaryName, idempotencyKey]
               properties:
-                amount:
+                inputAmount:
                   type: number
-                description:
+                  minimum: 0
+                  exclusiveMinimum: true
+                  maximum: 9007199254740991
+                inputCurrency:
                   type: string
-                partnerId:
+                  enum: [FCFA, GNF]
+                beneficiaryName:
+                  type: string
+                  minLength: 3
+                description:
                   type: string
                 idempotencyKey:
                   type: string
+                  description: Nonblank opaque string, matched exactly.
       responses:
         "201":
-          description: Transaction created.
+          description: Created or replayed transaction.
           content:
             application/json:
               schema:
@@ -33,8 +47,20 @@ paths:
                 properties:
                   success:
                     type: boolean
-                  transaction:
-                    $ref: "#/components/schemas/Transaction"
+                  data:
+                    type: object
+                    properties:
+                      transaction:
+                        $ref: "#/components/schemas/Transaction"
+        "409":
+          description: The key is already associated with different transaction details.
+          content:
+            application/json:
+              example:
+                success: false
+                code: 409
+                errorCode: IDEMPOTENCY_KEY_CONFLICT
+                message: Idempotency key already used with different payload
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":

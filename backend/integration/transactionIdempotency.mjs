@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { after, before, test } from "node:test";
+import express from "express";
+import jwt from "jsonwebtoken";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
+import mongoose from "mongoose";
+import request from "supertest";
+import { errorHandler } from "../middlewares/errorHandler.js";
+import Company from "../models/Company.js";
+import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
+import CompanyMembership from "../models/CompanyMembership.js";
+import LedgerEntry from "../models/LedgerEntry.js";
+import Transaction from "../models/Transaction.js";
+import User from "../models/User.js";
+import transactionRoutes from "../routes/transactionRoute.js";
+
+const app = express();
+app.use(express.json());
+app.use("/api/v1/transactions", transactionRoutes);
+app.use(errorHandler);
+
+let replica;
+let company;
+before(async () => {
+  process.env.JWT_SECRET = randomBytes(32).toString("hex");
+  replica = await MongoMemoryReplSet.create({
+    binary: { version: process.env.MONGOMS_VERSION || "7.0.26" },
+    replSet: {
+      count: 1,
+      args: process.platform === "win32" ? [] : ["--nounixsocket"],
+    },
+  });
+  await mongoose.connect(replica.getUri());
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+  const manager = new mongoose.Types.ObjectId();
+  company = await Company.create({
+    name: "Test company", code: "QA", address: "Test", contact: "Test",
+    baseCurrency: "FCFA", manager,
+  });
+  await CompanyExchangeRate.create({
+    company: company._id, rate: 85000, from: "FCFA", to: "GNF", setBy: manager,
+  });
+});
+
+after(async () => {
+  await mongoose.disconnect();
+  await replica?.stop();
+});
+
+async function partner(balance = 5000) {
+  const user = await User.create({
+    firstName: "Test", lastName: "Partner", isVerified: true,
+    email: new mongoose.Types.ObjectId() + "@example.test",
+    password: randomBytes(32).toString("hex"),
+  });
+  const membership = await CompanyMembership.create({
+    company: company._id, user: user._id, role: "partner", balance, currency: "FCFA",
+  });
+  const token = jwt.sign({ sub: user.id, tokenVersion: user.tokenVersion }, process.env.JWT_SECRET);
+  return {
+    membership,
+    submit: (fields = {}) => request(app).post("/api/v1/transactions")
+      .set("Authorization", "Bearer " + token)
+      .set("x-company-id", company.id)
+      .send({
+        idempotencyKey: "same-key", inputAmount: 1000,
+        inputCurrency: "FCFA", beneficiaryName: "Test Recipient", ...fields,
+      }),
+  };
+}
+
+async function checkPosting(membership, amount, inputAmount = amount) {
+  const saved = await CompanyMembership.findById(membership._id);
+  assert.equal(saved.balance, membership.balance - amount);
+  const rows = await Transaction.find({ membership: membership._id });
+  const entries = await LedgerEntry.find({ createdBy: membership.user });
+  assert.equal(rows.length, amount ? 1 : 0);
+  assert.equal(entries.length, amount ? 2 : 0);
+  if (!amount) return;
+  assert.equal(rows[0].inputAmount, inputAmount);
+  assert.match(rows[0].idempotencyHash, /^[a-f0-9]{64}$/);
+  assert.ok(entries.every((entry) => entry.transaction.equals(rows[0]._id)));
+  assert.deepEqual(entries.map((e) => [e.accountCode, e.currency, e.debit, e.credit]).sort(), [
+    ["CLEARING", "FCFA", 0, amount],
+    ["PARTNER_BALANCE", "FCFA", amount, 0],
+  ]);
+}
+
+test("the database enforces the partner-scoped unique key", async () => {
+  const indexes = await Transaction.collection.indexes();
+  const fields = { idempotencyKey: 1, company: 1, createdBy: 1, membership: 1 };
+  assert.ok(indexes.some(({ unique, key }) =>
+    unique && JSON.stringify(key) === JSON.stringify(fields),
+  ));
+});
+
+test("a historical transaction without a hash stays replayable and protected", async () => {
+  const { submit, membership } = await partner();
+  const original = await submit().expect(201);
+  await Transaction.collection.updateOne(
+    { membership: membership._id },
+    { $unset: { idempotencyHash: "", sourceType: "" } },
+  );
+  const retry = await submit().expect(201);
+  assert.equal(retry.body.data.transaction.id, original.body.data.transaction.id);
+  const changed = await submit({ inputAmount: 1200 }).expect(409);
+  assert.equal(changed.body.errorCode, "IDEMPOTENCY_KEY_CONFLICT");
+  assert.equal((await CompanyMembership.findById(membership._id)).balance, 4000);
+  assert.equal(await LedgerEntry.countDocuments({ createdBy: membership.user }), 2);
+});
+
+test("parallel identical requests return a single transaction and post once", async () => {
+  const { submit, membership } = await partner();
+  const responses = await Promise.all(Array.from({ length: 12 }, () => submit()));
+  for (const { status, body } of responses) {
+    assert.equal(status, 201, JSON.stringify(body));
+    assert.ok(body.data.transaction.id);
+    assert.equal(body.data.transaction.idempotencyHash, undefined);
+  }
+  assert.equal(new Set(responses.map((r) => r.body.data.transaction.id)).size, 1);
+  await checkPosting(membership, 1000);
+});
+
+test("parallel requests with different amounts produce one winner and one conflict", async () => {
+  const { submit, membership } = await partner();
+  const responses = await Promise.all([submit(), submit({ inputAmount: 1500 })]);
+  const [winner, conflict] = responses.sort((a, b) => a.status - b.status);
+  assert.equal(winner.status, 201);
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.errorCode, "IDEMPOTENCY_KEY_CONFLICT");
+  await checkPosting(membership, winner.body.data.transaction.inputAmount);
+});
+
+test("insufficient funds roll back the transaction and journal and release the key", async () => {
+  const { submit, membership } = await partner();
+  const failed = await submit({ inputAmount: 6000 }).expect(400);
+  assert.equal(failed.body.errorCode, "INSUFFICIENT_BALANCE");
+  await checkPosting(membership, 0);
+  await submit().expect(201);
+  await checkPosting(membership, 1000);
+});
+
+test("normalized retries succeed, changed fields conflict, suspended members lose access", async () => {
+  const { submit, membership } = await partner();
+  const { body } = await submit({ description: " invoice " }).expect(201);
+  const retry = await submit({
+    inputAmount: "1000.00", beneficiaryName: " Test Recipient ", description: "invoice",
+  }).expect(201);
+  assert.equal(retry.body.data.transaction.id, body.data.transaction.id);
+  for (const change of [{ description: "other" }, { beneficiaryName: "Other" }, { inputCurrency: "GNF" }]) {
+    const conflict = await submit({ description: "invoice", ...change }).expect(409);
+    assert.equal(conflict.body.errorCode, "IDEMPOTENCY_KEY_CONFLICT");
+  }
+  await CompanyMembership.updateOne({ _id: membership._id }, { status: "suspended" });
+  await submit({ description: "invoice" }).expect(403);
+  await checkPosting(membership, 1000);
+});
+
+test("an FX rate change never reprices a committed retry", async () => {
+  const { submit, membership } = await partner();
+  const fields = { inputCurrency: "GNF", inputAmount: 17000 };
+  const original = await submit(fields).expect(201);
+  await CompanyExchangeRate.updateOne({ company: company._id }, { rate: 90000 });
+  const retry = await submit(fields).expect(201);
+  assert.equal(retry.body.data.transaction.id, original.body.data.transaction.id);
+  assert.equal(retry.body.data.transaction.exchangeRate, 85000);
+  await checkPosting(membership, 1000, 17000);
+});

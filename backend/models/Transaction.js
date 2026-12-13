@@ -100,6 +100,11 @@ const transactionSchema = new Schema(
       index: true,
     },
 
+    idempotencyHash: {
+      type: String,
+      immutable: true,
+    },
+
     idempotencyKey: {
       type: String,
       required: true,

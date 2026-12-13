@@ -18,6 +18,7 @@
     "supertest": "^7.0.0"
   },
   "scripts": {
+    "test:transaction-idempotency": "node --test backend/integration/transactionIdempotency.mjs",
     "test": "jest --runInBand && npm run test --prefix frontend -- --run",
     "backfill:correspondent-transaction-codes": "node backend/scripts/backfillCorrespondentTransactionCodes.js",
     "backfill:invitation-codes": "node backend/scripts/backfillInvitationCodes.js",
