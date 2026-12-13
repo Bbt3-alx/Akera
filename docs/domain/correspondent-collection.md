@@ -12,7 +12,11 @@ One CompanyMembership has one currency balance. For Phase 27A.1, collection and 
 
 Creating a delivery reserves available correspondent balance by increasing `reservedBalance`. Canceling a pending delivery releases that reservation. Confirming a delivery decreases both `balance` and `reservedBalance`.
 
-Company.balance is not mutated by correspondent collections or deliveries. Ledger entries record correspondent-held funds through `CASH_HELD_BY_CORRESPONDENT` and `PARTNER_BALANCE`.
+Creation and cancellation affect only correspondent-held funds through `CASH_HELD_BY_CORRESPONDENT` and `PARTNER_BALANCE`. Deliveries also leave company cash unchanged.
+
+At payment, the manager uses the stored `payoutAmount` and `payoutCurrency`. The currency must match the company's base currency and the cash balance must cover the payout. The transition from pending to paid, the reduction of `Company.balance` and a single balanced journal commit together. The journal debits `FX_POSITION` and credits `COMPANY_CASH` in the payout currency. Both lines reference the collection through `correspondentCollection`. The creation deposit and the correspondent's balance remain unchanged.
+
+Payment by code, confirmation and payment by ID share this rule. A failed debit or journal write leaves the collection pending. A repeated confirmation of a paid collection is rejected. Previously paid or confirmed records are not reposted.
 
 Rate snapshot fields are stored for audit and future margin analysis. They capture historical context such as a GNF/FCFA rate used for a specific collection or delivery and do not depend on mutable global rates.
 

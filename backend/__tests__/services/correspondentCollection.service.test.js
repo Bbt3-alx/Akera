@@ -1142,7 +1142,7 @@ describe("correspondent collection service", () => {
   });
 
   it("Abdoulaye pays by code and balance is not credited a second time", async () => {
-    mockMongooseSession();
+    const session = mockMongooseSession();
     const ids = createIds();
     const pending = createCollection(ids, {
       accountOperation: ids.operationId,
@@ -1178,7 +1178,7 @@ describe("correspondent collection service", () => {
     const ledgerInsert = jest
       .spyOn(LedgerEntry, "insertMany")
       .mockResolvedValue([{ _id: ids.ledgerDebitId }, { _id: ids.ledgerCreditId }]);
-    const companyUpdate = jest.spyOn(Company, "updateOne");
+    const companyUpdate = jest.spyOn(Company, "updateOne").mockResolvedValue({ modifiedCount: 1 });
 
     const result = await confirmCorrespondentCollection({
       collectionCode: "CCL-260625-ABCD",
@@ -1207,12 +1207,21 @@ describe("correspondent collection service", () => {
     );
     expect(membershipUpdate).not.toHaveBeenCalled();
     expect(operationCreate).not.toHaveBeenCalled();
-    expect(ledgerInsert).not.toHaveBeenCalled();
-    expect(companyUpdate).not.toHaveBeenCalled();
+    expect(companyUpdate).toHaveBeenCalledWith(
+      { _id: ids.companyId, baseCurrency: "FCFA", balance: { $gte: 20000000 } },
+      { $inc: { balance: -20000000 } },
+      { session },
+    );
+    expect(ledgerInsert).toHaveBeenCalledWith([
+      expect.objectContaining({ accountCode: ACCOUNTS.FX_POSITION, currency: "FCFA", debit: 20000000 }),
+      expect.objectContaining({ accountCode: ACCOUNTS.COMPANY_CASH, currency: "FCFA", credit: 20000000 }),
+    ], { session });
   });
 
   it("manager pays a code-less collection by id", async () => {
     mockMongooseSession();
+    jest.spyOn(Company, "updateOne").mockResolvedValue({ modifiedCount: 1 });
+    jest.spyOn(LedgerEntry, "insertMany").mockResolvedValue([]);
     const ids = createIds();
     const pending = createCollection(ids, {
       collectionCode: undefined,
@@ -1506,7 +1515,7 @@ describe("correspondent collection service", () => {
     const ledgerInsert = jest
       .spyOn(LedgerEntry, "insertMany")
       .mockResolvedValue([{ _id: ids.ledgerDebitId }, { _id: ids.ledgerCreditId }]);
-    const companyUpdate = jest.spyOn(Company, "updateOne");
+    const companyUpdate = jest.spyOn(Company, "updateOne").mockResolvedValue({ modifiedCount: 1 });
 
     const result = await confirmCorrespondentCollection({
       collectionCode: "CCL-260625-ABCD",
@@ -1519,8 +1528,8 @@ describe("correspondent collection service", () => {
     expect(result).toBe(paid);
     expect(membershipUpdate).not.toHaveBeenCalled();
     expect(operationCreate).not.toHaveBeenCalled();
-    expect(ledgerInsert).not.toHaveBeenCalled();
-    expect(companyUpdate).not.toHaveBeenCalled();
+    expect(ledgerInsert).toHaveBeenCalledTimes(1);
+    expect(companyUpdate).toHaveBeenCalledTimes(1);
   });
 
   it.each(["paid", "confirmed", "canceled"])(

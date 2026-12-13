@@ -27,6 +27,11 @@ const ledgerEntrySchema = new Schema(
       ref: "Transaction",
       index: true,
     },
+    correspondentCollection: {
+      type: Schema.Types.ObjectId,
+      ref: "CorrespondentCollection",
+      index: { sparse: true },
+    },
 
     accountOperation: {
       type: Schema.Types.ObjectId,

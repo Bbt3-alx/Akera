@@ -15,6 +15,7 @@ Use this checklist to manually validate the Abdoulaye / Kalil / Kadidia / Kallo 
 - [ ] Confirm Kalil is an active partner/correspondent in the company.
 - [ ] Confirm Kalil's correspondent currency is `GNF`.
 - [ ] Confirm the company uses the correspondent workflow for this scenario.
+- [ ] Start with zero held and reserved GNF for Kalil. Fund an isolated FCFA company through a cash deposit and verify both cash and its ledger show `50 000 000 FCFA`.
 - [ ] Record the starting Kalil held balance, reserved balance, available balance, and `Company.balance`.
 
 ## Happy Path Scenario
@@ -60,9 +61,11 @@ Use this checklist to manually validate the Abdoulaye / Kalil / Kadidia / Kallo 
    - [ ] Status is `Payée`.
    - [ ] Message says `Bénéficiaire payé. Le solde du correspondant n’a pas été modifié à nouveau.`
 
-10. Verify Kalil balance did not increase again.
+10. Verify payment accounting (AT-27E-01).
     - [ ] Held balance is still increased only once by the original `328 000 000 GNF`.
-    - [ ] `Company.balance` is unchanged.
+    - [ ] `Company.balance` and the `COMPANY_CASH` ledger both fall from `50 000 000` to `30 000 000 FCFA`.
+    - [ ] Exactly two new lines reference this collection. Debit `FX_POSITION` and credit `COMPANY_CASH` by `20 000 000 FCFA` each. No GNF line changes.
+    - [ ] Retry the same code. Expect `CORRESPONDENT_COLLECTION_PAY_NOT_ALLOWED` and identical balances, payment metadata and ledger lines.
 
 11. Abdoulaye creates a retrait for Kallo.
     - [ ] Correspondent is Kalil.
@@ -124,4 +127,14 @@ Use this checklist to manually validate the Abdoulaye / Kalil / Kadidia / Kallo 
 - [ ] Retrait creation increments reserved balance.
 - [ ] Retrait confirmation decrements held balance and reserved balance.
 - [ ] Retrait cancellation decrements reserved balance.
-- [ ] `Company.balance` is not mutated by transaction creation, payment, retrait creation, retrait confirmation, or retrait cancellation.
+- [ ] Only a successful beneficiary payment reduces company cash. Creation, pending cancellation and all retrait steps leave it unchanged.
+
+## Phase 27E regression checks
+
+Run `node --test backend/integration/correspondentPayment.mjs` from the repository root. The suite uses a temporary MongoDB replica set and the Express collection routes.
+
+- [ ] Concurrent payment by code and ID for the same collection commits once, including when the available cash exactly covers the payout.
+- [ ] With only `19 000 000 FCFA` available, a `20 000 000 FCFA` payment fails and stays pending.
+- [ ] A company with GNF cash cannot pay out FCFA from that balance.
+- [ ] A failed journal insert rolls back the status and cash debit. A subsequent retry completes exactly once.
+- [ ] Another company's cash, collection, ledger and correspondent balance remain unchanged.

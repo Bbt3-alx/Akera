@@ -135,6 +135,7 @@ export async function getPartnerLedgerBalances({ companyId, session }) {
 export async function writeJournalEntries({
   accountOperationId,
   companyId,
+  correspondentCollectionId,
   invitationId,
   transactionId,
   entries,
@@ -146,6 +147,7 @@ export async function writeJournalEntries({
   const formatted = entries.map((entry) => ({
     company: companyId,
     accountOperation: accountOperationId,
+    correspondentCollection: correspondentCollectionId,
     invitation: invitationId,
     membership: entry.membership,
     transaction: transactionId,

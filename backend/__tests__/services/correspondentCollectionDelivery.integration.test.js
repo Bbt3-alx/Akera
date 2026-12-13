@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
 import AccountOperation from "../../models/AccountOperation.js";
+import Company from "../../models/Company.js";
 import CompanyExchangeRate from "../../models/CompanyExchangeRate.js";
 import CompanyMembership from "../../models/CompanyMembership.js";
 import CorrespondentCollection from "../../models/CorrespondentCollection.js";
@@ -23,6 +24,7 @@ describe("correspondent collection and delivery balance handoff", () => {
 
   it("collection creation funds delivery and manager pay does not double-credit balance", async () => {
     const session = mockMongooseSession();
+    jest.spyOn(Company, "updateOne").mockResolvedValue({ modifiedCount: 1 });
     const ids = createIds();
     const collection = createCollection(ids, {
       amount: 328000000,

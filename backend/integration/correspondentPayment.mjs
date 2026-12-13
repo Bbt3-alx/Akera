@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomInt } from "node:crypto";
+import { after, before, test } from "node:test";
+import express from "express";
+import jwt from "jsonwebtoken";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
+import mongoose from "mongoose";
+import request from "supertest";
+
+import { errorHandler } from "../middlewares/errorHandler.js";
+import Company from "../models/Company.js";
+import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
+import CompanyMembership from "../models/CompanyMembership.js";
+import CorrespondentCollection from "../models/CorrespondentCollection.js";
+import LedgerEntry from "../models/LedgerEntry.js";
+import User from "../models/User.js";
+import router from "../routes/correspondentCollectionRoute.js";
+import { createCompanyCashDeposit } from "../services/companyCash.service.js";
+import { getAccountBalance } from "../services/ledger.service.js";
+import { hashPin } from "../utils/hashPin.js";
+
+const path = "/api/v1/correspondent-collections";
+const app = express().use(express.json()).use(path, router).use(errorHandler);
+const pin = String(randomInt(100000, 1000000));
+let replica, manager, partner;
+
+before(async () => {
+  process.env.JWT_SECRET = randomBytes(32).toString("hex");
+  replica = await MongoMemoryReplSet.create({
+    binary: { version: process.env.MONGOMS_VERSION || "7.0.26" },
+    replSet: { count: 1, args: process.platform === "win32" ? [] : ["--nounixsocket"] },
+  });
+  await mongoose.connect(replica.getUri());
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+  const transactionPinHash = await hashPin(pin);
+  [manager, partner] = await User.create(["manager", "partner"].map((name) => ({
+    firstName: name, lastName: "Test", email: name + "@example.test",
+    password: randomBytes(32).toString("hex"), isVerified: true, transactionPinHash,
+  })));
+});
+
+after(async () => {
+  await mongoose.disconnect();
+  await replica?.stop();
+});
+
+async function fixture({ cash = 50_000_000, baseCurrency = "FCFA" } = {}) {
+  const company = await Company.create({
+    name: "Test", address: "Test", contact: "Test", code: String(new mongoose.Types.ObjectId()),
+    baseCurrency, manager: manager._id, transferWorkflows: ["correspondent_collection"],
+  });
+  const companyId = company._id;
+  const scope = { company: companyId };
+  const [, membership] = await CompanyMembership.create([
+    { ...scope, user: manager._id, role: "manager", currency: baseCurrency },
+    { ...scope, user: partner._id, role: "partner", currency: "GNF" },
+  ]);
+  await CompanyExchangeRate.create({
+    ...scope, rate: 82000, from: "FCFA", to: "GNF", setBy: manager._id,
+  });
+  await createCompanyCashDeposit({
+    companyId, userId: manager._id,
+    payload: { amount: cash, currency: baseCurrency, method: "cash", idempotencyKey: "initial" },
+  });
+
+  function post(user, suffix, body = {}) {
+    const token = jwt.sign({ sub: user.id, tokenVersion: user.tokenVersion }, process.env.JWT_SECRET);
+    return request(app).post(path + suffix)
+      .set("Authorization", "Bearer " + token).set("x-company-id", company.id)
+      .send({ ...body, transactionPin: pin });
+  }
+
+  const cashLedger = () => getAccountBalance({ companyId, accountCode: "COMPANY_CASH", currency: baseCurrency });
+  const balance = async () => (await Company.findById(companyId)).balance;
+  const held = async () => (await CompanyMembership.findById(membership._id)).balance;
+  const entries = () => LedgerEntry.find(scope).sort({ _id: 1 }).lean();
+
+  assert.equal(await balance(), cash);
+  assert.equal(await cashLedger(), cash);
+  assert.equal(await held(), 0);
+  const created = await post(partner, "", {
+    amount: 328_000_000, currency: "GNF", beneficiaryName: "Kadidia",
+    beneficiaryPhone: "+22370000000", idempotencyKey: "create-27e",
+  }).expect(201);
+  const { transactionCode, payoutAmount, payoutCurrency } = created.body.data;
+  assert.deepEqual([payoutAmount, payoutCurrency], [20_000_000, "FCFA"]);
+  const collection = await CorrespondentCollection.findOne({ ...scope, transactionCode }).lean();
+  assert.equal(collection.status, "pending");
+  const original = await entries();
+  const current = () => CorrespondentCollection.findById(collection._id).lean();
+  const pay = () => post(manager, "/" + transactionCode + "/pay");
+  const payById = () => post(manager, "/id/" + collection._id + "/pay");
+
+  async function unchanged() {
+    assert.equal(await balance(), cash);
+    assert.equal(await cashLedger(), cash);
+    assert.equal(await held(), 328_000_000);
+    assert.deepEqual(await entries(), original);
+    assert.deepEqual(await current(), collection);
+  }
+
+  async function paidOnce(expectedCash) {
+    const saved = await current();
+    assert.equal(saved.status, "paid");
+    assert.ok(saved.paidBy.equals(manager._id));
+    assert.equal(await balance(), expectedCash);
+    assert.equal(await cashLedger(), expectedCash);
+    assert.equal(await held(), 328_000_000);
+    assert.equal(await getAccountBalance({
+      companyId, accountCode: "PARTNER_BALANCE", membershipId: membership._id, currency: "GNF",
+    }), -328_000_000);
+    const rows = await entries();
+    assert.deepEqual(rows.slice(0, original.length), original);
+    const payment = rows.slice(original.length);
+    assert.equal(payment.length, 2);
+    for (const row of payment) {
+      assert.ok(row.correspondentCollection.equals(collection._id));
+      assert.ok(row.createdBy.equals(manager._id));
+      assert.equal(row.currency, "FCFA");
+    }
+    assert.deepEqual(payment.map(({ accountCode, debit, credit }) => [accountCode, debit, credit]).sort(), [
+      ["COMPANY_CASH", 0, 20_000_000],
+      ["FX_POSITION", 20_000_000, 0],
+    ]);
+    return { saved, rows };
+  }
+
+  await unchanged();
+  return { companyId, pay, payById, paidOnce, unchanged };
+}
+
+test("AT-27E-01: paying by code reduces cash once from 50M to 30M and preserves 328M GNF", async () => {
+  const f = await fixture();
+  const other = await fixture();
+  await f.pay().expect(200);
+  const paid = await f.paidOnce(30_000_000);
+  const retry = await f.pay().expect(400);
+  assert.equal(retry.body.errorCode, "CORRESPONDENT_COLLECTION_PAY_NOT_ALLOWED");
+  assert.deepEqual(await f.paidOnce(30_000_000), paid);
+  await other.unchanged();
+});
+
+test("concurrent code and ID confirmations commit one payout, even with exact cash", async () => {
+  const f = await fixture({ cash: 20_000_000 });
+  const responses = await Promise.all([f.pay(), f.payById()]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 400]);
+  await f.paidOnce(0);
+});
+
+test("insufficient cash leaves the collection pending and the journal unchanged", async () => {
+  const f = await fixture({ cash: 19_000_000 });
+  const response = await f.pay().expect(400);
+  assert.equal(response.body.errorCode, "INSUFFICIENT_COMPANY_BALANCE");
+  await f.unchanged();
+});
+
+test("an FCFA payout cannot debit a GNF cash balance", async () => {
+  const f = await fixture({ baseCurrency: "GNF" });
+  const response = await f.payById().expect(400);
+  assert.equal(response.body.errorCode, "PAYOUT_CURRENCY_MISMATCH");
+  await f.unchanged();
+});
+
+test("journal insertion failure rolls back both cash and status, allowing a clean retry", async () => {
+  const f = await fixture();
+  const db = mongoose.connection.db;
+  const collMod = LedgerEntry.collection.name;
+  await db.command({ collMod, validator: { company: { $ne: f.companyId } } });
+  try {
+    await f.pay().expect(500);
+    await f.unchanged();
+  } finally {
+    await db.command({ collMod, validator: {} });
+  }
+  await f.pay().expect(200);
+  await f.paidOnce(30_000_000);
+});

@@ -5,6 +5,7 @@ import { exchangeAmount, FCFA_BASE, isValidRate } from "../../shared/exchange.js
 
 import { ACCOUNTS } from "../constants/accounts.js";
 import AccountOperation from "../models/AccountOperation.js";
+import Company from "../models/Company.js";
 import CompanyMembership from "../models/CompanyMembership.js";
 import CorrespondentCollection from "../models/CorrespondentCollection.js";
 import { ApiError } from "../middlewares/errorHandler.js";
@@ -531,6 +532,9 @@ async function payPendingCollection({
     );
   }
 
+  // Use the stored payout, never the held funds or a refreshed exchange rate.
+  const amount = normalizePayoutAmount(collection.payoutAmount);
+  const currency = normalizePayoutCurrency(collection.payoutCurrency);
   const paidAt = new Date();
   const paidCollection = await CorrespondentCollection.findOneAndUpdate(
     {
@@ -557,6 +561,34 @@ async function payPendingCollection({
       transition: "pay",
     });
   }
+
+  const debit = await Company.updateOne(
+    { _id: companyId, baseCurrency: currency, balance: { $gte: amount } },
+    { $inc: { balance: -amount } },
+    { session },
+  );
+  if (debit.modifiedCount !== 1) {
+    const company = await Company.findById(companyId).select("baseCurrency").session(session).lean();
+    if (!company) {
+      throw new ApiError(404, "Company not found", "COMPANY_NOT_FOUND");
+    }
+    if (company.baseCurrency !== currency) {
+      throw new ApiError(400, "Payout currency must match company base currency", "PAYOUT_CURRENCY_MISMATCH");
+    }
+    throw new ApiError(400, "Insufficient company balance", "INSUFFICIENT_COMPANY_BALANCE");
+  }
+
+  // The original account operation already credited the correspondent at creation.
+  await writeJournalEntries({
+    companyId,
+    correspondentCollectionId: collection._id,
+    userId,
+    session,
+    entries: [
+      { accountCode: ACCOUNTS.FX_POSITION, currency, debit: amount, credit: 0 },
+      { accountCode: ACCOUNTS.COMPANY_CASH, currency, debit: 0, credit: amount },
+    ],
+  });
 
   return paidCollection;
 }

@@ -18,7 +18,9 @@ describe("correspondent collection domain docs", () => {
     expect(docs).toContain(
       "One CompanyMembership has one currency balance.",
     );
-    expect(docs).toContain("Company.balance is not mutated");
+    expect(docs).toContain("Deliveries also leave company cash unchanged");
+    expect(docs).toContain("reduction of `Company.balance`");
+    expect(docs).toContain("debits `FX_POSITION` and credits `COMPANY_CASH`");
     expect(docs).toContain("transactionCode is the manager pay-by-code handle");
     expect(docs).toContain("TX-########");
     expect(docs).toContain(
