@@ -22,7 +22,7 @@ describe("correspondent collection and delivery balance handoff", () => {
   });
 
   it("collection creation funds delivery and manager pay does not double-credit balance", async () => {
-    mockMongooseSession();
+    const session = mockMongooseSession();
     const ids = createIds();
     const collection = createCollection(ids, {
       amount: 328000000,
@@ -58,16 +58,15 @@ describe("correspondent collection and delivery balance handoff", () => {
       .spyOn(CorrespondentCollection, "findOne")
       .mockReturnValueOnce(createSessionLeanQuery(null))
       .mockReturnValueOnce(createSessionQuery(collection));
-    jest.spyOn(CompanyExchangeRate, "findOne").mockReturnValue(
-      createLeanQuery({
-        _id: ids.exchangeRateId,
-        company: ids.companyId,
-        from: "FCFA",
-        rate: 82000,
-        setBy: ids.managerId,
-        to: "GNF",
-      }),
-    );
+    const rateQuery = createSessionLeanQuery({
+      _id: ids.exchangeRateId,
+      company: ids.companyId,
+      from: "FCFA",
+      rate: 82000,
+      setBy: ids.managerId,
+      to: "GNF",
+    });
+    jest.spyOn(CompanyExchangeRate, "findOne").mockReturnValue(rateQuery);
     jest
       .spyOn(CompanyMembership, "findOne")
       .mockReturnValue(createSessionQuery({
@@ -145,6 +144,8 @@ describe("correspondent collection and delivery balance handoff", () => {
         idempotencyKey: "collection-create-kadidia",
       },
     });
+    expect(rateQuery.session).toHaveBeenCalledWith(session);
+    expect(CorrespondentCollection.create).toHaveBeenCalledWith(expect.any(Array), { session });
     await confirmCorrespondentCollection({
       collectionCode: "CCL-260627-ABCD",
       companyId: ids.companyId,
@@ -337,11 +338,5 @@ function createSessionLeanQuery(result) {
   return {
     lean: jest.fn().mockResolvedValue(result),
     session: jest.fn().mockReturnThis(),
-  };
-}
-
-function createLeanQuery(result) {
-  return {
-    lean: jest.fn().mockResolvedValue(result),
   };
 }

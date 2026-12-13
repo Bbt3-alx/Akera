@@ -5,8 +5,10 @@ import { isValidRate } from "../../shared/exchange.js";
 export const CANONICAL_EXCHANGE_RATE_FROM = "FCFA";
 export const CANONICAL_EXCHANGE_RATE_TO = "GNF";
 
-export async function getCurrentCompanyExchangeRate({ companyId }) {
-  return CompanyExchangeRate.findOne({ company: companyId }).lean();
+export async function getCurrentCompanyExchangeRate({ companyId, session }) {
+  const query = CompanyExchangeRate.findOne({ company: companyId });
+  if (session) query.session(session);
+  return query.lean();
 }
 
 export async function upsertCompanyExchangeRate({

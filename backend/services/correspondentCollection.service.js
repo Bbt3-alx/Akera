@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { Types } from "mongoose";
 import { exchangeAmount, FCFA_BASE, isValidRate } from "../../shared/exchange.js";
 
@@ -64,8 +65,7 @@ export async function createCorrespondentCollection({
   userId,
 }) {
   assertCreateAccess(role);
-  const normalized = await normalizeCreatePayload(payload, {
-    companyId,
+  const input = normalizeCreatePayload(payload, {
     membershipId,
     role,
   });
@@ -75,7 +75,8 @@ export async function createCorrespondentCollection({
       return await createCollectionTransaction({
         companyId,
         membershipId,
-        normalized,
+        input,
+        role,
         transactionCode: generateTransactionCode(),
         userId,
       });
@@ -104,7 +105,8 @@ export async function createCorrespondentCollection({
 async function createCollectionTransaction({
   companyId,
   membershipId,
-  normalized,
+  input,
+  role,
   transactionCode,
   userId,
 }) {
@@ -112,16 +114,18 @@ async function createCollectionTransaction({
     const existing = await CorrespondentCollection.findOne({
       company: companyId,
       createdBy: userId,
-      idempotencyKey: normalized.idempotencyKey,
+      idempotencyKey: input.idempotencyKey,
     })
       .session(session)
       .lean();
 
     if (existing) {
-      assertSameIdempotencyPayload(existing, normalized.idempotencyPayload);
+      assertSameIdempotencyPayload(existing, input, role);
       return existing;
     }
 
+    const quote = await quoteCollection(input, { companyId, role, session });
+    const normalized = { ...input, ...quote };
     const correspondentMembership = await CompanyMembership.findOne({
       _id: normalized.correspondentMembershipId,
       company: companyId,
@@ -170,7 +174,7 @@ async function createCollectionTransaction({
           counterCurrency: normalized.counterCurrency,
           rateNote: normalized.rateNote,
           idempotencyKey: normalized.idempotencyKey,
-          idempotencyPayload: normalized.idempotencyPayload,
+          idempotencyPayload: { ...input.idempotencyPayload, ...quote },
         },
       ],
       { session },
@@ -791,15 +795,11 @@ function buildListFilter({ companyId, membershipId, query, role }) {
   return filter;
 }
 
-async function normalizeCreatePayload(payload, { companyId, membershipId, role }) {
+function normalizeCreatePayload(payload, { membershipId, role }) {
   const correspondentMembershipId = normalizeCorrespondentMembershipId(
     payload,
     { membershipId, role },
   );
-  const amountInput = await normalizeCollectionAmountInput(payload, {
-    companyId,
-    role,
-  });
   const beneficiaryName = normalizeRequiredString(
     payload.beneficiaryName ?? payload.customerName,
     "Beneficiary name is required",
@@ -822,47 +822,16 @@ async function normalizeCreatePayload(payload, { companyId, membershipId, role }
     "Idempotency key is required",
     "IDEMPOTENCY_KEY_REQUIRED",
   );
-  const payoutAndRateWithSource =
-    amountInput.source === "computed"
-      ? amountInput
-      : role === "partner"
-      ? await buildPartnerPayoutAndRateSnapshot({
-          amount: amountInput.amount,
-          companyId,
-          currency: amountInput.currency,
-          payload,
-        })
-      : {
-          payoutAmount: normalizePayoutAmount(payload.payoutAmount),
-          payoutCurrency: normalizePayoutCurrency(payload.payoutCurrency),
-          ...normalizeRateSnapshot(payload, "COLLECTION"),
-        };
-  const { source: _source, ...payoutAndRate } = payoutAndRateWithSource;
-
+  const amountInput = normalizeCollectionAmountInput(payload, role);
+  const fields = compactObject({ ...amountInput, beneficiaryName, beneficiaryPhone, note });
   return {
-    amount: amountInput.amount,
-    beneficiaryName,
-    beneficiaryPhone,
+    ...fields,
     correspondentMembershipId,
-    currency: amountInput.currency,
     idempotencyKey,
-    inputAmount: amountInput.inputAmount,
-    inputCurrency: amountInput.inputCurrency,
-    inputSide: amountInput.inputSide,
-    note,
-    ...payoutAndRate,
-    idempotencyPayload: compactObject({
-      amount: amountInput.amount,
-      beneficiaryName,
-      beneficiaryPhone,
+    idempotencyPayload: {
+      ...fields,
       correspondentMembershipId: correspondentMembershipId.toString(),
-      currency: amountInput.currency,
-      inputAmount: amountInput.inputAmount,
-      inputCurrency: amountInput.inputCurrency,
-      inputSide: amountInput.inputSide,
-      note,
-      ...payoutAndRate,
-    }),
+    },
   };
 }
 
@@ -880,31 +849,55 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-async function normalizeCollectionAmountInput(payload, { companyId, role }) {
-  const hasPreferredInput =
+function normalizeCollectionAmountInput(payload, role) {
+  if (
     payload.inputAmount !== undefined ||
     payload.inputCurrency !== undefined ||
-    payload.inputSide !== undefined;
-
-  if (!hasPreferredInput) {
-    const amount = normalizeAmount(payload.amount);
-    const currency = normalizeCurrency(payload.currency);
-
+    payload.inputSide !== undefined
+  ) {
+    assertPartnerDoesNotSupplyRateFields(payload);
+    if (role === "manager" && payload.payoutAmount !== undefined) {
+      throw new ApiError(
+        400,
+        "Dual-currency input cannot be combined with payout amount fields",
+        "CORRESPONDENT_TRANSACTION_RATE_FIELDS_NOT_ALLOWED",
+      );
+    }
     return {
-      amount,
-      currency,
-      source: "legacy",
+      inputAmount: normalizeAmount(payload.inputAmount),
+      inputCurrency: normalizeCurrency(payload.inputCurrency),
+      inputSide: normalizeInputSide(payload.inputSide),
     };
   }
 
-  assertPartnerDoesNotSupplyRateFields(payload);
+  const amount = normalizeAmount(payload.amount);
+  const currency = normalizeCurrency(payload.currency);
+  if (role === "partner") {
+    if (currency !== "GNF") {
+      throw new ApiError(
+        400,
+        "Correspondent transaction creation is only available for GNF correspondents",
+        "CORRESPONDENT_TRANSACTION_GNF_ONLY",
+      );
+    }
+    assertPartnerDoesNotSupplyRateFields(payload);
+    return { amount, currency };
+  }
+  return {
+    amount,
+    currency,
+    payoutAmount: normalizePayoutAmount(payload.payoutAmount),
+    payoutCurrency: normalizePayoutCurrency(payload.payoutCurrency),
+    ...normalizeRateSnapshot(payload, "COLLECTION"),
+  };
+}
 
-  const inputAmount = normalizeAmount(payload.inputAmount);
-  const inputCurrency = normalizeCurrency(payload.inputCurrency);
-  const inputSide = normalizeInputSide(payload.inputSide);
-  const exchangeRate = await getCurrentCompanyExchangeRate({ companyId });
-  const rateValue = Number(exchangeRate?.rate);
+// Price only new requests. A replay must keep the original rate and rounding.
+async function quoteCollection(input, { companyId, role, session }) {
+  if (!input.inputAmount && role === "manager") return {};
 
+  const exchangeRate = await getCurrentCompanyExchangeRate({ companyId, session });
+  const rateValue = exchangeRate?.rate;
   if (!isValidRate(rateValue)) {
     throw new ApiError(
       400,
@@ -912,36 +905,26 @@ async function normalizeCollectionAmountInput(payload, { companyId, role }) {
       "CORRESPONDENT_TRANSACTION_RATE_NOT_CONFIGURED",
     );
   }
-
-  const conversion = computeCorrespondentConversion({
-    inputAmount,
-    inputCurrency,
-    inputSide,
-    rateValue,
-  });
-
-  if (role !== "partner" && payload.payoutAmount !== undefined) {
-    throw new ApiError(
-      400,
-      "Dual-currency input cannot be combined with payout amount fields",
-      "CORRESPONDENT_TRANSACTION_RATE_FIELDS_NOT_ALLOWED",
-    );
-  }
-
-  return {
-    ...conversion,
-    inputAmount,
-    inputCurrency,
-    inputSide,
+  const snapshot = {
     rateValue,
     rateBaseAmount: FCFA_BASE,
     rateQuoteCurrency: CORRESPONDENT_RATE_QUOTE_CURRENCY,
     rateBaseCurrency: CORRESPONDENT_RATE_BASE_CURRENCY,
-    counterAmount:
-      inputSide === "account" ? conversion.payoutAmount : conversion.amount,
-    counterCurrency:
-      inputSide === "account" ? conversion.payoutCurrency : conversion.currency,
-    source: "computed",
+  };
+  if (!input.inputAmount) {
+    return {
+      ...snapshot,
+      payoutAmount: convertCollectionAmount(input.amount, input.currency, rateValue),
+      payoutCurrency: CORRESPONDENT_RATE_BASE_CURRENCY,
+    };
+  }
+  const conversion = computeCorrespondentConversion({ ...input, rateValue });
+  const fromAccount = input.inputSide === "account";
+  return {
+    ...snapshot,
+    ...conversion,
+    counterAmount: fromAccount ? conversion.payoutAmount : conversion.amount,
+    counterCurrency: fromAccount ? conversion.payoutCurrency : conversion.currency,
   };
 }
 
@@ -998,45 +981,6 @@ function convertCollectionAmount(amount, currency, rate) {
     );
   }
   return converted;
-}
-
-async function buildPartnerPayoutAndRateSnapshot({
-  amount,
-  companyId,
-  currency,
-  payload,
-}) {
-  if (currency !== "GNF") {
-    throw new ApiError(
-      400,
-      "Correspondent transaction creation is only available for GNF correspondents",
-      "CORRESPONDENT_TRANSACTION_GNF_ONLY",
-    );
-  }
-
-  assertPartnerDoesNotSupplyRateFields(payload);
-
-  const exchangeRate = await getCurrentCompanyExchangeRate({ companyId });
-  const rateValue = Number(exchangeRate?.rate);
-
-  if (!isValidRate(rateValue)) {
-    throw new ApiError(
-      400,
-      "No correspondent transaction rate is configured",
-      "CORRESPONDENT_TRANSACTION_RATE_NOT_CONFIGURED",
-    );
-  }
-
-  const payoutAmount = convertCollectionAmount(amount, currency, rateValue);
-
-  return {
-    payoutAmount,
-    payoutCurrency: CORRESPONDENT_RATE_BASE_CURRENCY,
-    rateValue,
-    rateBaseAmount: FCFA_BASE,
-    rateQuoteCurrency: CORRESPONDENT_RATE_QUOTE_CURRENCY,
-    rateBaseCurrency: CORRESPONDENT_RATE_BASE_CURRENCY,
-  };
 }
 
 function assertPartnerDoesNotSupplyRateFields(payload) {
@@ -1399,11 +1343,19 @@ function normalizeOptionalString({ errorCode, label, maxLength, value }) {
   return trimmed;
 }
 
-function assertSameIdempotencyPayload(existing, expectedPayload) {
-  if (
-    JSON.stringify(existing.idempotencyPayload ?? null) !==
-    JSON.stringify(expectedPayload)
-  ) {
+function assertSameIdempotencyPayload(existing, input, role) {
+  // Older snapshots also contain the server-generated payout and exchange fields.
+  // A manager supplying a manual payout must still match every supplied field.
+  const original = { ...existing.idempotencyPayload };
+  if (input.inputAmount || role === "partner") {
+    for (const field of PARTNER_FORBIDDEN_RATE_FIELDS) delete original[field];
+  }
+  if (input.inputAmount) {
+    delete original.amount;
+    delete original.currency;
+    delete original.conversionDirection;
+  }
+  if (!isDeepStrictEqual(original, input.idempotencyPayload)) {
     throw new ApiError(
       409,
       "Idempotency key already used with different payload",

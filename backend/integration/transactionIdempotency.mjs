@@ -14,6 +14,7 @@ import LedgerEntry from "../models/LedgerEntry.js";
 import Transaction from "../models/Transaction.js";
 import User from "../models/User.js";
 import transactionRoutes from "../routes/transactionRoute.js";
+import { createCorrespondentCollection } from "../services/correspondentCollection.service.js";
 
 const app = express();
 app.use(express.json());
@@ -48,14 +49,14 @@ after(async () => {
   await replica?.stop();
 });
 
-async function partner(balance = 5000) {
+async function partner(balance = 5000, currency = "FCFA") {
   const user = await User.create({
     firstName: "Test", lastName: "Partner", isVerified: true,
     email: new mongoose.Types.ObjectId() + "@example.test",
     password: randomBytes(32).toString("hex"),
   });
   const membership = await CompanyMembership.create({
-    company: company._id, user: user._id, role: "partner", balance, currency: "FCFA",
+    company: company._id, user: user._id, role: "partner", balance, currency,
   });
   const token = jwt.sign({ sub: user.id, tokenVersion: user.tokenVersion }, process.env.JWT_SECRET);
   return {
@@ -169,6 +170,36 @@ test("a zero conversion leaves no posting and a decimal half unit rounds up on r
     assert.equal(original.body.data.transaction.companyAmount, 7813);
     assert.equal(original.body.data.transaction.exchangeRate, 82008.32);
     await checkPosting(membership, 7813, fields.inputAmount);
+  } finally {
+    await CompanyExchangeRate.updateOne({ company: company._id }, { rate: 85000 });
+  }
+});
+
+test("a correspondent retry preserves the saved quote and credits the account once", async () => {
+  const { membership } = await partner(0, "GNF");
+  const submit = (inputAmount = 215) => createCorrespondentCollection({
+    companyId: company._id, membershipId: membership._id, userId: membership.user, role: "partner",
+    payload: {
+      inputAmount, inputCurrency: "FCFA", inputSide: "company",
+      idempotencyKey: "quote", beneficiaryName: "Test Recipient",
+    },
+  });
+  await CompanyExchangeRate.updateOne({ company: company._id }, { rate: 82000 });
+  try {
+    const original = await submit();
+    assert.equal(original.amount, 3526);
+    assert.equal(original.payoutAmount, 215);
+    await CompanyExchangeRate.updateOne({ company: company._id }, { rate: 82010.5 });
+    const retry = await submit();
+    assert.equal(String(retry._id), original.id);
+    assert.equal(retry.rateValue, 82000);
+    assert.equal(retry.amount, 3526);
+    await assert.rejects(submit(216), { errorCode: "IDEMPOTENCY_KEY_CONFLICT" });
+    assert.equal((await CompanyMembership.findById(membership.id)).balance, 3526);
+    const entries = await LedgerEntry.find({ createdBy: membership.user });
+    assert.deepEqual(entries.map((e) => [e.currency, e.debit, e.credit]).sort(), [
+      ["GNF", 0, 3526], ["GNF", 3526, 0],
+    ]);
   } finally {
     await CompanyExchangeRate.updateOne({ company: company._id }, { rate: 85000 });
   }

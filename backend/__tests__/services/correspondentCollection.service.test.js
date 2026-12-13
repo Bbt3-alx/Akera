@@ -338,7 +338,7 @@ describe("correspondent collection service", () => {
     });
     jest
       .spyOn(CompanyExchangeRate, "findOne")
-      .mockReturnValue(createLeanQuery(createExchangeRate(ids, { rate: 82000 })));
+      .mockReturnValue(createSessionLeanQuery(createExchangeRate(ids, { rate: 82000 })));
     jest
       .spyOn(CorrespondentCollection, "findOne")
       .mockReturnValue(createSessionLeanQuery(null));
@@ -484,7 +484,7 @@ describe("correspondent collection service", () => {
     });
     jest
       .spyOn(CompanyExchangeRate, "findOne")
-      .mockReturnValue(createLeanQuery(createExchangeRate(ids, { rate })));
+      .mockReturnValue(createSessionLeanQuery(createExchangeRate(ids, { rate })));
     jest
       .spyOn(CorrespondentCollection, "findOne")
       .mockReturnValue(createSessionLeanQuery(null));
@@ -549,8 +549,10 @@ describe("correspondent collection service", () => {
   });
 
   it("blocks partner-created GNF collections when no current rate is configured", async () => {
+    mockMongooseSession();
+    jest.spyOn(CorrespondentCollection, "findOne").mockReturnValue(createSessionLeanQuery(null));
     const ids = createIds();
-    jest.spyOn(CompanyExchangeRate, "findOne").mockReturnValue(createLeanQuery(null));
+    jest.spyOn(CompanyExchangeRate, "findOne").mockReturnValue(createSessionLeanQuery(null));
     const collectionCreate = jest.spyOn(CorrespondentCollection, "create");
 
     await expect(
@@ -624,7 +626,7 @@ describe("correspondent collection service", () => {
     });
     jest
       .spyOn(CompanyExchangeRate, "findOne")
-      .mockReturnValue(createLeanQuery(createExchangeRate(ids, { rate: 82000 })));
+      .mockReturnValue(createSessionLeanQuery(createExchangeRate(ids, { rate: 82000 })));
     jest
       .spyOn(CorrespondentCollection, "findOne")
       .mockReturnValue(createSessionLeanQuery(null));
@@ -893,6 +895,48 @@ describe("correspondent collection service", () => {
     expect(CompanyMembership.findOne).toHaveBeenCalledWith(
       expect.objectContaining({ currency: "GNF" }),
     );
+  });
+
+  it.each([
+    [{ inputAmount: 215, inputCurrency: "FCFA", inputSide: "company" }, 3525, 215],
+    [{ amount: 8200007, currency: "GNF" }, 8200007, 499999],
+  ])("replays the original correspondent quote without repricing %j", async (input, amount, payoutAmount) => {
+    mockMongooseSession();
+    const ids = createIds();
+    const existing = createCollection(ids, {
+      amount, payoutAmount,
+      idempotencyPayload: {
+        ...input, amount, currency: "GNF", payoutAmount, payoutCurrency: "FCFA",
+        rateBaseAmount: 5000, rateValue: input.inputAmount ? 82000 : 82000.07,
+        rateBaseCurrency: "FCFA", rateQuoteCurrency: "GNF",
+        ...(input.inputAmount ? {
+          counterAmount: amount, counterCurrency: "GNF", conversionDirection: "FCFA_TO_GNF",
+        } : {}),
+        beneficiaryName: "Client Bamako", beneficiaryPhone: "+22370000000",
+        correspondentMembershipId: ids.correspondentMembershipId.toString(),
+        note: "Market collection",
+      },
+    });
+    jest.spyOn(CorrespondentCollection, "findOne").mockReturnValue(createSessionLeanQuery(existing));
+    const rate = jest.spyOn(CompanyExchangeRate, "findOne").mockReturnValue(createSessionLeanQuery(null));
+    const create = jest.spyOn(CorrespondentCollection, "create");
+    const submit = (changes = {}) => createCorrespondentCollection({
+      companyId: ids.companyId,
+      membershipId: ids.correspondentMembershipId,
+      userId: ids.partnerUserId,
+      role: "partner",
+      payload: collectionPayload(ids, {
+        amount: undefined, currency: undefined, payoutAmount: undefined, payoutCurrency: undefined,
+        ...input, ...changes,
+      }),
+    });
+    await expect(submit()).resolves.toBe(existing);
+    const changed = input.inputAmount ? { inputAmount: 216 } : { amount: amount + 1 };
+    for (const change of [changed, { beneficiaryName: "Other" }, { note: undefined }]) {
+      await expect(submit(change)).rejects.toMatchObject({ errorCode: "IDEMPOTENCY_KEY_CONFLICT" });
+    }
+    expect(rate).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("returns the existing collection for matching create idempotency", async () => {
@@ -1720,12 +1764,6 @@ function createFindManyQuery(result) {
 function createFindOneLeanQuery(result) {
   return {
     populate: jest.fn().mockReturnThis(),
-    lean: jest.fn().mockResolvedValue(result),
-  };
-}
-
-function createLeanQuery(result) {
-  return {
     lean: jest.fn().mockResolvedValue(result),
   };
 }
