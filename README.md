@@ -72,6 +72,15 @@ This application is targeted at:
 Run these commands from the repository root with Node.js 24.14.1 and npm 11.
 Use a clean checkout without a local `.env`. No production database or credentials
 are needed. The first run downloads MongoDB 7.0.26 for disposable local replica sets.
+The Express app also connects to Redis at startup. CI starts a temporary Redis service.
+Locally, run a test Redis on loopback port 6379 or set `AKERA_TEST_REDIS_PORT`
+to its local port. For example, with Docker, run the following in another terminal.
+
+```sh
+docker run --rm -p 127.0.0.1:6379:6379 redis:7.4-alpine
+```
+
+Install dependencies and run the checks from the repository root.
 
 ```sh
 npm ci

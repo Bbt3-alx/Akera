@@ -17,6 +17,16 @@ jobs:
     name: Akera verification
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       MONGOMS_DISABLE_POSTINSTALL: 'true'
       MONGOMS_VERSION: '7.0.26'
@@ -37,4 +47,6 @@ jobs:
           npm ci --no-audit --no-fund
           npm ci --prefix frontend --no-audit --no-fund
       - name: Run regression suites and build the frontend
+        env:
+          AKERA_TEST_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
         run: npm run verify

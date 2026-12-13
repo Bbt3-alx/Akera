@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
+import { createConnection } from 'node:net'
 import bcrypt from 'bcrypt'
 import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import mongoose from 'mongoose'
@@ -20,6 +21,7 @@ import { http } from '../src/shared/api/http.ts'
 
 let replica
 let server
+let redis
 const password = randomBytes(24).toString('hex')
 const companies = useCompaniesStore.getState()
 const auth = useAuthStore.getState()
@@ -28,6 +30,18 @@ beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'test')
   vi.stubEnv('JWT_SECRET', randomBytes(32).toString('hex'))
   vi.stubEnv('MAILTRAP_TOKEN', 'test')
+  // The API connects to Redis at import time and retries indefinitely if unavailable.
+  const port = Number(process.env.AKERA_TEST_REDIS_PORT ?? 6379)
+  const probe = createConnection({ host: '127.0.0.1', port })
+  try {
+    await once(probe, 'connect', { signal: AbortSignal.timeout(3000) })
+  } catch (cause) {
+    throw new Error(`Start a test Redis on 127.0.0.1:${port} or set AKERA_TEST_REDIS_PORT`, { cause })
+  } finally {
+    probe.destroy()
+  }
+  vi.stubEnv('REDIS_URL', `redis://127.0.0.1:${port}`)
+  redis = (await import('../../backend/config/redis.js')).default
   const { default: app } = await import('../../backend/index.js')
   replica = await MongoMemoryReplSet.create({
     binary: { version: process.env.MONGOMS_VERSION || '7.0.26' },
@@ -50,6 +64,7 @@ afterAll(async () => {
   auth.clearAccessToken()
   companies.clearActiveCompanyId()
   if (server) await new Promise((resolve) => server.close(resolve))
+  if (redis?.isOpen) await redis.quit()
   await mongoose.disconnect()
   await replica?.stop()
   vi.unstubAllEnvs()
