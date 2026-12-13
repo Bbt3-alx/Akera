@@ -15,9 +15,12 @@ describe("correspondent delivery controller", () => {
     jest.restoreAllMocks();
   });
 
-  it("creates a delivery response with safe audit metadata", async () => {
+  it.each([
+    ["the delivery code as a fallback", {}, "CDL-260627-ABCD"],
+    ["the explicit reference code", { referenceCode: "REF-260627-1234" }, "REF-260627-1234"],
+  ])("creates a delivery with safe audit metadata using %s", async (_, fields, referenceCode) => {
     const ids = createIds();
-    const delivery = createDeliveryRecord(ids);
+    const delivery = createDeliveryRecord(ids, fields);
     jest
       .spyOn(correspondentDeliveryService, "createCorrespondentDelivery")
       .mockResolvedValue(delivery);
@@ -48,6 +51,7 @@ describe("correspondent delivery controller", () => {
       targetCode: "CDL-260627-ABCD",
       metadata: {
         deliveryCode: "CDL-260627-ABCD",
+        referenceCode,
         amount: 200000000,
         currency: "GNF",
         status: "pending",
