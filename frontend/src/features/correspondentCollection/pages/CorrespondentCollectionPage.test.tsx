@@ -430,7 +430,7 @@ describe('CorrespondentCollectionPage', () => {
     )
 
     expect(html).toContain(
-      'Retrait créé. Le montant est maintenant réservé chez le correspondant en attente de confirmation.',
+      'Retrait créé. Le solde sera vérifié et débité uniquement à la confirmation.',
     )
     expect(html).toContain('Référence retrait')
     expect(html).toContain('CDL-260627-ABCD')

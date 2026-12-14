@@ -400,7 +400,7 @@ function CorrespondentManagerDashboard({
   overview: ReturnType<typeof buildCorrespondentOverview>
 }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       {overview.heldBalances.length > 0 ? (
         overview.heldBalances.map((balance) => (
           <MetricCard
@@ -415,16 +415,6 @@ function CorrespondentManagerDashboard({
           value="0 GNF"
         />
       )}
-      {overview.heldBalances.map((balance) => (
-        <MetricCard
-          key={`reserved-${balance.currency}`}
-          label={`Solde réservé ${balance.currency}`}
-          value={formatCorrespondentAmount(
-            balance.reservedBalance,
-            balance.currency,
-          )}
-        />
-      ))}
       <MetricCard
         label="Transactions en attente"
         value={formatNumber(overview.pendingTransactionCount)}
@@ -654,18 +644,10 @@ function RemoteManagerDashboard({
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <MetricCard
           label="Solde total des caisses"
           value={formatAmount(metrics.totalBalance, 'FCFA')}
-        />
-        <MetricCard
-          label="Solde réservé"
-          value={formatAmount(metrics.totalReservedBalance, 'FCFA')}
-        />
-        <MetricCard
-          label="Solde disponible"
-          value={formatAmount(metrics.totalAvailableBalance, 'FCFA')}
         />
         <MetricCard
           label="Paiements en attente"
@@ -787,8 +769,6 @@ function RemoteGroupCashPanel({
               <tr>
                 <th className="px-4 py-3">Groupe</th>
                 <th className="px-4 py-3">Caisse</th>
-                <th className="px-4 py-3">Réservé</th>
-                <th className="px-4 py-3">Disponible</th>
                 <th className="px-4 py-3">Membres</th>
               </tr>
             </thead>
@@ -800,12 +780,6 @@ function RemoteGroupCashPanel({
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                     {formatAmount(group.balance, group.currency)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                    {formatAmount(group.reservedBalance, group.currency)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                    {formatAmount(group.availableBalance, group.currency)}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                     {formatNumber(group.members.length)}
@@ -844,7 +818,7 @@ function RemoteAgentGroupsPanel({
                 <div>
                   <h3 className="font-medium text-slate-950">{group.name}</h3>
                   <p className="mt-1 text-sm text-slate-600">
-                    {formatAmount(group.availableBalance, group.currency)} disponible
+                    {formatAmount(group.balance, group.currency)}
                   </p>
                 </div>
                 <div className="text-sm text-slate-600 lg:text-right">

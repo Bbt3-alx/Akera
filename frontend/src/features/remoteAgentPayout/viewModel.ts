@@ -37,8 +37,6 @@ export type RemoteAgentGroupRow = {
   id: string
   name: string
   balance: number
-  reservedBalance: number
-  availableBalance: number
   currency: 'FCFA'
   status: RemoteAgentGroup['status']
   memberCount: number
@@ -46,8 +44,6 @@ export type RemoteAgentGroupRow = {
 
 export type RemoteAgentOverview = {
   totalBalance: number
-  totalReservedBalance: number
-  totalAvailableBalance: number
   activeGroupCount: number
   pendingPayoutCount: number
   paidPayoutCount: number
@@ -124,9 +120,7 @@ type RemoteAgentManagerDashboardMetrics = {
   paidTodayAmount: number
   paidTodayCount: number
   pendingPayoutCount: number
-  totalAvailableBalance: number
   totalBalance: number
-  totalReservedBalance: number
 }
 
 type RemoteAgentDashboardAgentMetrics = {
@@ -238,11 +232,7 @@ const REMOTE_AGENT_ERROR_MESSAGES: Record<string, string> = {
   INVALID_AGENT_GROUP: 'Sélectionnez un groupe agent actif.',
   INSUFFICIENT_AGENT_GROUP_AVAILABLE_BALANCE:
     'Solde disponible du groupe insuffisant.',
-  INSUFFICIENT_AGENT_GROUP_RESERVED_BALANCE:
-    'Solde réservé du groupe insuffisant pour confirmer ce paiement.',
   MEMBER_ALREADY_IN_GROUP: 'Cet employé est déjà membre actif de ce groupe.',
-  GROUP_HAS_RESERVED_BALANCE:
-    'Ce groupe a encore un solde réservé. Libérez les paiements en attente avant de le désactiver.',
   GROUP_HAS_PENDING_PAYOUTS:
     'Ce groupe a des paiements en attente. Annulez-les ou payez-les avant de le désactiver.',
   GROUP_PENDING_PAYOUTS_REQUIRE_PAY_AGENT:
@@ -255,8 +245,6 @@ const REMOTE_AGENT_ERROR_MESSAGES: Record<string, string> = {
   REMOTE_PAYOUT_CANCEL_NOT_ALLOWED:
     'Un paiement déjà payé ne peut pas être annulé.',
   REMOTE_AGENT_PAYOUT_NOT_FOUND: 'Paiement agent introuvable.',
-  REMOTE_PAYOUT_RESERVATION_RELEASE_FAILED:
-    'Impossible de libérer le solde réservé. Actualisez le groupe avant de réessayer.',
   INVALID_AGENT_DEPOSIT_AMOUNT: FCFA_INTEGER_AMOUNT_MESSAGE,
   INVALID_REMOTE_PAYOUT_AMOUNT: FCFA_INTEGER_AMOUNT_MESSAGE,
   IDEMPOTENCY_KEY_CONFLICT:
@@ -655,9 +643,7 @@ export function buildRemoteAgentDashboardModel({
           operation.type === 'remote_payout_created' &&
           operation.status === 'pending',
       ).length,
-      totalAvailableBalance: sumGroups(activeGroups, 'availableBalance'),
-      totalBalance: sumGroups(activeGroups, 'balance'),
-      totalReservedBalance: sumGroups(activeGroups, 'reservedBalance'),
+      totalBalance: sumGroups(activeGroups),
     },
     recentOperations: sortedOperations.map(buildRemoteAgentOperationDisplayRow),
     role,
@@ -669,8 +655,6 @@ function toGroupRow(group: RemoteAgentGroup): RemoteAgentGroupRow {
     id: group.id,
     name: group.name,
     balance: group.balance,
-    reservedBalance: group.reservedBalance,
-    availableBalance: group.availableBalance,
     currency: group.currency,
     status: group.status,
     memberCount: group.members.length,
@@ -682,9 +666,7 @@ function buildOverview(
   payouts: RemoteAgentPayout[],
 ): RemoteAgentOverview {
   return {
-    totalBalance: sumGroups(groups, 'balance'),
-    totalReservedBalance: sumGroups(groups, 'reservedBalance'),
-    totalAvailableBalance: sumGroups(groups, 'availableBalance'),
+    totalBalance: sumGroups(groups),
     activeGroupCount: groups.filter((group) => group.status === 'active').length,
     pendingPayoutCount: payouts.filter((payout) => payout.status === 'pending')
       .length,
@@ -696,11 +678,8 @@ function buildOverview(
   }
 }
 
-function sumGroups(
-  groups: RemoteAgentGroup[],
-  field: 'availableBalance' | 'balance' | 'reservedBalance',
-) {
-  return groups.reduce((sum, group) => sum + group[field], 0)
+function sumGroups(groups: RemoteAgentGroup[]) {
+  return groups.reduce((sum, group) => sum + group.balance, 0)
 }
 
 function getActiveAgentGroups(

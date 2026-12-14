@@ -15,8 +15,8 @@ Use this checklist to manually validate the Abdoulaye / Kalil / Kadidia / Kallo 
 - [ ] Confirm Kalil is an active partner/correspondent in the company.
 - [ ] Confirm Kalil's correspondent currency is `GNF`.
 - [ ] Confirm the company uses the correspondent workflow for this scenario.
-- [ ] Start with zero held and reserved GNF for Kalil. Fund an isolated FCFA company through a cash deposit and verify both cash and its ledger show `50 000 000 FCFA`.
-- [ ] Record the starting Kalil held balance, reserved balance, available balance, and `Company.balance`.
+- [ ] Start with zero held GNF for Kalil. Fund an isolated FCFA company through a cash deposit and verify both cash and its ledger show `50 000 000 FCFA`.
+- [ ] Record the starting Kalil held balance and `Company.balance`.
 
 ## Happy Path Scenario
 
@@ -44,7 +44,6 @@ Use this checklist to manually validate the Abdoulaye / Kalil / Kadidia / Kallo 
 
 6. Verify Kalil balance immediately increases.
    - [ ] Held balance increased by `328 000 000 GNF`.
-   - [ ] Reserved balance is unchanged.
    - [ ] `Company.balance` is unchanged.
 
 7. Abdoulaye logs in as manager.
@@ -74,10 +73,8 @@ Use this checklist to manually validate the Abdoulaye / Kalil / Kadidia / Kallo 
     - [ ] Devise is fixed to Kalil's correspondent currency.
     - [ ] Rate and counter amount fields are not shown in the default retrait form.
 
-12. Verify Kalil reserved balance increases.
-    - [ ] Reserved balance increases by `326 000 000 GNF`.
-    - [ ] Available balance decreases by `326 000 000 GNF`.
-    - [ ] `Company.balance` is unchanged.
+12. Check that Kalil still holds `328 000 000 GNF`.
+    - [ ] Creating the withdrawal did not change the balance, the journal or `Company.balance`.
 
 13. Kalil confirms the retrait.
     - [ ] Partner button says `Confirmer le retrait`.
@@ -86,7 +83,6 @@ Use this checklist to manually validate the Abdoulaye / Kalil / Kadidia / Kallo 
 
 14. Verify final Kalil balance.
     - [ ] Held balance is `2 000 000 GNF`.
-    - [ ] Reserved balance returns to `0`.
     - [ ] `Company.balance` is unchanged.
 
 ## Negative Scenarios
@@ -112,7 +108,7 @@ Use this checklist to manually validate the Abdoulaye / Kalil / Kadidia / Kallo 
 
 ## Dashboard And Navigation Checks
 
-- [ ] Manager dashboard shows `Fonds détenus par correspondants`, `Solde réservé`, `Transactions en attente`, `Transactions payées`, `Retraits en attente`, and `Retraits confirmés`.
+- [ ] Manager dashboard shows `Fonds détenus par correspondants`, `Transactions en attente`, `Transactions payées`, `Retraits en attente`, and `Retraits confirmés`.
 - [ ] Partner dashboard shows `Mon solde détenu pour l’entreprise`, `Mes transactions en attente`, `Mes transactions payées`, `Mes retraits en attente`, and `Mes retraits confirmés`.
 - [ ] Dashboard links deep-link to the correct Correspondants tabs.
 - [ ] Correspondent-only sidebar hides legacy `Transactions`.
@@ -124,9 +120,9 @@ Use this checklist to manually validate the Abdoulaye / Kalil / Kadidia / Kallo 
 - [ ] Transaction creation increments Kalil's held balance immediately.
 - [ ] Pay-by-code does not increment Kalil's held balance again.
 - [ ] Pending transaction cancellation reverses the balance and ledger effect.
-- [ ] Retrait creation increments reserved balance.
-- [ ] Retrait confirmation decrements held balance and reserved balance.
-- [ ] Retrait cancellation decrements reserved balance.
+- [ ] Retrait creation requires sufficient funds but leaves the balance unchanged.
+- [ ] Retrait confirmation debits the held balance once.
+- [ ] Retrait cancellation leaves the balance unchanged.
 - [ ] Only a successful beneficiary payment reduces company cash. Creation, pending cancellation and all retrait steps leave it unchanged.
 
 ## Phase 27E regression checks
@@ -144,8 +140,8 @@ Run `node --test backend/integration/correspondentPayment.mjs` from the reposito
 Run `node --test --test-concurrency=1 backend/integration/correspondentCorrections.mjs backend/integration/correspondentPayment.mjs` against temporary replica sets.
 
 - [ ] With a manager viewing a 20 M FCFA payout, approve a change to 25 M in a separate session. Submit the first form. Expect HTTP 409, a refreshed amount, an empty PIN and no additional posting or receipt.
-- [ ] Repeat with a change of beneficiary from history and a 100 M to 150 M GNF withdrawal as the assigned partner. Check the corrected reservation remains intact until a new confirmation.
-- [ ] Review the updated operation, enter the PIN again and confirm once. Verify cash, held funds, reservations and journal entries. Retrying must not post a second time.
+- [ ] Repeat with a change of beneficiary from history and a 100 M to 150 M GNF withdrawal as the assigned partner. Check the balance remains unchanged until a new confirmation.
+- [ ] Review the updated operation, enter the PIN again and confirm once. Verify cash, held funds and journal entries. Retrying must not post a second time.
 
 ## Phase 27E.5 receipts
 
@@ -163,6 +159,13 @@ Run `node --test backend/integration/correspondentCorrections.mjs` on a temporar
 - [ ] Request a payout change to 25 M FCFA, pay 20 M FCFA, then try to approve the change. The approval fails with HTTP 409 and the payout stays at 20 M FCFA.
 - [ ] Approving the same change before payment leaves cash unchanged until payment. Only the approved amount is paid.
 - [ ] Reduce a 328 M GNF collection to 300 M GNF. Check the 28 M adjustment, then cancel and verify zero held funds and a zero partner ledger balance.
-- [ ] Reduce a 100 M GNF delivery to 60 M GNF. Confirm it and verify that only unrelated reservations remain. Increasing a delivery must respect available funds.
+- [ ] Reduce a 100 M GNF delivery to 60 M GNF. Confirm it and verify that only 60 M GNF was debited. Increasing a delivery must respect available funds.
 - [ ] Competing approvals must not apply stale values. Audit failures must roll back request creation and approval.
 - [ ] Retry a company cash deposit with identical normalized values. Expect the original result. Changing amount, currency, method, reference or note with that key returns HTTP 409 `IDEMPOTENCY_KEY_CONFLICT`, including concurrent retries.
+
+## Phase 27F
+
+Run `node --test backend/integration/correspondentCorrections.mjs` on a temporary replica set.
+- [ ] With 328 M GNF, reject 329 M, accept 200 M and 180 M separately. Race the confirmations. Only one succeeds. The other remains pending and can be canceled without a further movement.
+- [ ] With 100,000 FCFA in a group, reject 100,001 and accept 80,000 and 70,000. Confirm concurrently. Retry the winner with the same key. Fund the group with 50,000 and retry the pending payout. Check a final zero balance.
+- [ ] Both dashboards display one balance per currency or group. The pending count remains visible.

@@ -73,7 +73,8 @@ export function serializeCorrespondentSummary(membership) {
   }
 
   const balance = toNumber(membership.balance);
-  const reservedBalance = toNumber(membership.reservedBalance);
+  // Legacy clients still read both fields. Pending requests no longer reduce the balance.
+  const reservedBalance = 0;
   const user = membership.user;
 
   return {
@@ -83,7 +84,7 @@ export function serializeCorrespondentSummary(membership) {
     currency: membership.currency,
     balance,
     reservedBalance,
-    availableBalance: balance - reservedBalance,
+    availableBalance: balance,
     status: membership.status,
   };
 }

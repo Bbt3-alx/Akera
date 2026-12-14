@@ -195,7 +195,7 @@ describe("correspondent collection and delivery balance handoff", () => {
         _id: ids.correspondentMembershipId,
         currency: "GNF",
       }),
-      { $inc: { reservedBalance: 326000000 } },
+      { $inc: { __v: 1 } },
       { new: true, session: expect.any(Object) },
     );
     expect(CompanyMembership.findOneAndUpdate).toHaveBeenNthCalledWith(
@@ -203,9 +203,8 @@ describe("correspondent collection and delivery balance handoff", () => {
       expect.objectContaining({
         _id: ids.correspondentMembershipId,
         balance: { $gte: 326000000 },
-        reservedBalance: { $gte: 326000000 },
       }),
-      { $inc: { balance: -326000000, reservedBalance: -326000000 } },
+      { $inc: { balance: -326000000 } },
       { new: true, session: expect.any(Object) },
     );
     expect(AccountOperation.create).toHaveBeenNthCalledWith(

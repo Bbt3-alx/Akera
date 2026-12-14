@@ -6,7 +6,6 @@ import AccountOperation from "../models/AccountOperation.js";
 import CompanyMembership from "../models/CompanyMembership.js";
 import { ApiError } from "../middlewares/errorHandler.js";
 import { runTransaction } from "../utils/dbTransaction.js";
-import { availableBalanceAtLeast } from "../utils/availableBalance.js";
 import { writeJournalEntries } from "./ledger.service.js";
 
 const VALID_CURRENCIES = new Set(["FCFA", "GNF"]);
@@ -186,7 +185,6 @@ export async function confirmWithdrawalRequest({
         status: "active",
         currency: completedOperation.currency,
         balance: { $gte: completedOperation.amount },
-        $expr: availableBalanceAtLeast(completedOperation.amount),
       },
       { $inc: { balance: -completedOperation.amount } },
       { new: true, session },

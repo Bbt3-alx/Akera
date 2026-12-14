@@ -138,7 +138,7 @@ async function companyFixture() {
   });
 }
 
-test("opening and cash deposit reconcile separately, even with reserved funds", async () => {
+test("opening and cash deposit reconcile separately, even with legacy reservation data", async () => {
   process.env.MAILTRAP_TOKEN = "test";
   const { acceptCompanyInvitation } = await import("../services/companyInvitation.service.js");
   const company = await companyFixture();
@@ -156,7 +156,7 @@ test("opening and cash deposit reconcile separately, even with reserved funds", 
     ...partnerAccount, companyId: company.id, membershipId: membership.id, currency: "GNF",
   }), -7500);
   assert.equal(await getAccountBalance({ ...cashAccount, companyId: company.id }), 0);
-  await CompanyMembership.updateOne({ _id: membership._id }, { reservedBalance: 1500 });
+  await CompanyMembership.collection.updateOne({ _id: membership._id }, { $set: { reservedBalance: 1500 } });
   await createCompanyCashDeposit({
     companyId: company._id, userId,
     payload: { currency: "FCFA", amount: 600, method: "cash", idempotencyKey: "deposit" },

@@ -158,12 +158,6 @@ describe("account operation service", () => {
         status: "active",
         currency: completedOperation.currency,
         balance: { $gte: 2000000 },
-        $expr: {
-          $gte: [
-            { $subtract: ["$balance", { $ifNull: ["$reservedBalance", 0] }] },
-            2000000,
-          ],
-        },
       },
       { $inc: { balance: -2000000 } },
       { new: true, session: expect.any(Object) },

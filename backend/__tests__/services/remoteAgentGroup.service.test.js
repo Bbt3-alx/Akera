@@ -522,7 +522,6 @@ describe("remote agent group service", () => {
           name: "Agents Bamako",
           currency: "FCFA",
           balance: 0,
-          reservedBalance: 0,
           status: "active",
           members: [],
         },
@@ -656,10 +655,11 @@ describe("remote agent group service", () => {
     });
   });
 
-  it("renames a group and deactivates only when no reserved funds or pending payouts exist", async () => {
+  it("deactivates a group with obsolete reservation data when no payouts are pending", async () => {
     mockMongooseSession();
     const ids = createIds();
     const group = createGroup(ids, {
+      reservedBalance: 25000,
       save: jest.fn().mockResolvedValue(undefined),
     });
     const responseGroup = createPopulatedGroup(ids, {
@@ -693,28 +693,6 @@ describe("remote agent group service", () => {
     expect(result.name).toBe("Bamako Nord");
     expect(result.status).toBe("inactive");
     expect(group.save).toHaveBeenCalledWith({ session: expect.any(Object) });
-  });
-
-  it("blocks deactivation with reserved balance", async () => {
-    mockMongooseSession();
-    const ids = createIds();
-    jest.spyOn(RemoteAgentGroup, "findOne").mockReturnValue(
-      createSessionQuery(createGroup(ids, { reservedBalance: 25000 })),
-    );
-
-    await expect(
-      updateRemoteAgentGroup({
-        companyId: ids.companyId,
-        groupId: ids.groupId.toString(),
-        managerId: ids.managerId,
-        managerMembershipId: ids.managerMembershipId,
-        role: "manager",
-        payload: { status: "inactive", transactionPin: "123456" },
-      }),
-    ).rejects.toMatchObject({
-      statusCode: 400,
-      errorCode: "GROUP_HAS_RESERVED_BALANCE",
-    });
   });
 
   it("blocks deactivation with pending payouts", async () => {

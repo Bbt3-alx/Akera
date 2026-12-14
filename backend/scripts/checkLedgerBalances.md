@@ -20,8 +20,7 @@ not update balances, backfill entries or create indexes.
 `checked` counts the company cash balance and each partner membership.
 `difference` is the stored balance minus the corresponding journal balance.
 Cash uses debits minus credits in the company base currency. Partner liabilities
-use credits minus debits in the membership currency. Reservations affect
-available funds only. Remote agent groups have separate accounts and are
+use credits minus debits in the membership currency. Pending withdrawals have no financial effect. Remote agent groups have separate accounts and are
 outside this check.
 
 `unmatched` includes cash in unexpected currencies and partner entries with

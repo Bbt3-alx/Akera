@@ -142,12 +142,9 @@ describe("RemoteAgentPayout model", () => {
 });
 
 describe("remote payout schema integrations", () => {
-  it("adds reservedBalance to company memberships", () => {
-    const path = CompanyMembership.schema.path("reservedBalance");
-
-    expect(path).toBeDefined();
-    expect(path.defaultValue).toBe(0);
-    expect(path.options.min).toBe(0);
+  it("creates neither group nor correspondent reservations", () => {
+    expect(CompanyMembership.schema.path("reservedBalance")).toBeUndefined();
+    expect(RemoteAgentGroup.schema.path("reservedBalance")).toBeUndefined();
   });
 
   it("adds remote payout links to account operations", () => {

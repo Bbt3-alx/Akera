@@ -289,7 +289,7 @@ describe("remote agent payout controller", () => {
       expect.objectContaining({
         id: ids.groupId.toHexString(),
         name: "Agents Bamako",
-        availableBalance: 75000,
+        availableBalance: 100000,
       }),
     );
     expect(res.json.mock.calls[0][0].data.members[0]).toEqual(

@@ -10,7 +10,11 @@ Collection amount/currency represent held funds. For example, amount/currency ma
 
 One CompanyMembership has one currency balance. For Phase 27A.1, collection and delivery currency must match the correspondent membership currency. Multi-currency balances on one membership are not supported; use separate memberships or a future multi-currency balance model.
 
-Creating a delivery reserves available correspondent balance by increasing `reservedBalance`. Canceling a pending delivery releases that reservation. Confirming a delivery decreases both `balance` and `reservedBalance`.
+A pending correspondent withdrawal or remote agent payout never holds funds. Each request must fit the current balance of its own correspondent or assigned group. Requests may jointly exceed that balance. Creation and cancellation produce no financial entry. Confirmation debits the full amount only if covered, in the same MongoDB transaction as the status and journal. An underfunded request stays pending. Retry after funding or cancel it. Hand over cash only after successful confirmation.
+
+### Phase 27F rollout
+
+Update the API and clients together. Drain older API workers before accepting requests under the new rule. Earlier pending requests remain actionable with their original codes. Historical `reservedBalance` values are ignored on every balance check and never added to balances or journaled. No write to historical balances is required. For compatibility the existing API fields `reservedBalance` and `availableBalance` return zero and the actual balance respectively. Do not restore a reservation-based server against these requests without reconciling pending operations.
 
 Creation and cancellation affect only correspondent-held funds through `CASH_HELD_BY_CORRESPONDENT` and `PARTNER_BALANCE`. Deliveries also leave company cash unchanged.
 
@@ -36,9 +40,9 @@ Set `BASE_URL` (or `API_URL`) to the public HTTPS origin serving the API, withou
 
 Only pending collections and deliveries can be corrected. Approval checks the current editable values against the snapshot taken when the request was opened. If the operation has been paid, confirmed, canceled or changed, approval returns a conflict. The manager can reject an obsolete request. A currency change requires cancellation and a new operation.
 
-An approved change to the held amount records the difference as a separate account operation and balanced journal in the original currency. The initial deposit remains intact. A decrease must leave all existing reservations covered. Cancellation reverses the corrected amount. The held amount and the beneficiary payout are separate fields. Only explicitly approved values change, and the original rate snapshot is retained. An approved payout change affects cash at payment.
+An approved change to the held amount records the difference as a separate account operation and balanced journal in the original currency. The initial deposit remains intact. A decrease cannot make the actual balance negative. Cancellation reverses the corrected amount. The held amount and the beneficiary payout are separate fields. Only explicitly approved values change, and the original rate snapshot is retained. An approved payout change affects cash at payment.
 
-Changing a pending delivery amount adjusts its reservation by the difference. An increase requires sufficient available funds. Confirmation consumes the revised amount and cancellation releases it. The target, balance or reservation, any journal entries, decision and audit record commit together.
+The revised delivery amount must fit the current balance in full at approval. Changing a pending delivery does not affect balances or the journal. Confirmation checks the balance again.
 
 Rate snapshot fields are stored for audit and future margin analysis. They capture historical context such as a GNF/FCFA rate used for a specific collection or delivery and do not depend on mutable global rates.
 

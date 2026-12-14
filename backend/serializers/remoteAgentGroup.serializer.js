@@ -3,7 +3,6 @@ const REMOTE_AGENT_GROUP_FIELDS = [
   "name",
   "currency",
   "balance",
-  "reservedBalance",
   "status",
   "createdAt",
   "updatedAt",
@@ -17,7 +16,8 @@ export function serializeRemoteAgentGroup(group) {
   }
 
   const balance = toNumber(group.balance);
-  const reservedBalance = toNumber(group.reservedBalance);
+  // Legacy clients still read both fields. Pending requests no longer reduce the balance.
+  const reservedBalance = 0;
   const serialized = {
     id: serializeId(group._id ?? group.id),
   };
@@ -30,7 +30,7 @@ export function serializeRemoteAgentGroup(group) {
 
   serialized.balance = balance;
   serialized.reservedBalance = reservedBalance;
-  serialized.availableBalance = balance - reservedBalance;
+  serialized.availableBalance = balance;
   serialized.members = Array.isArray(group.members)
     ? group.members.map((member) => serializeMember(member))
     : [];

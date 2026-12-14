@@ -311,16 +311,6 @@ function OverviewSection({ overview }: { overview: ReturnType<typeof buildCorres
           value={formatCorrespondentAmount(balance.balance, balance.currency)}
         />
       ))}
-      {overview.heldBalances.map((balance) => (
-        <MetricCard
-          key={`${balance.currency}-reserved`}
-          label={`Solde réservé ${balance.currency}`}
-          value={formatCorrespondentAmount(
-            balance.reservedBalance,
-            balance.currency,
-          )}
-        />
-      ))}
     </section>
   )
 }
@@ -1153,7 +1143,7 @@ function CreateWithdrawalSection({
           <ReadOnlyField
             label={`Disponible chez ${getCorrespondentVisibleIdentity(correspondent).primary}`}
             value={formatCorrespondentAmount(
-              correspondent.availableBalance,
+              correspondent.balance,
               correspondent.currency,
             )}
           />
@@ -1317,6 +1307,7 @@ function ConfirmWithdrawalForm({
           value={getCorrespondentVisibleIdentity(correspondent).primary}
         />
       ) : null}
+      <p className="text-sm text-slate-700 md:col-span-3">Attendez la confirmation du retrait avant de remettre les fonds.</p>
       <PinField onChange={enterPin} value={transactionPin} />
       <SubmitButton
         disabled={
@@ -1594,7 +1585,7 @@ export function WithdrawalSuccessCard({
   return (
     <section className="rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
       <p className="font-semibold">
-        Retrait créé. Le montant est maintenant réservé chez le correspondant en attente de confirmation.
+        Retrait créé. Le solde sera vérifié et débité uniquement à la confirmation.
       </p>
       <dl className="mt-3 grid gap-2 md:grid-cols-2">
         <Detail
@@ -1707,7 +1698,7 @@ function CorrespondentSelect({
             <option key={correspondent.membershipId} value={correspondent.membershipId}>
               {identity.primary} · {correspondent.currency} ·{' '}
               {formatCorrespondentAmount(
-                correspondent.availableBalance,
+                correspondent.balance,
                 correspondent.currency,
               )}{' '}
               disponible

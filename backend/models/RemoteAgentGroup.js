@@ -73,12 +73,6 @@ const remoteAgentGroupSchema = new Schema(
       min: 0,
       required: true,
     },
-    reservedBalance: {
-      type: Number,
-      default: 0,
-      min: 0,
-      required: true,
-    },
     status: {
       type: String,
       enum: ["active", "inactive"],

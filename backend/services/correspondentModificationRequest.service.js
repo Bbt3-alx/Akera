@@ -7,7 +7,6 @@ import CorrespondentCollection from "../models/CorrespondentCollection.js";
 import CorrespondentDelivery from "../models/CorrespondentDelivery.js";
 import CorrespondentModificationRequest from "../models/CorrespondentModificationRequest.js";
 import { ApiError } from "../middlewares/errorHandler.js";
-import { availableBalanceAtLeast } from "../utils/availableBalance.js";
 import { runTransaction } from "../utils/dbTransaction.js";
 import { recordCollectionMovement } from "./correspondentCollection.service.js";
 
@@ -315,25 +314,24 @@ async function adjustHeldFunds({ target, targetType, delta, companyId, membershi
     status: "active",
     currency: target.currency,
   };
-  // A delivery already owns its original reservation. Only an increase consumes more.
+  // An edited withdrawal must fit in full, independently of other pending requests.
   if (delivery) {
-    filter.reservedBalance = { $gte: target.amount };
-    if (delta > 0) filter.$expr = availableBalanceAtLeast(delta);
+    filter.balance = { $gte: target.amount + delta };
   } else if (delta < 0) {
-    filter.$expr = availableBalanceAtLeast(-delta);
+    filter.balance = { $gte: -delta };
   } else {
     filter.balance = { $lte: Number.MAX_SAFE_INTEGER - delta };
   }
 
   const member = await CompanyMembership.findOneAndUpdate(
     filter,
-    { $inc: delivery ? { reservedBalance: delta } : { balance: delta } },
+    { $inc: delivery ? { __v: 1 } : { balance: delta } },
     { returnDocument: "after", session },
   );
   if (!member) {
     throw new ApiError(
       409,
-      "Cannot adjust the correspondent balance or reservation",
+      "Insufficient or unavailable correspondent balance",
       "CORRESPONDENT_MODIFICATION_BALANCE_UNAVAILABLE",
     );
   }

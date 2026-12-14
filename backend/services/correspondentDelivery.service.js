@@ -61,30 +61,21 @@ export async function createCorrespondentDelivery({
       return existing;
     }
 
-    const reservedMembership = await CompanyMembership.findOneAndUpdate(
+    const eligibleMembership = await CompanyMembership.findOneAndUpdate(
       {
         _id: normalized.correspondentMembershipId,
         company: companyId,
         status: "active",
         role: "partner",
         currency: normalized.currency,
-        $expr: {
-          $gte: [
-            {
-              $subtract: [
-                "$balance",
-                { $ifNull: ["$reservedBalance", 0] },
-              ],
-            },
-            normalized.amount,
-          ],
-        },
+        balance: { $gte: normalized.amount },
       },
-      { $inc: { reservedBalance: normalized.amount } },
+      // Serialize creation with concurrent debits and deactivation without holding funds.
+      { $inc: { __v: 1 } },
       { new: true, session },
     );
 
-    if (!reservedMembership) {
+    if (!eligibleMembership) {
       throw new ApiError(
         400,
         "Insufficient correspondent available balance",
@@ -409,17 +400,16 @@ async function confirmPendingDelivery({
       status: "active",
       currency: delivery.currency,
       balance: { $gte: delivery.amount },
-      reservedBalance: { $gte: delivery.amount },
     },
-    { $inc: { balance: -delivery.amount, reservedBalance: -delivery.amount } },
+    { $inc: { balance: -delivery.amount } },
     { new: true, session },
   );
 
   if (!updatedMembership) {
     throw new ApiError(
       409,
-      "Unable to settle correspondent reserved balance",
-      "CORRESPONDENT_DELIVERY_BALANCE_UPDATE_FAILED",
+      "Insufficient correspondent balance",
+      "INSUFFICIENT_CORRESPONDENT_AVAILABLE_BALANCE",
     );
   }
 
@@ -523,24 +513,6 @@ async function cancelPendingDelivery({
       session,
       transition: "cancel",
     });
-  }
-
-  const updatedMembership = await CompanyMembership.findOneAndUpdate(
-    {
-      _id: delivery.correspondentMembership,
-      company: companyId,
-      reservedBalance: { $gte: delivery.amount },
-    },
-    { $inc: { reservedBalance: -delivery.amount } },
-    { new: true, session },
-  );
-
-  if (!updatedMembership) {
-    throw new ApiError(
-      409,
-      "Unable to release correspondent delivery reservation",
-      "CORRESPONDENT_DELIVERY_RESERVATION_RELEASE_FAILED",
-    );
   }
 
   return canceledDelivery;

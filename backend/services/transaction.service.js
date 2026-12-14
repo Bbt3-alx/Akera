@@ -14,7 +14,6 @@ import { convert } from "../utils/convertAmount.js";
 import { generateTransactionCode } from "../utils/generateTransactionCode.js";
 import { ApiError } from "../middlewares/errorHandler.js";
 import { runTransaction } from "../utils/dbTransaction.js";
-import { availableBalanceAtLeast } from "../utils/availableBalance.js";
 import { ACCOUNTS } from "../constants/accounts.js";
 import { writeJournalEntries } from "./ledger.service.js";
 import { generateReceipt } from "./receipt.service.js";
@@ -289,7 +288,6 @@ export async function createTransactionService({
         status: "active",
         currency: membership.currency,
         balance: { $gte: partnerAmount },
-        $expr: availableBalanceAtLeast(partnerAmount),
       },
       {
         $inc: { balance: -partnerAmount },

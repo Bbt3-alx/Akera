@@ -61,8 +61,9 @@ async function fixture({ reserved = 0, cash = 1500 } = {}) {
   });
   const partner = await CompanyMembership.create({
     company: companyId, user: id(), role: "partner", currency: "FCFA",
-    balance: 5000, reservedBalance: reserved,
+    balance: 5000,
   });
+  if (reserved) await CompanyMembership.collection.updateOne({ _id: partner._id }, { $set: { reservedBalance: reserved } });
   await CompanyExchangeRate.create({
     company: companyId, rate: 85000, from: "FCFA", to: "GNF", setBy: manager.user,
   });
@@ -99,12 +100,12 @@ async function fixture({ reserved = 0, cash = 1500 } = {}) {
   async function balances(expectedPartner, expectedCash) {
     const saved = await CompanyMembership.findById(partner._id);
     assert.equal(saved.balance, expectedPartner);
-    assert.equal(saved.reservedBalance ?? 0, reserved);
+    if (reserved) assert.equal((await CompanyMembership.collection.findOne({ _id: partner._id })).reservedBalance, reserved);
     assert.equal((await Company.findById(companyId)).balance, expectedCash);
     const scope = { companyId, currency: "FCFA" };
     assert.equal(await getAccountBalance({
       ...scope, accountCode: "PARTNER_BALANCE", membershipId: partner._id,
-    }), -expectedPartner);
+    }), 0 - expectedPartner);
     assert.equal(await getAccountBalance({ ...scope, accountCode: "COMPANY_CASH" }), expectedCash);
     const entries = await LedgerEntry.find({ company: companyId }).lean();
     assert.equal(entries.reduce((net, row) => net + row.debit - row.credit, 0), 0);
@@ -114,30 +115,27 @@ async function fixture({ reserved = 0, cash = 1500 } = {}) {
   return { companyId, manager, partner, transfer, withdrawal, balances, payment, pay };
 }
 
-test("two transfers cannot spend the same available funds or touch a reservation", async () => {
+test("six transfers cannot overspend the real balance despite legacy reservations", async () => {
   const f = await fixture({ reserved: 4000 });
-  const results = await Promise.allSettled([f.transfer("a"), f.transfer("b")]);
-  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  const results = await Promise.allSettled(Array.from({ length: 6 }, (_, i) => f.transfer("transfer-" + i)));
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 5);
   assert.equal(results.find((r) => r.status === "rejected").reason.errorCode, "INSUFFICIENT_BALANCE");
-  await f.balances(4000, 1500);
-  assert.equal(await Transaction.countDocuments({ company: f.companyId }), 1);
-  assert.equal(await LedgerEntry.countDocuments({ company: f.companyId, transaction: { $exists: true } }), 2);
+  await f.balances(0, 1500);
+  assert.equal(await Transaction.countDocuments({ company: f.companyId }), 5);
+  assert.equal(await LedgerEntry.countDocuments({ company: f.companyId, transaction: { $exists: true } }), 10);
 });
 
-test("a withdrawal blocked by a reservation remains pending with no journal entry", async () => {
+test("a legacy reservation cannot block a funded withdrawal", async () => {
   const f = await fixture({ reserved: 4001 });
   const { operation, confirm } = await f.withdrawal();
-  await assert.rejects(confirm(), { errorCode: "INSUFFICIENT_BALANCE" });
-  const saved = await AccountOperation.findById(operation._id);
-  assert.equal(saved.status, "pending_confirmation");
-  assert.equal(saved.confirmedAt, undefined);
-  assert.equal(await LedgerEntry.countDocuments({ accountOperation: operation._id }), 0);
-  await f.balances(5000, 1500);
+  await confirm();
+  assert.equal((await AccountOperation.findById(operation._id)).status, "completed");
+  assert.equal(await LedgerEntry.countDocuments({ accountOperation: operation._id }), 2);
+  await f.balances(4000, 1500);
 });
 
 test("parallel confirmations debit once for a legacy membership without reservedBalance", async () => {
   const f = await fixture();
-  await CompanyMembership.updateOne({ _id: f.partner._id }, { $unset: { reservedBalance: 1 } });
   const { operation, confirm } = await f.withdrawal();
   const results = await Promise.all(Array.from({ length: 6 }, confirm));
   assert.ok(results.every((row) => row.status === "completed" && row.id === operation.id));

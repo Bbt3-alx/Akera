@@ -670,17 +670,6 @@ async function cancelPendingCollection({
       status: "active",
       currency: collection.currency,
       balance: { $gte: collection.amount },
-      $expr: {
-        $gte: [
-          {
-            $subtract: [
-              "$balance",
-              { $ifNull: ["$reservedBalance", 0] },
-            ],
-          },
-          collection.amount,
-        ],
-      },
     },
     { $inc: { balance: -collection.amount } },
     { new: true, session },

@@ -41,7 +41,6 @@ export type CorrespondentVisibleIdentity = {
 export type CurrencyBalanceSummary = {
   currency: CorrespondentCurrency
   balance: number
-  reservedBalance: number
 }
 
 export type CorrespondentOverview = {
@@ -421,9 +420,7 @@ export function getWithdrawalWarning({
   amount: number | null
   correspondent: CorrespondentSummary | null
 }): string | null {
-  const availableBalance = correspondent
-    ? getCorrespondentAvailableBalance(correspondent)
-    : 0
+  const availableBalance = correspondent?.balance ?? 0
 
   if (!amount || !correspondent || amount <= availableBalance) {
     return null
@@ -489,21 +486,13 @@ function groupBalancesByCurrency(
     const current = balances.get(correspondent.currency) ?? {
       currency: correspondent.currency,
       balance: 0,
-      reservedBalance: 0,
     }
 
     current.balance += correspondent.balance
-    current.reservedBalance += correspondent.reservedBalance
     balances.set(correspondent.currency, current)
   }
 
   return [...balances.values()]
-}
-
-function getCorrespondentAvailableBalance(
-  correspondent: CorrespondentSummary,
-): number {
-  return correspondent.balance - correspondent.reservedBalance
 }
 
 function getErrorCode(error: unknown): string | null {

@@ -245,8 +245,8 @@ describe('correspondent collection view model', () => {
     expect(overview.pendingWithdrawalCount).toBe(1)
     expect(overview.confirmedWithdrawalCount).toBe(1)
     expect(overview.heldBalances).toEqual([
-      { currency: 'GNF', balance: 328000000, reservedBalance: 326000000 },
-      { currency: 'FCFA', balance: 100000, reservedBalance: 25000 },
+      { currency: 'GNF', balance: 328000000 },
+      { currency: 'FCFA', balance: 100000 },
     ])
   })
 
@@ -259,17 +259,17 @@ describe('correspondent collection view model', () => {
     ).toBe('correspondent-1')
     expect(
       getWithdrawalWarning({
-        amount: 326000001,
+        amount: 328000001,
         correspondent: createCorrespondent({
           balance: 328000000,
           reservedBalance: 2000000,
           currency: 'GNF',
         }),
       }),
-    ).toBe('Solde disponible insuffisant : 326\u202f000\u202f000 GNF disponible.')
+    ).toBe('Solde disponible insuffisant : 328\u202f000\u202f000 GNF disponible.')
     expect(
       getWithdrawalWarning({
-        amount: 326000000,
+        amount: 328000000,
         correspondent: createCorrespondent({
           balance: 328000000,
           reservedBalance: 2000000,

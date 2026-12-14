@@ -35,11 +35,6 @@ const companyMembershipSchema = new Schema(
       type: Number,
       default: 0,
     },
-    reservedBalance: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
     currency: {
       type: String,
       enum: ["FCFA", "GNF"],

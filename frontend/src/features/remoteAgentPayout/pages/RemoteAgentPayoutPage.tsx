@@ -560,18 +560,10 @@ function OverviewSection({ isLoading, overview }: OverviewSectionProps) {
           paiement pour alimenter ce tableau.
         </InlineState>
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <MetricCard
         label="Caisse du groupe"
         value={formatMoney(overview.totalBalance)}
-      />
-      <MetricCard
-        label="Solde réservé"
-        value={formatMoney(overview.totalReservedBalance)}
-      />
-      <MetricCard
-        label="Solde disponible"
-        value={formatMoney(overview.totalAvailableBalance)}
       />
       <MetricCard
         label="Groupes actifs"
@@ -652,8 +644,6 @@ function ManagerGroupsSection({
                   <tr>
                     <th className="px-4 py-3">Groupe</th>
                     <th className="px-4 py-3">Caisse du groupe</th>
-                    <th className="px-4 py-3">Solde réservé</th>
-                    <th className="px-4 py-3">Solde disponible</th>
                     <th className="px-4 py-3">Statut</th>
                     <th className="px-4 py-3">Membres</th>
                     <th className="px-4 py-3">Action</th>
@@ -667,12 +657,6 @@ function ManagerGroupsSection({
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                         {formatMoney(group.balance, group.currency)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        {formatMoney(group.reservedBalance, group.currency)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        {formatMoney(group.availableBalance, group.currency)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <StatusBadge status={group.status} />
@@ -791,14 +775,6 @@ function GroupDetailPanel({ group }: { group: RemoteAgentGroup | null }) {
       <Panel title={group.name}>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <Detail label="Caisse du groupe" value={formatMoney(group.balance)} />
-          <Detail
-            label="Solde réservé"
-            value={formatMoney(group.reservedBalance)}
-          />
-          <Detail
-            label="Solde disponible"
-            value={formatMoney(group.availableBalance)}
-          />
           <Detail label="Statut" value={formatStatus(group.status)} />
         </dl>
       </Panel>
@@ -1445,7 +1421,7 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
           error={errors.assignedAgentGroupId?.message}
           label="Groupe d’agents"
           options={activeGroups.map((group) => ({
-            label: `${group.name} - ${formatMoney(group.availableBalance)}`,
+            label: `${group.name} - ${formatMoney(group.balance)}`,
             value: group.id,
           }))}
           placeholder="Sélectionner un groupe"
@@ -1509,6 +1485,7 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
               </button>
             </div>
             <p className="mt-3 font-medium">
+              Le solde du groupe sera vérifié à nouveau et débité lors du paiement.{' '}
               {secureResult.warning} Partagez-le avec le bénéficiaire de façon
               sécurisée.
             </p>
@@ -1986,8 +1963,8 @@ function AgentGroupsSection({
                       {group.name}
                     </h2>
                     <p className="mt-1 text-sm text-slate-600">
-                      Solde disponible :{' '}
-                      {formatMoney(group.availableBalance, group.currency)}
+                      Solde du groupe :{' '}
+                      {formatMoney(group.balance, group.currency)}
                     </p>
                   </div>
                   <StatusBadge status={group.status} />
@@ -2340,6 +2317,7 @@ function PayBeneficiaryForm({
           <h2 className="text-base font-semibold text-slate-950">
             Étape 2 : paiement
           </h2>
+          <p className="text-sm text-slate-700">Attendez la confirmation du paiement avant de remettre les fonds.</p>
           {lookupResult ? (
             <div className="rounded border border-slate-200 bg-slate-50 p-3 text-sm">
               <Detail

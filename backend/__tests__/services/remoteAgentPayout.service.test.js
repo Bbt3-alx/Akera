@@ -259,10 +259,10 @@ describe("remote agent payout service", () => {
     expect(groupUpdate).not.toHaveBeenCalled();
   });
 
-  it("creates a pending payout and atomically reserves only available group balance", async () => {
+  it("checks the current group balance without reserving funds", async () => {
     mockMongooseSession();
     const ids = createIds();
-    const reservedGroup = createAgentGroup(ids, {
+    const eligibleGroup = createAgentGroup(ids, {
       balance: 100000,
       reservedBalance: 25000,
     });
@@ -272,7 +272,7 @@ describe("remote agent payout service", () => {
     );
     jest
       .spyOn(RemoteAgentGroup, "findOneAndUpdate")
-      .mockResolvedValue(reservedGroup);
+      .mockResolvedValue(eligibleGroup);
     const payoutCreate = jest
       .spyOn(RemoteAgentPayout, "create")
       .mockResolvedValue([payout]);
@@ -293,19 +293,9 @@ describe("remote agent payout service", () => {
         company: ids.companyId,
         status: "active",
         currency: "FCFA",
-        $expr: {
-          $gte: [
-            {
-              $subtract: [
-                "$balance",
-                { $ifNull: ["$reservedBalance", 0] },
-              ],
-            },
-            25000,
-          ],
-        },
+        balance: { $gte: 25000 },
       },
-      { $inc: { reservedBalance: 25000 } },
+      { $inc: { __v: 1 } },
       { new: true, session: expect.any(Object) },
     );
     expect(payoutCreate).toHaveBeenCalledWith(
@@ -340,7 +330,7 @@ describe("remote agent payout service", () => {
   it("accepts integer FCFA payout amounts such as 1000000", async () => {
     mockMongooseSession();
     const ids = createIds();
-    const reservedGroup = createAgentGroup(ids, {
+    const eligibleGroup = createAgentGroup(ids, {
       balance: 2000000,
       reservedBalance: 1000000,
     });
@@ -350,7 +340,7 @@ describe("remote agent payout service", () => {
     );
     jest
       .spyOn(RemoteAgentGroup, "findOneAndUpdate")
-      .mockResolvedValue(reservedGroup);
+      .mockResolvedValue(eligibleGroup);
     jest
       .spyOn(RemoteAgentPayout, "create")
       .mockResolvedValue([payout]);
@@ -365,11 +355,9 @@ describe("remote agent payout service", () => {
 
     expect(RemoteAgentGroup.findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        $expr: expect.objectContaining({
-          $gte: [expect.any(Object), 1000000],
-        }),
+        balance: { $gte: 1000000 },
       }),
-      { $inc: { reservedBalance: 1000000 } },
+      { $inc: { __v: 1 } },
       { new: true, session: expect.any(Object) },
     );
     expect(RemoteAgentPayout.create).toHaveBeenCalledWith(
@@ -412,7 +400,7 @@ describe("remote agent payout service", () => {
     });
   });
 
-  it("prevents two payout creations from reserving more than available group balance", async () => {
+  it("rejects a new payout if the group balance is now insufficient", async () => {
     mockMongooseSession();
     const ids = createIds();
     jest.spyOn(RemoteAgentPayout, "findOne").mockReturnValue(
@@ -564,9 +552,10 @@ describe("remote agent payout service", () => {
         _id: ids.groupId,
         company: ids.companyId,
         balance: { $gte: 25000 },
-        reservedBalance: { $gte: 25000 },
+        status: "active",
+        currency: "FCFA",
       },
-      { $inc: { balance: -25000, reservedBalance: -25000 } },
+      { $inc: { balance: -25000 } },
       { new: true, session: expect.any(Object) },
     );
     expect(AccountOperation.create).toHaveBeenCalledWith(
@@ -699,7 +688,7 @@ describe("remote agent payout service", () => {
     expect(operationCreate).not.toHaveBeenCalled();
   });
 
-  it("cancel cannot release reserved group balance twice", async () => {
+  it("cancellation and retries never modify the group balance", async () => {
     mockMongooseSession();
     const ids = createIds();
     const payout = createPayout(ids);
@@ -737,16 +726,7 @@ describe("remote agent payout service", () => {
         payload: { reason: "Customer unavailable" },
       }),
     ).resolves.toBe(canceledPayout);
-    expect(groupUpdate).toHaveBeenCalledTimes(1);
-    expect(groupUpdate).toHaveBeenCalledWith(
-      {
-        _id: ids.groupId,
-        company: ids.companyId,
-        reservedBalance: { $gte: 25000 },
-      },
-      { $inc: { reservedBalance: -25000 } },
-      { new: true, session: expect.any(Object) },
-    );
+    expect(groupUpdate).not.toHaveBeenCalled();
   });
 });
 

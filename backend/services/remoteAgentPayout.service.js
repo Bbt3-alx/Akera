@@ -157,29 +157,20 @@ export async function createRemoteAgentPayout({
       return { payout: existing, beneficiaryCode: undefined };
     }
 
-    const reservedGroup = await RemoteAgentGroup.findOneAndUpdate(
+    const eligibleGroup = await RemoteAgentGroup.findOneAndUpdate(
       {
         _id: normalized.assignedAgentGroupId,
         company: companyId,
         status: "active",
         currency: "FCFA",
-        $expr: {
-          $gte: [
-            {
-              $subtract: [
-                "$balance",
-                { $ifNull: ["$reservedBalance", 0] },
-              ],
-            },
-            normalized.amount,
-          ],
-        },
+        balance: { $gte: normalized.amount },
       },
-      { $inc: { reservedBalance: normalized.amount } },
+      // Serialize creation with concurrent debits and deactivation without holding funds.
+      { $inc: { __v: 1 } },
       { new: true, session },
     );
 
-    if (!reservedGroup) {
+    if (!eligibleGroup) {
       throw new ApiError(
         400,
         "Insufficient remote agent group available balance",
@@ -346,12 +337,12 @@ export async function payRemoteAgentPayout({
         _id: paidPayout.assignedAgentGroup,
         company: companyId,
         balance: { $gte: paidPayout.amount },
-        reservedBalance: { $gte: paidPayout.amount },
+        status: "active",
+        currency: paidPayout.currency,
       },
       {
         $inc: {
           balance: -paidPayout.amount,
-          reservedBalance: -paidPayout.amount,
         },
       },
       { new: true, session },
@@ -360,8 +351,8 @@ export async function payRemoteAgentPayout({
     if (!updatedGroup) {
       throw new ApiError(
         400,
-        "Insufficient remote agent group reserved balance",
-        "INSUFFICIENT_AGENT_GROUP_RESERVED_BALANCE",
+        "Insufficient remote agent group balance",
+        "INSUFFICIENT_AGENT_GROUP_AVAILABLE_BALANCE",
       );
     }
 
@@ -496,24 +487,6 @@ export async function cancelRemoteAgentPayout({
         409,
         "Payout cancellation is already in progress",
         "REMOTE_PAYOUT_CANCEL_IN_PROGRESS",
-      );
-    }
-
-    const updatedGroup = await RemoteAgentGroup.findOneAndUpdate(
-      {
-        _id: canceledPayout.assignedAgentGroup,
-        company: companyId,
-        reservedBalance: { $gte: canceledPayout.amount },
-      },
-      { $inc: { reservedBalance: -canceledPayout.amount } },
-      { new: true, session },
-    );
-
-    if (!updatedGroup) {
-      throw new ApiError(
-        409,
-        "Unable to release reserved balance",
-        "REMOTE_PAYOUT_RESERVATION_RELEASE_FAILED",
       );
     }
 

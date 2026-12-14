@@ -49,8 +49,8 @@ describe("remote agent group serializer", () => {
       name: "Agents Bamako",
       currency: "FCFA",
       balance: 100000,
-      reservedBalance: 25000,
-      availableBalance: 75000,
+      reservedBalance: 0,
+      availableBalance: 100000,
       status: "active",
       members: [
         {

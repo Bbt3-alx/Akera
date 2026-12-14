@@ -1343,17 +1343,6 @@ describe("correspondent collection service", () => {
         status: "active",
         currency: "GNF",
         balance: { $gte: 328000000 },
-        $expr: {
-          $gte: [
-            {
-              $subtract: [
-                "$balance",
-                { $ifNull: ["$reservedBalance", 0] },
-              ],
-            },
-            328000000,
-          ],
-        },
       },
       { $inc: { balance: -328000000 } },
       { new: true, session: expect.any(Object) },

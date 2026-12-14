@@ -23,7 +23,7 @@ describe("correspondent delivery service", () => {
     jest.restoreAllMocks();
   });
 
-  it("manager creates a pending delivery and reserves correspondent balance", async () => {
+  it("checks the full balance without reserving funds for a pending delivery", async () => {
     mockMongooseSession();
     const ids = createIds();
     const reservedMembership = createMembership(ids, {
@@ -59,19 +59,9 @@ describe("correspondent delivery service", () => {
         status: "active",
         role: "partner",
         currency: "GNF",
-        $expr: {
-          $gte: [
-            {
-              $subtract: [
-                "$balance",
-                { $ifNull: ["$reservedBalance", 0] },
-              ],
-            },
-            200000000,
-          ],
-        },
+        balance: { $gte: 200000000 },
       },
-      { $inc: { reservedBalance: 200000000 } },
+      { $inc: { __v: 1 } },
       { new: true, session: expect.any(Object) },
     );
     expect(deliveryCreate).toHaveBeenCalledWith(
@@ -130,7 +120,7 @@ describe("correspondent delivery service", () => {
     ).resolves.toEqual(expect.objectContaining({ amount: 326000000 }));
   });
 
-  it("reservation prevents over-allocation across pending deliveries", async () => {
+  it("rejects a delivery exceeding the current balance after a debit", async () => {
     mockMongooseSession();
     const ids = createIds();
     jest
@@ -267,7 +257,7 @@ describe("correspondent delivery service", () => {
     expect(findOne).not.toHaveBeenCalled();
   });
 
-  it("assigned partner confirms pending delivery and reduces balance and reservation", async () => {
+  it("assigned partner confirms a pending delivery and debits only the balance", async () => {
     mockMongooseSession();
     const ids = createIds();
     const pending = createDelivery(ids, { status: "pending" });
@@ -313,9 +303,8 @@ describe("correspondent delivery service", () => {
         status: "active",
         currency: "GNF",
         balance: { $gte: 200000000 },
-        reservedBalance: { $gte: 200000000 },
       },
-      { $inc: { balance: -200000000, reservedBalance: -200000000 } },
+      { $inc: { balance: -200000000 } },
       { new: true, session: expect.any(Object) },
     );
     expect(AccountOperation.create).toHaveBeenCalledWith(
@@ -435,7 +424,7 @@ describe("correspondent delivery service", () => {
     },
   );
 
-  it("manager cancels pending delivery and releases reservation", async () => {
+  it("manager cancellation never touches the balance", async () => {
     mockMongooseSession();
     const ids = createIds();
     const pending = createDelivery(ids, { status: "pending" });
@@ -466,15 +455,7 @@ describe("correspondent delivery service", () => {
     });
 
     expect(result).toBe(canceled);
-    expect(CompanyMembership.findOneAndUpdate).toHaveBeenCalledWith(
-      {
-        _id: ids.correspondentMembershipId,
-        company: ids.companyId,
-        reservedBalance: { $gte: 200000000 },
-      },
-      { $inc: { reservedBalance: -200000000 } },
-      { new: true, session: expect.any(Object) },
-    );
+    expect(CompanyMembership.findOneAndUpdate).not.toHaveBeenCalled();
     expect(ledgerInsert).not.toHaveBeenCalled();
   });
 

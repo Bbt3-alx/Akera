@@ -221,7 +221,6 @@ export async function createRemoteAgentGroup({
           name: normalized.name,
           currency: "FCFA",
           balance: 0,
-          reservedBalance: 0,
           status: "active",
           members,
         },
@@ -273,14 +272,6 @@ export async function updateRemoteAgentGroup({
 
     if (normalized.status !== undefined) {
       if (normalized.status === "inactive" && group.status !== "inactive") {
-        if ((group.reservedBalance ?? 0) > 0) {
-          throw new ApiError(
-            400,
-            "Cannot deactivate a group with reserved balance",
-            "GROUP_HAS_RESERVED_BALANCE",
-          );
-        }
-
         await assertNoPendingPayouts({
           companyId,
           groupId: group._id,

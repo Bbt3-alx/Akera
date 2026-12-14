@@ -661,7 +661,7 @@ describe('remote agent payout view model', () => {
         paidTodayCount: 1,
         paidTodayAmount: 25_000,
         pendingPayoutCount: 1,
-        totalAvailableBalance: 70_000,
+        totalBalance: 100_000,
       }),
     )
 
