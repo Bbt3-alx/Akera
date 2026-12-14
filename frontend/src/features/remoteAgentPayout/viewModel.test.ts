@@ -1,3 +1,5 @@
+import { operationDetails } from './operationDetails.ts'
+import { receiptPdf } from './receiptPdf.ts'
 import { describe, expect, it } from 'vitest'
 
 import { AppApiError } from '../../shared/api/types.ts'
@@ -545,6 +547,45 @@ describe('remote agent payout view model', () => {
         new Error('Network unavailable'),
       ),
     ).toBe('Network unavailable')
+  })
+
+  it('issues a payment receipt only for the actual payment event', async () => {
+    const info = operationDetails(createOperation({
+      previousBalance: 25000, currentBalance: 0,
+    }), 'Entreprise')
+    expect(info.balances?.after).toBe('0 FCFA')
+    expect(info.receipt?.title).toBe('Reçu de paiement')
+    expect(JSON.stringify(info.receipt)).not.toMatch(/Balance|membership-1|example.com/)
+    const bytes = await receiptPdf(info.receipt!)
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')
+  })
+
+  it('keeps internal cash balances and email fallbacks off the deposit receipt', () => {
+    const info = operationDetails(createOperation({
+      type: 'remote_agent_deposit', status: 'completed', previousBalance: 0, currentBalance: 25000,
+      actorName: 'agent@example.com', beneficiaryName: null,
+    }), 'Entreprise')
+    expect(info.balances?.before).toBe('0 FCFA')
+    expect(info.receipt?.title).toBe('Reçu de dépôt')
+    expect(JSON.stringify(info.receipt)).not.toMatch(/Bénéficiaire|example.com|Solde/)
+  })
+
+  it('does not turn order creation or cancellation into a payment receipt', () => {
+    for (const type of ['remote_payout_created', 'remote_payout_canceled'] as const) {
+      const info = operationDetails(createOperation({
+        type, status: type === 'remote_payout_created' ? 'paid' : 'canceled',
+        previousBalance: 25000, currentBalance: 0,
+      }), 'Entreprise')
+      expect(info.receipt).toBeNull()
+      expect(info.balances).toBeNull()
+    }
+  })
+
+  it('never substitutes zero for missing balances or prints incomplete references', () => {
+    expect(operationDetails(createOperation(), 'Entreprise').balances).toBeNull()
+    for (const change of [{ reference: null }, { amount: 0 }, { date: '?' }, { status: 'pending' }]) {
+      expect(operationDetails(createOperation(change), 'Entreprise').receipt).toBeNull()
+    }
   })
 
   it('uses actor-facing operation columns and friendly operation labels', () => {

@@ -1,5 +1,10 @@
 import './agents.css'
-import { useMemo, useState, type ReactNode } from 'react'
+import './history.css'
+import { ArrowUpRight, RefreshCw, Search } from 'lucide-react'
+import { useMe } from '../../auth/hooks.ts'
+import { useCompaniesStore } from '../../companies/store.ts'
+import { OperationDialog } from './OperationDialog.tsx'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { useRemoteAgentOperations } from '../hooks.ts'
 import type { RemoteAgentOperationType } from '../types.ts'
@@ -20,10 +25,38 @@ const OPERATION_TYPES = [
 const OPERATION_STATUSES = ['completed', 'pending', 'paid', 'canceled'] as const
 
 export function OperationsPage() {
+  const companyId = useCompaniesStore(state => state.activeCompanyId)
+  const account = useMe()
+  const membership = account.data?.memberships.find(item =>
+    item.companyId === companyId && item.status === 'active',
+  )
+  if (!membership) {
+    return (
+      <InlineState title="Historique des agents">
+        {account.isLoading ? 'Vérification de l’accès…' : 'Sélectionnez une entreprise à laquelle vous avez accès.'}
+      </InlineState>
+    )
+  }
+  return <History key={membership.membershipId} company={membership.companyName ?? ''} />
+}
+
+function History({ company }: { company: string }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [input, setInput] = useState('')
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [type, setType] = useState<RemoteAgentOperationType | ''>('')
   const [status, setStatus] = useState('')
+
+  useEffect(() => {
+    if (input.trim() === search) return
+    const timer = window.setTimeout(() => {
+      setSearch(input.trim())
+      setPage(1)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [input, search])
+
   const params = useMemo(
     () => ({
       limit: 50,
@@ -39,7 +72,11 @@ export function OperationsPage() {
   const pagination = operationsQuery.data?.pagination
   const totalPages = pagination?.pages ?? Math.ceil((pagination?.total ?? 0) / 50)
 
+  const waiting = input.trim() !== search
+  const selected = !operationsQuery.isError && !waiting && operations.find(item => item.id === selectedId)
+  const count = pagination?.total ?? operations.length
   function resetToFirstPage() {
+    setSelectedId(null)
     setPage(1)
   }
 
@@ -49,7 +86,7 @@ export function OperationsPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-950">Historique des agents</h1>
           <p className="mt-2 max-w-3xl text-sm text-slate-600">
-            Consultez les dépôts et les paiements des groupes auxquels vous avez accès.
+            Ouvrez une référence pour consulter la fiche et les reçus disponibles.
           </p>
         </div>
         <button
@@ -58,7 +95,7 @@ export function OperationsPage() {
           onClick={() => void operationsQuery.refetch()}
           type="button"
         >
-          {operationsQuery.isFetching ? 'Actualisation' : 'Actualiser'}
+          <RefreshCw size={15} />{operationsQuery.isFetching ? 'Actualisation' : 'Actualiser'}
         </button>
       </div>
 
@@ -66,16 +103,18 @@ export function OperationsPage() {
         <div className="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-[minmax(220px,1fr)_220px_220px]">
           <label className="text-sm font-medium text-slate-700">
             Recherche
+            <span className="ra-search"><Search size={16} aria-hidden="true" />
             <input
               className="mt-1 h-10 w-full rounded border border-slate-300 px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
               onChange={(event) => {
-                setSearch(event.target.value)
-                resetToFirstPage()
+                setInput(event.target.value)
+                setSelectedId(null)
               }}
               placeholder="Référence, groupe, acteur, bénéficiaire"
               type="search"
-              value={search}
+              value={input}
             />
+            </span>
           </label>
 
           <label className="text-sm font-medium text-slate-700">
@@ -119,27 +158,44 @@ export function OperationsPage() {
           </label>
         </div>
 
-        {operationsQuery.isLoading ? (
+        <div className="ra-split ra-result">
+          <p role="status">
+            {waiting || operationsQuery.isLoading ? 'Recherche…' : operationsQuery.isError ? 'Historique indisponible' :
+              `${count} opération${count === 1 ? '' : 's'}`}
+          </p>
+          {(input || type || status) && (
+            <button type="button" onClick={() => {
+              setInput('')
+              setSearch('')
+              setType('')
+              setStatus('')
+              resetToFirstPage()
+            }}>Réinitialiser les filtres</button>
+          )}
+        </div>
+
+        {(waiting || operationsQuery.isLoading) ? (
           <InlineState title="Chargement">
             Chargement des opérations autorisées.
           </InlineState>
         ) : null}
 
-        {operationsQuery.isError ? (
+        {!waiting && operationsQuery.isError ? (
           <InlineState title="Chargement impossible">
             {getErrorMessage(operationsQuery.error)}
           </InlineState>
         ) : null}
 
-        {!operationsQuery.isLoading &&
+        {!waiting && !operationsQuery.isLoading &&
         !operationsQuery.isError &&
         operations.length === 0 ? (
           <InlineState title="Aucune opération trouvée">
-            Vérifiez vos filtres ou actualisez l’historique.
+            {page > 1 ? <button type="button" onClick={resetToFirstPage}>Revenir à la première page</button> :
+              'Vérifiez vos filtres ou actualisez l’historique.'}
           </InlineState>
         ) : null}
 
-        {!operationsQuery.isLoading &&
+        {!waiting && !operationsQuery.isLoading &&
         !operationsQuery.isError &&
         operations.length > 0 ? (
           <>
@@ -167,7 +223,15 @@ export function OperationsPage() {
                           {row.typeLabel}
                         </td>
                         <td data-label={REMOTE_AGENT_OPERATION_COLUMNS[2]} className="whitespace-nowrap px-4 py-3 text-slate-700">
-                          {row.referenceLabel}
+                          <button
+                            type="button"
+                            className="ra-reference"
+                            aria-haspopup="dialog"
+                            aria-label={`Voir la fiche · ${row.referenceLabel} · ${row.typeLabel}`}
+                            onClick={() => setSelectedId(operation.id)}
+                          >
+                            {row.referenceLabel} <ArrowUpRight size={14} aria-hidden="true" />
+                          </button>
                         </td>
                         <td data-label={REMOTE_AGENT_OPERATION_COLUMNS[3]} className="whitespace-nowrap px-4 py-3 text-slate-700">
                           {row.groupLabel}
@@ -220,6 +284,7 @@ export function OperationsPage() {
           </>
         ) : null}
       </section>
+      {selected && <OperationDialog company={company} operation={selected} onDismiss={() => setSelectedId(null)} />}
     </section>
   )
 }

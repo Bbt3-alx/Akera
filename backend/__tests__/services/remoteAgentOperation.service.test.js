@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
+import { serializeRemoteAgentOperations } from "../../serializers/remoteAgentOperation.serializer.js";
 import AccountOperation from "../../models/AccountOperation.js";
 import RemoteAgentGroup from "../../models/RemoteAgentGroup.js";
 import RemoteAgentPayout from "../../models/RemoteAgentPayout.js";
@@ -93,6 +94,8 @@ describe("remote agent operation service", () => {
           actorEmail: "awa@example.com",
           beneficiaryName: null,
           amount: 25000,
+          previousBalance: 0,
+          currentBalance: 25000,
           currency: "FCFA",
           status: "completed",
         }),
@@ -127,6 +130,70 @@ describe("remote agent operation service", () => {
     expect(JSON.stringify(result)).not.toContain("payment-key");
     expect(JSON.stringify(result)).not.toContain("transactionPin");
   });
+
+  it.each(["manager", "employee"])("returns only posted cash balances for a %s", async (role) => {
+    const ids = createIds();
+    const payout = createPayout(ids, {
+      status: "paid",
+      paidAt: new Date(),
+      accountOperation: ids.operationId,
+    });
+    jest.spyOn(RemoteAgentGroup, "find").mockReturnValue(createFindQuery([createGroup(ids)]));
+    jest.spyOn(RemoteAgentPayout, "find").mockReturnValue(createFindQuery([payout]));
+    const find = jest.spyOn(AccountOperation, "find")
+      .mockReturnValueOnce(createFindQuery([]))
+      .mockReturnValueOnce(createFindQuery([{
+        _id: ids.operationId,
+        linkedRemoteAgentGroup: ids.groupId,
+        linkedRemoteAgentPayout: ids.payoutId,
+        amount: payout.amount,
+        currency: payout.currency,
+        previousBalance: 25000,
+        currentBalance: 0,
+      }]));
+
+    const result = await listRemoteAgentOperations({
+      companyId: ids.companyId, membershipId: ids.viewerMembershipId, role,
+    });
+    expect(find).toHaveBeenLastCalledWith({
+      _id: { $in: [ids.operationId] }, company: ids.companyId,
+      workflow: "remote_agent_payout", type: "withdrawal", status: "completed",
+    });
+    const rows = serializeRemoteAgentOperations(result.operations);
+    expect(rows.find((row) => row.type === "remote_payout_paid")).toMatchObject({
+      previousBalance: 25000, currentBalance: 0,
+    });
+    const creation = rows.find((row) => row.type === "remote_payout_created");
+    expect(creation.previousBalance).toBeUndefined();
+    expect(creation.currentBalance).toBeUndefined();
+  });
+
+  it.each(["linkedRemoteAgentGroup", "linkedRemoteAgentPayout"])(
+    "does not disclose balances on a mismatched %s",
+    async (field) => {
+      const ids = createIds();
+      const payout = createPayout(ids, {
+        status: "paid", paidAt: new Date(), accountOperation: ids.operationId,
+      });
+      jest.spyOn(RemoteAgentGroup, "find").mockReturnValue(createFindQuery([createGroup(ids)]));
+      jest.spyOn(RemoteAgentPayout, "find").mockReturnValue(createFindQuery([payout]));
+      jest.spyOn(AccountOperation, "find")
+        .mockReturnValueOnce(createFindQuery([]))
+        .mockReturnValueOnce(createFindQuery([{
+          _id: ids.operationId, linkedRemoteAgentGroup: ids.groupId,
+          linkedRemoteAgentPayout: ids.payoutId, [field]: new mongoose.Types.ObjectId(),
+          amount: payout.amount, currency: payout.currency,
+          previousBalance: 50000, currentBalance: 25000,
+        }]));
+      const { operations } = await listRemoteAgentOperations({
+        companyId: ids.companyId, membershipId: ids.viewerMembershipId, role: "employee",
+        query: { type: "remote_payout_paid" },
+      });
+      expect(operations).toHaveLength(1);
+      expect(operations[0].previousBalance).toBeUndefined();
+      expect(operations[0].currentBalance).toBeUndefined();
+    },
+  );
 
   it("lets employees see operations by other actors in active groups where they can view", async () => {
     const ids = createIds();
@@ -188,6 +255,8 @@ describe("remote agent operation service", () => {
     expect(result.operations[0]).toEqual(
       expect.objectContaining({
         type: "remote_agent_deposit",
+        previousBalance: 0,
+        currentBalance: 25000,
         actorName: "Other Agent",
       }),
     );
@@ -301,6 +370,8 @@ function createDepositOperation(
     type: "deposit",
     status: "completed",
     amount: 25000,
+    previousBalance: 0,
+    currentBalance: 25000,
     currency: "FCFA",
     operationCode: "AOP-260624-ABCD",
     reference: "DEP-1",

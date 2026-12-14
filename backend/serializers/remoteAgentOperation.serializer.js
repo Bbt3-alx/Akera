@@ -18,6 +18,8 @@ export function serializeRemoteAgentOperation(operation) {
     actorEmail: operation.actorEmail ?? actor?.email ?? null,
     beneficiaryName: operation.beneficiaryName ?? null,
     amount: operation.amount,
+    previousBalance: operation.previousBalance,
+    currentBalance: operation.currentBalance,
     currency: operation.currency,
     status: operation.status,
   };

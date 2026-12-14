@@ -84,8 +84,11 @@ export async function listRemoteAgentOperations({
   const total = operations.length;
   const start = (normalized.page - 1) * normalized.limit;
 
+  const page = operations.slice(start, start + normalized.limit);
+  await attachPaymentBalances(page, payouts, companyObjectId);
+
   return {
-    operations: operations.slice(start, start + normalized.limit),
+    operations: page,
     pagination: {
       page: normalized.page,
       limit: normalized.limit,
@@ -93,6 +96,53 @@ export async function listRemoteAgentOperations({
       totalPages: total === 0 ? 0 : Math.ceil(total / normalized.limit),
     },
   };
+}
+
+// Resolve only paid events on the authorized page. An order's creation row
+// can also have status "paid", but it never represents a cash movement.
+async function attachPaymentBalances(page, payouts, company) {
+  const payments = page.filter((row) => row.type === "remote_payout_paid");
+  if (!payments.length) return;
+
+  const byEvent = new Map(
+    payouts.map((payout) => [
+      `remote_payout_paid:${serializeId(payout._id ?? payout.id)}`,
+      payout,
+    ]),
+  );
+  const ids = payments.map((row) => byEvent.get(row.id)?.accountOperation).filter(Boolean);
+  if (!ids.length) return;
+
+  const withdrawals = await AccountOperation.find({
+    _id: { $in: ids },
+    company,
+    workflow: REMOTE_AGENT_WORKFLOW,
+    type: "withdrawal",
+    status: "completed",
+  })
+    .select("linkedRemoteAgentGroup linkedRemoteAgentPayout previousBalance currentBalance amount currency")
+    .lean();
+  const byId = new Map(withdrawals.map((entry) => [serializeId(entry._id), entry]));
+
+  for (const row of payments) {
+    const payout = byEvent.get(row.id);
+    const entry = byId.get(serializeId(payout?.accountOperation));
+    if (
+      entry && row.group.id &&
+      serializeId(entry.linkedRemoteAgentGroup) === row.group.id &&
+      serializeId(entry.linkedRemoteAgentPayout) === serializeId(payout._id ?? payout.id) &&
+      entry.amount === row.amount && entry.currency === row.currency
+    ) {
+      Object.assign(row, recordedBalances(entry));
+    }
+  }
+}
+
+function recordedBalances(operation) {
+  const { previousBalance, currentBalance } = operation;
+  return Number.isFinite(previousBalance) && Number.isFinite(currentBalance)
+    ? { previousBalance, currentBalance }
+    : {};
 }
 
 async function listVisibleGroups({ companyId, membershipId, role }) {
@@ -178,6 +228,7 @@ function toDepositOperationRow(operation, groupMap) {
     actorEmail: actor.email,
     beneficiaryName: null,
     amount: toNumber(operation.amount),
+    ...recordedBalances(operation),
     currency: operation.currency,
     status: operation.status,
   };

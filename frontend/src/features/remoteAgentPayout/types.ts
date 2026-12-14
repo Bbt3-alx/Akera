@@ -113,6 +113,8 @@ export type RemoteAgentOperationActor = {
 }
 
 export type RemoteAgentOperation = {
+  previousBalance?: number
+  currentBalance?: number
   id: string
   date: string
   type: RemoteAgentOperationType
