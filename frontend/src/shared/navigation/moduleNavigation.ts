@@ -1,5 +1,4 @@
 import {
-  hasAnyGoldModule,
   hasAnyTransferModule,
   hasCompanyModule,
 } from '../../features/companies/companyModules.ts'
@@ -32,11 +31,7 @@ export function buildNavigationSections({
   pendingInvitationCount,
   transferWorkflows,
 }: BuildNavigationSectionsInput): NavigationSection[] {
-  const hasTransfer = hasAnyTransferModule(enabledModules)
-  const hasGold = hasAnyGoldModule(enabledModules)
-  const isMixed = hasTransfer && hasGold
   const transferItems = getTransferItems(enabledModules, transferWorkflows)
-  const goldItems = getGoldItems(enabledModules, isMixed)
   const administrationItems = getAdministrationItems({
     enabledModules,
     isManager,
@@ -44,20 +39,12 @@ export function buildNavigationSections({
     transferWorkflows,
   })
 
-  if (isMixed) {
-    return [
-      { label: 'Transferts', items: transferItems },
-      { label: 'Négoce d’or', items: goldItems },
-      { label: 'Administration', items: administrationItems },
-    ].filter((section) => section.items.length > 0)
-  }
-
+  const treasury = new Set(['/app/company/cash', '/app/company/exchange-rate'])
   return [
-    {
-      label: null,
-      items: [...transferItems, ...goldItems, ...administrationItems],
-    },
-  ]
+    { label: 'Activité', items: transferItems },
+    { label: 'Trésorerie', items: administrationItems.filter(({ to }) => treasury.has(to)) },
+    { label: 'Administration', items: administrationItems.filter(({ to }) => !treasury.has(to)) },
+  ].filter((section) => section.items.length > 0)
 }
 
 function getTransferItems(
@@ -102,45 +89,6 @@ function getTransferItems(
   if (hasRemoteAgentPayout) {
     items.push({ label: 'Agents distants', to: '/app/remote-agent-payout' })
     items.push({ label: 'Historique des agents', to: '/app/operations' })
-  }
-
-  if (hasCompanyModule(enabledModules, 'account_operations')) {
-    items.push({
-      label: 'Mouvements de compte',
-      to: '/app/account-operations',
-    })
-  }
-
-  return items
-}
-
-function getGoldItems(
-  enabledModules: readonly CompanyModule[],
-  isMixed: boolean,
-): NavigationItem[] {
-  const items: NavigationItem[] = []
-
-  if (hasAnyGoldModule(enabledModules)) {
-    items.push({
-      label: 'Tableau de bord or',
-      to: isMixed ? '/app/gold/dashboard' : '/app/dashboard',
-    })
-  }
-
-  if (hasCompanyModule(enabledModules, 'gold_buy_operations')) {
-    items.push({ label: 'Achats d’or', to: '/app/gold/buy-operations' })
-  }
-
-  if (hasCompanyModule(enabledModules, 'gold_sell_operations')) {
-    items.push({ label: 'Ventes d’or', to: '/app/gold/sell-operations' })
-  }
-
-  if (hasCompanyModule(enabledModules, 'gold_shipping')) {
-    items.push({ label: 'Expéditions d’or', to: '/app/gold/shipping' })
-  }
-
-  if (hasCompanyModule(enabledModules, 'gold_trading')) {
-    items.push({ label: 'Règlements sur l’or', to: '/app/gold/payments' })
   }
 
   return items

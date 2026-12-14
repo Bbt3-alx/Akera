@@ -1,5 +1,14 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeftRight, Building2, Circle, History, Landmark, LayoutDashboard, LogOut,
+  Mail, Menu, Moon, RefreshCw, Scale, ScrollText, Send, ShieldCheck, Sun, Users,
+  Wallet, X, type LucideIcon,
+} from 'lucide-react'
+import { formatRole } from '../../features/auth/formatRole.ts'
+import { getStorageItem, setStorageItem } from '../lib/storage.ts'
+import './workspace.css'
 import { useQueryClient } from '@tanstack/react-query'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { useMe } from '../../features/auth/hooks.ts'
 import { useAuthStore } from '../../features/auth/store.ts'
@@ -9,8 +18,6 @@ import { useCompaniesStore } from '../../features/companies/store.ts'
 import { useMyInvitations } from '../../features/invitations/hooks.ts'
 import {
   buildNavigationSections,
-  type NavigationItem,
-  type NavigationSection,
 } from '../navigation/moduleNavigation.ts'
 
 export function AppLayout() {
@@ -27,11 +34,7 @@ export function AppLayout() {
   const userDisplayName =
     [user?.firstName, user?.lastName].filter(Boolean).join(' ') ||
     user?.email ||
-    'User'
-  const activeCompanyName =
-    data?.memberships.find(
-      (membership) => membership.companyId === activeCompanyId,
-    )?.companyName ?? 'Aucune entreprise sélectionnée'
+    'Utilisateur'
   const activeMembership = data?.memberships.find(
     (membership) =>
       membership.companyId === activeCompanyId &&
@@ -58,160 +61,88 @@ export function AppLayout() {
     navigate('/login', { replace: true })
   }
 
+  const menu = useRef<HTMLDialogElement>(null)
+  const [dark, setDark] = useState(() => getStorageItem('akera.theme') === 'dark')
+  const location = useLocation()
+  useEffect(() => { menu.current?.close() }, [location.key])
+
+  const sidebar = (
+    <>
+      <div className="ak-company">
+        <Building2 size={20} />
+        <CompanySwitcher />
+      </div>
+      <nav aria-label="Navigation principale">
+        {navigationSections.map(({ label, items }) => (
+          <section key={label}>
+            <h2>{label}</h2>
+            {items.map(({ to, label: title, count }) => {
+              const Icon = icons[to] ?? Circle
+              return (
+                <NavLink key={to} to={to} onClick={() => menu.current?.close()}>
+                  <Icon size={17} />{title}
+                  {count ? <span className="ak-count">{count}</span> : null}
+                </NavLink>
+              )
+            })}
+          </section>
+        ))}
+      </nav>
+      <div className="ak-account">
+        <div title={user?.email}>{userDisplayName}</div>
+        <small>{activeMembership && formatRole(activeMembership.role)}</small>
+        <button onClick={handleLogout}><LogOut size={16} />Se déconnecter</button>
+      </div>
+    </>
+  )
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-950">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-slate-200 bg-white p-6 md:flex md:flex-col">
-        <div>
-          <div className="text-xl font-semibold">Akera</div>
-          <div className="mt-2 text-sm text-slate-500">
-            {activeCompanyName}
-          </div>
+    <div className="ak-app" data-theme={dark ? 'dark' : 'light'}>
+      <a className="sr-only focus:not-sr-only" href="#workspace">Aller au contenu</a>
+      <header className="ak-bar">
+        <button aria-label="Ouvrir le menu" className="ak-menu" onClick={() => menu.current?.showModal()}>
+          <Menu size={20} />
+        </button>
+        <div className="ak-brand">
+          <svg width="31" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <path fill="currentColor" d="M1 28 13 4h7L8 28zm11 0 5-10h8l5 10h-8l-2-4-2 4zM18 15l4-8 4 8z"/>
+          </svg>Akera
         </div>
-
-        <SidebarNavigation sections={navigationSections} />
-      </aside>
-
-      <div className="md:pl-64">
-        <header className="border-b border-slate-200 bg-white px-4 py-4 sm:px-6">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="md:hidden">
-              <div className="text-lg font-semibold">Akera</div>
-              <TopbarNavigation sections={navigationSections} />
-            </div>
-
-            <CompanySwitcher />
-
-            <div className="flex min-w-0 items-center justify-between gap-3 md:justify-end">
-              <div className="min-w-0 text-left md:text-right">
-                <div className="truncate text-sm font-medium text-slate-900">
-                  {userDisplayName}
-                </div>
-                <div className="truncate text-xs text-slate-500">
-                  {user?.email}
-                </div>
-              </div>
-              <button
-                className="rounded border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-                onClick={handleLogout}
-                type="button"
-              >
-                Se déconnecter
-              </button>
-            </div>
-          </div>
-        </header>
-
-        <main className="p-4 sm:p-6">
-          <Outlet />
-        </main>
+        <button className="ak-theme" aria-label={dark ? 'Mode clair' : 'Mode sombre'}
+          onClick={() => {
+            setStorageItem('akera.theme', dark ? 'light' : 'dark')
+            setDark(!dark)
+          }}>
+          {dark ? <Sun size={17}/> : <Moon size={17}/>}
+          <span>{dark ? 'Mode clair' : 'Mode sombre'}</span>
+        </button>
+      </header>
+      <aside className="ak-sidebar">{sidebar}</aside>
+      <dialog ref={menu} className="ak-sidebar ak-drawer" aria-label="Menu"
+        onClick={(event) => {
+          if (event.target === event.currentTarget && event.clientX > event.currentTarget.offsetWidth) menu.current?.close()
+        }}>
+        <button className="ak-close" onClick={() => menu.current?.close()}><X size={19}/>Fermer</button>
+        {sidebar}
+      </dialog>
+      <div className="ak-body">
+        <main id="workspace" tabIndex={-1}><Outlet /></main>
       </div>
     </div>
   )
 }
 
-type NavigationProps = {
-  sections: NavigationSection[]
-}
-
-function SidebarNavigation({ sections }: NavigationProps) {
-  return (
-    <nav className="mt-8 space-y-5">
-      {sections.map((section, sectionIndex) => (
-        <div key={section.label ?? `main-${sectionIndex}`}>
-          {section.label ? (
-            <div className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
-              {section.label}
-            </div>
-          ) : null}
-          <div className="space-y-1">
-            {section.items.map((item) => (
-              <SidebarLink key={item.to} to={item.to}>
-                <NavigationLabel item={item} />
-              </SidebarLink>
-            ))}
-          </div>
-        </div>
-      ))}
-    </nav>
-  )
-}
-
-function TopbarNavigation({ sections }: NavigationProps) {
-  return (
-    <nav className="mt-3 flex flex-wrap gap-2">
-      {sections.flatMap((section) =>
-        section.items.map((item) => (
-          <TopbarLink key={item.to} to={item.to}>
-            <NavigationLabel item={item} />
-          </TopbarLink>
-        )),
-      )}
-    </nav>
-  )
-}
-
-function NavigationLabel({ item }: { item: NavigationItem }) {
-  return <NavLabel count={item.count}>{item.label}</NavLabel>
-}
-
-type AppNavLinkProps = {
-  children: React.ReactNode
-  end?: boolean
-  to: string
-}
-
-type NavLabelProps = {
-  children: React.ReactNode
-  count?: number
-}
-
-function NavLabel({ children, count = 0 }: NavLabelProps) {
-  return (
-    <span className="inline-flex min-w-0 items-center gap-2">
-      <span className="truncate">{children}</span>
-      {count > 0 ? (
-        <span className="inline-flex min-w-5 justify-center rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">
-          {count}
-        </span>
-      ) : null}
-    </span>
-  )
-}
-
-function SidebarLink({ children, end, to }: AppNavLinkProps) {
-  return (
-    <NavLink
-      className={({ isActive }) =>
-        [
-          'block rounded px-3 py-2 text-sm font-medium transition',
-          isActive
-            ? 'bg-slate-950 text-white'
-            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950',
-        ].join(' ')
-      }
-      end={end}
-      to={to}
-    >
-      {children}
-    </NavLink>
-  )
-}
-
-function TopbarLink({ children, end, to }: AppNavLinkProps) {
-  return (
-    <NavLink
-      className={({ isActive }) =>
-        [
-          'inline-flex items-center rounded px-3 py-2 text-sm font-medium transition',
-          isActive
-            ? 'bg-slate-950 text-white'
-            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950',
-        ].join(' ')
-      }
-      end={end}
-      to={to}
-    >
-      {children}
-    </NavLink>
-  )
+const icons: Record<string, LucideIcon> = {
+  '/app/dashboard': LayoutDashboard,
+  '/app/transactions': ArrowLeftRight,
+  '/app/correspondent-collections': Landmark,
+  '/app/remote-agent-payout': Users,
+  '/app/operations': History,
+  '/app/company/cash': Wallet,
+  '/app/company/exchange-rate': RefreshCw,
+  '/app/invitations': Mail,
+  '/app/company/invitations': Send,
+  '/app/reconciliation': Scale,
+  '/app/audit-timeline': ScrollText,
+  '/app/security/transaction-pin': ShieldCheck,
 }

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   useCorrespondentTransactions: vi.fn(),
   useCorrespondentWithdrawals: vi.fn(),
   useCompanyDashboard: vi.fn(),
+  useCompanyCash: vi.fn(),
   useMe: vi.fn(),
   useTransactionPinStatus: vi.fn(),
 }))
@@ -24,6 +25,10 @@ vi.mock('../../companies/store.ts', () => ({
   useCompaniesStore: (
     selector: (state: { activeCompanyId: string | null }) => unknown,
   ) => selector({ activeCompanyId: mocks.activeCompanyId }),
+}))
+
+vi.mock('../../companyCash/hooks.ts', () => ({
+  useCompanyCash: mocks.useCompanyCash,
 }))
 
 vi.mock('../hooks.ts', () => ({
@@ -93,6 +98,33 @@ describe('DashboardPage API error state', () => {
     expect(html).toContain(DASHBOARD_CONNECTIVITY_ERROR_MESSAGE)
     expect(html).not.toContain('Chargement du tableau de bord')
     expect(html).not.toContain('Fetching your company dashboard')
+  })
+
+  it('separates today’s payments from the full pending balance by currency', () => {
+    mocks.useMe.mockReturnValue({ data: { memberships: [createCorrespondentMembership('manager')] } })
+    mocks.useCompanyCash.mockReturnValue({ data: { balance: 0, currency: 'FCFA' } })
+    mocks.useCorrespondentTransactions.mockReturnValue({ data: { data: [
+      createCorrespondentTransaction({ createdAt: new Date().toISOString() }),
+      createCorrespondentTransaction({
+        id: 'old', transactionCode: 'OLD', createdAt: '2000-01-01T00:00:00Z',
+        payoutCurrency: 'GNF', payoutAmount: 500,
+      }),
+    ] } })
+    const html = renderToString(<MemoryRouter><DashboardPage /></MemoryRouter>)
+    expect(html).toContain('Caisse disponible')
+    expect(html).not.toContain('Solde indisponible')
+    expect(html).toContain('FCFA + 500 GNF à remettre')
+    expect(html).toContain('TX-99210452')
+    expect(html).not.toContain('OLD')
+    expect(html).toContain('tab=pay-by-code')
+  })
+
+  it('does not present a cash query failure as a zero balance', () => {
+    mocks.useMe.mockReturnValue({ data: { memberships: [createCorrespondentMembership('manager')] } })
+    mocks.useCompanyCash.mockReturnValue({ isError: true })
+    const html = renderToString(<MemoryRouter><DashboardPage /></MemoryRouter>)
+    expect(html).toContain('Solde indisponible')
+    expect(html).toContain('Aucune transaction')
   })
 
   it('shows correspondent partner dashboard metrics and quick actions', () => {

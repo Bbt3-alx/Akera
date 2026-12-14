@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { ReceiptActions } from '../components/ReceiptActions.tsx'
 
 import { createIdempotencyKey } from '../../../shared/utils/idempotency.ts'
@@ -549,8 +549,10 @@ function paymentIdentity(tx: CorrespondentTransaction) {
 }
 
 function PayByCodeSection() {
-  const [codeInput, setCodeInput] = useState('')
-  const [lookupCode, setLookupCode] = useState('')
+  const { state } = useLocation()
+  const initialCode: string = typeof state?.lookupCode === 'string' ? state.lookupCode : ''
+  const [codeInput, setCodeInput] = useState(initialCode)
+  const [lookupCode, setLookupCode] = useState(initialCode)
   const transactionQuery = useCorrespondentTransaction(lookupCode, Boolean(lookupCode))
   const transaction = transactionQuery.error ? undefined : transactionQuery.data
 

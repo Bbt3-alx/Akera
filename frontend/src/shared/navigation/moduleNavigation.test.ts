@@ -18,15 +18,10 @@ describe('module-aware navigation', () => {
     })
 
     expect(flattenLabels(sections)).not.toContain('Transactions')
-    expect(flattenLabels(sections)).toEqual(
-      expect.arrayContaining([
-        'Tableau de bord or',
-        'Achats d’or',
-        'Ventes d’or',
-        'Expéditions d’or',
-        'Règlements sur l’or',
-      ]),
-    )
+    expect(sections.flatMap((section) => section.items).some(
+      ({ to }) => to.startsWith('/app/gold') || to === '/app/dashboard',
+    )).toBe(false)
+    expect(flattenLabels(sections)).toContain('Invitations reçues')
   })
 
   it('hides legacy transactions for a correspondent-only transfer company', () => {
@@ -47,7 +42,6 @@ describe('module-aware navigation', () => {
       expect.arrayContaining([
         'Tableau de bord',
         'Correspondants',
-        'Mouvements de compte',
         'Taux de change',
         'Caisse de l’entreprise',
       ]),
@@ -56,7 +50,7 @@ describe('module-aware navigation', () => {
     expect(flattenLabels(sections)).not.toContain('Achats d’or')
   })
 
-  it('shows transfer, gold, and administration groups for a mixed company', () => {
+  it('hides unfinished gold screens and groups available links for a mixed company', () => {
     const sections = buildNavigationSections({
       enabledModules: [
         'transfers',
@@ -74,13 +68,14 @@ describe('module-aware navigation', () => {
       transferWorkflows: ['correspondent_collection'],
     })
 
+    expect(flattenLabels(sections)).not.toContain('Achats d’or')
     expect(sections.map((section) => section.label)).toEqual([
-      'Transferts',
-      'Négoce d’or',
+      'Activité',
+      'Trésorerie',
       'Administration',
     ])
     expect(flattenLabels(sections)).toEqual(
-      expect.arrayContaining(['Correspondants', 'Achats d’or', 'Caisse de l’entreprise']),
+      expect.arrayContaining(['Correspondants', 'Caisse de l’entreprise']),
     )
     expect(flattenLabels(sections)).not.toContain('Transactions')
   })
@@ -103,7 +98,6 @@ describe('module-aware navigation', () => {
         'Tableau de bord',
         'Agents distants',
         'Historique des agents',
-        'Mouvements de compte',
         'Caisse de l’entreprise',
       ]),
     )
@@ -191,9 +185,10 @@ it('keeps the payment and withdrawal destinations distinct for mixed transfers',
 
   expect(items).toEqual(expect.arrayContaining([
     { label: 'Correspondants', to: '/app/correspondent-collections' },
-    { label: 'Mouvements de compte', to: '/app/account-operations' },
+
     { label: 'Agents distants', to: '/app/remote-agent-payout' },
     { label: 'Historique des agents', to: '/app/operations' },
   ]))
+  expect(items.map(({ to }) => to)).not.toContain('/app/account-operations')
   expect(new Set(items.map((item) => item.label)).size).toBe(items.length)
 })

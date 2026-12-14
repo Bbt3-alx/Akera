@@ -1,3 +1,4 @@
+import { ManagerOverview } from './ManagerOverview.tsx'
 import { formatRole } from '../../auth/formatRole.ts'
 import { getTransactionStatusLabel } from '../../transactions/viewModel.ts'
 import { useMemo, type ReactNode } from 'react'
@@ -121,7 +122,7 @@ export function DashboardPage() {
   }
 
   if (hasGold && hasTransfer) {
-    return <MixedDashboard />
+    return <TransferDashboard />
   }
 
   if (isCorrespondentOnly && activeMembership) {
@@ -187,8 +188,8 @@ function TransferDashboard() {
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
             {isPartner
-              ? `Track your transaction activity with ${dashboard.company.name}.`
-              : `Monitor ${dashboard.company.name} operational activity in ${dashboard.company.baseCurrency}.`}
+              ? `Suivez vos transactions avec ${dashboard.company.name}.`
+              : `Suivez l’activité de ${dashboard.company.name} en ${dashboard.company.baseCurrency}.`}
           </p>
         </div>
 
@@ -325,6 +326,23 @@ function CorrespondentDashboard({
     )
   }
 
+  if (isManager) {
+    return (
+      <section className="ak-overview">
+        <ManagerOverview
+          company={activeMembership.companyName}
+          cashEnabled={hasCompanyModule(getEnabledModulesForMembership(activeMembership), 'company_cash')}
+          overview={overview}
+          transactions={transactions}
+        />
+        <CorrespondentQuickActions
+          pinConfigured={transactionPinStatusQuery.data?.configured ?? false}
+          role={activeMembership.role}
+        />
+      </section>
+    )
+  }
+
   return (
     <section className="space-y-6">
       <div>
@@ -339,14 +357,10 @@ function CorrespondentDashboard({
         </p>
       </div>
 
-      {isManager ? (
-        <CorrespondentManagerDashboard overview={overview} />
-      ) : (
-        <CorrespondentPartnerDashboard
-          overview={overview}
-          ownCorrespondent={ownCorrespondent}
-        />
-      )}
+      <CorrespondentPartnerDashboard
+        overview={overview}
+        ownCorrespondent={ownCorrespondent}
+      />
 
       <CorrespondentQuickActions
         pinConfigured={transactionPinStatusQuery.data?.configured ?? false}
@@ -396,47 +410,6 @@ function CorrespondentPartnerDashboard({
   )
 }
 
-function CorrespondentManagerDashboard({
-  overview,
-}: {
-  overview: ReturnType<typeof buildCorrespondentOverview>
-}) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-      {overview.heldBalances.length > 0 ? (
-        overview.heldBalances.map((balance) => (
-          <MetricCard
-            key={`held-${balance.currency}`}
-            label={`Fonds détenus par correspondants ${balance.currency}`}
-            value={formatCorrespondentAmount(balance.balance, balance.currency)}
-          />
-        ))
-      ) : (
-        <MetricCard
-          label="Fonds détenus par les correspondants"
-          value="0 GNF"
-        />
-      )}
-      <MetricCard
-        label="Transactions en attente"
-        value={formatNumber(overview.pendingTransactionCount)}
-      />
-      <MetricCard
-        label="Transactions payées"
-        value={formatNumber(overview.paidTransactionCount)}
-      />
-      <MetricCard
-        label="Retraits en attente"
-        value={formatNumber(overview.pendingWithdrawalCount)}
-      />
-      <MetricCard
-        label="Retraits confirmés"
-        value={formatNumber(overview.confirmedWithdrawalCount)}
-      />
-    </div>
-  )
-}
-
 function CorrespondentQuickActions({
   pinConfigured,
   role,
@@ -447,10 +420,6 @@ function CorrespondentQuickActions({
   const actions =
     role === 'manager'
       ? [
-          {
-            label: 'Payer par code',
-            to: '/app/correspondent-collections?tab=pay-by-code',
-          },
           {
             label: 'Demander un retrait',
             to: '/app/correspondent-collections?tab=create-withdrawal',
@@ -931,57 +900,6 @@ function GoldDashboard() {
     <StateMessage title="Tableau de bord or">
       Les indicateurs du négoce d’or ne sont pas encore disponibles.
     </StateMessage>
-  )
-}
-
-function MixedDashboard() {
-  return (
-    <section className="space-y-6">
-      <div className="rounded border border-slate-200 bg-white p-4 shadow-sm">
-        <p className="text-sm font-medium text-slate-500">Entreprise multiactivité</p>
-        <h1 className="mt-2 text-2xl font-semibold text-slate-950">
-          Tableau de bord de l’entreprise
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-600">
-          Consultez les indicateurs de vos activités.
-        </p>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <DashboardModuleCard
-          description="Suivi des transferts et des correspondants."
-          title="Transferts"
-          to="/app/dashboard"
-        />
-        <DashboardModuleCard
-          description="Tableau de bord or"
-          title="Négoce d’or"
-          to="/app/gold/dashboard"
-        />
-      </div>
-
-      <TransferDashboard />
-    </section>
-  )
-}
-
-function DashboardModuleCard({
-  description,
-  title,
-  to,
-}: {
-  description: string
-  title: string
-  to: string
-}) {
-  return (
-    <Link
-      className="block rounded border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
-      to={to}
-    >
-      <h2 className="text-sm font-semibold text-slate-950">{title}</h2>
-      <p className="mt-2 text-sm text-slate-600">{description}</p>
-    </Link>
   )
 }
 

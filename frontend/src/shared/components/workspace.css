@@ -1,0 +1,217 @@
+.ak-app{
+  color-scheme:light;
+  --canvas:#F5F7FB; --surface:#FFFFFF; --subtle:#F0F4FA;
+  --ink:#14213D; --muted:#52617B; --line:#DFE5EF; --field:#8391A9;
+  --primary:#254CDD; --hover:#1939B8; --on-primary:#FFFFFF; --tint:#EAF0FF;
+  --positive:#067356; --positive-bg:#E1F7EF;
+  --pending:#8C5006; --pending-bg:#FFF2D7;
+  --danger:#B3213C; --danger-bg:#FFE9EE;
+  --focus:#385EEF; --shadow:0 2px 5px #14213D06;
+  --font:Inter,"Segoe UI",sans-serif;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-5:20px; --space-6:24px; --space-8:32px; --space-12:48px;
+  --radius-control:9px; --radius-card:16px; --motion:160ms;
+}
+.ak-app[data-theme="dark"]{
+  color-scheme:dark;
+  --canvas:#0B1120; --surface:#131E32; --subtle:#1D2A43;
+  --ink:#F0F5FF; --muted:#B1BED5; --line:#2B3A54; --field:#70829F;
+  --primary:#A0B6FF; --hover:#BDCCFF; --on-primary:#0B1946; --tint:#203462;
+  --positive:#72E6BE; --positive-bg:#103C38;
+  --pending:#FFCD77; --pending-bg:#442F16;
+  --danger:#FFA2B3; --danger-bg:#491F31;
+  --focus:#B2C4FF; --shadow:none;
+}
+@media(prefers-reduced-motion:reduce){.ak-app{--motion:0ms}}
+
+@font-face {
+  font-family: Inter;
+  src: url('../fonts/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.ak-app {
+  --rail: 235px;
+  --bar: 72px;
+  min-height: 100dvh;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.ak-app :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px }
+.ak-app button:enabled { cursor:pointer }
+.ak-app :is(a,button) { transition: background-color var(--motion), color var(--motion) }
+.ak-app svg { flex:none; stroke-width:1.7 }
+.ak-bar {
+  position:sticky; top:0; z-index:20; display:flex; align-items:center;
+  height:var(--bar); padding:0 30px;
+  background:var(--surface); border-bottom:1px solid var(--line);
+}
+.ak-brand,.ak-bar button,.ak-sidebar :is(button,nav a),.ak-heading a,.ak-stat h2,.ak-person,.ak-list a {
+  display:flex; align-items:center; gap:10px;
+}
+.ak-brand { font-size:22px; font-weight:750; letter-spacing:-.045em }
+.ak-brand svg { color:var(--primary) }
+.ak-bar .ak-menu { display:none }
+.ak-bar button,.ak-sidebar :is(button,nav a),.ak-heading a,.ak-filters button {
+  min-height:42px; border-radius:var(--radius-control); padding:0 14px; font-weight:520;
+}
+.ak-theme { margin-left:auto; border:1px solid var(--field) }
+.ak-sidebar {
+  position:fixed; inset:var(--bar) auto 0 0; width:var(--rail); overflow-y:auto;
+  background:var(--surface); color:var(--ink); padding:24px 16px; border-right:1px solid var(--line);
+  flex-direction:column; gap:28px;
+}
+aside.ak-sidebar,.ak-drawer[open] { display:flex }
+.ak-sidebar.ak-drawer {
+  inset:0 auto 0 0; width:min(310px,90vw); height:100dvh; max-height:100dvh; margin:0;
+}
+.ak-drawer::backdrop { background:#07153680 }
+body:has(.ak-drawer[open]) { overflow:hidden }
+.ak-close { align-self:flex-end }
+.ak-company {
+  display:flex; gap:10px; align-items:center; padding:12px;
+  border:1px solid var(--line); border-radius:13px;
+}
+.ak-company svg,.ak-stat h2 span,.ak-person span {
+  width:38px; height:38px; display:grid; place-items:center; color:var(--primary);
+  background:var(--tint); border-radius:11px; flex:none;
+}
+.ak-company svg { padding:9px }
+.ak-company :is(select,.truncate) {
+  margin:0; padding:0; border:none; color:var(--ink); font-weight:650; background:var(--surface);
+}
+.ak-company a { margin-top:3px; font-size:11px; color:var(--muted); text-decoration:none }
+.ak-company a:hover { color:var(--primary); text-decoration:underline }
+.ak-sidebar nav section + section { margin-top:26px }
+.ak-sidebar h2 {
+  font-size:11px; color:var(--muted); font-weight:650; text-transform:uppercase;
+  letter-spacing:.09em; margin:0 14px 12px;
+}
+.ak-sidebar nav a,.ak-account button { color:var(--muted); gap:12px; margin-top:4px; font-size:13px }
+.ak-sidebar :is(button,nav a):hover,.ak-bar button:hover,.ak-filters button:hover { background:var(--subtle) }
+.ak-sidebar nav a[aria-current],.ak-filters button[aria-pressed=true] {
+  background:var(--tint); color:var(--primary); font-weight:620;
+}
+.ak-count { margin-left:auto; background:var(--pending-bg); color:var(--pending); padding:2px 6px; border-radius:10px }
+.ak-account { margin-top:auto; border-top:1px solid var(--line); padding:18px 12px 0; font-weight:620; overflow-wrap:anywhere }
+.ak-account small { color:var(--muted); font-weight:450 }
+.ak-account button { padding:0 6px }
+.ak-body { padding-left:var(--rail) }
+.ak-body main { max-width:1440px; margin:auto; padding:32px clamp(20px,3vw,52px) }
+.ak-body main:focus { outline:none }
+.ak-body h1 { font-size:28px; font-weight:700; letter-spacing:-.04em; line-height:1.25 }
+.ak-overview { display:grid; gap:24px; grid-template-columns:minmax(0,1fr) }
+.ak-heading,.ak-list-head,.ak-summary { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px }
+.ak-heading p,.ak-list-head p,.ak-empty { color:var(--muted); font-size:13px; margin-top:5px; overflow-wrap:anywhere }
+.ak-heading a { background:var(--primary); color:var(--on-primary); justify-content:center; font-weight:650 }
+.ak-heading a:hover { background:var(--hover) }
+.ak-stats { display:grid; grid-auto-columns:minmax(0,1fr); grid-auto-flow:column; gap:18px }
+.ak-stat,.ak-list,.ak-summary,.ak-body main .rounded.border.bg-white {
+  border:1px solid var(--line); border-radius:var(--radius-card); background:var(--surface);
+  box-shadow:var(--shadow); min-width:0;
+}
+.ak-stat { padding:22px; display:flex; flex-direction:column; gap:14px; container-type:inline-size }
+.ak-stat h2 { font-size:13px; font-weight:550 }
+.ak-stat svg { width:18px }
+.ak-amount { font-size:clamp(18px,9.6cqi,28px); line-height:1.22; font-weight:700; letter-spacing:-.025em; overflow-wrap:anywhere }
+.ak-amount em { font-size:14px; font-weight:550; font-style:normal; letter-spacing:0 }
+.ak-stat small { color:var(--muted); margin-top:auto; font-size:12px }
+.ak-stat:first-child {
+  position:relative; isolation:isolate; overflow:hidden; border-color:transparent; color:white;
+  background:linear-gradient(125deg,#122451,#19317b 65%,#2548bd);
+}
+.ak-stat:first-child::after {
+  content:""; position:absolute; inset:0; z-index:-1;
+  background:url('./waves.svg') right bottom / auto 100% no-repeat;
+}
+.ak-stat:first-child h2 span { color:white; background:#ffffff20 }
+.ak-stat:first-child small { color:#edf3ff }
+.ak-list { overflow:hidden }
+.ak-list-head { padding:18px 22px }
+.ak-list h2 { font-size:18px; font-weight:650; letter-spacing:-.025em }
+.ak-filters { display:flex; gap:5px }
+.ak-filters button { color:var(--muted); font-size:13px; min-height:36px; padding:0 12px }
+.ak-list table { width:100%; font-size:13px; text-align:left }
+.ak-list :is(th,td) { padding:13px 20px; border-top:1px solid var(--line); color:var(--muted) }
+.ak-list th { background:var(--canvas); font-size:12px; font-weight:530; padding-block:11px }
+.ak-list :is(th,td):is(:nth-child(3),:last-child) { text-align:right }
+.ak-list td:nth-child(3),.ak-person strong { color:var(--ink); font-weight:640 }
+.ak-person { overflow-wrap:anywhere; gap:12px }
+.ak-person span { border-radius:50%; font-size:12px; font-weight:600; text-transform:uppercase }
+.ak-person small { display:block; font-size:12px }
+.ak-status { display:inline-flex; gap:6px; align-items:center; font-size:12px; font-weight:600; border-radius:20px; padding:5px 10px; white-space:nowrap }
+.ak-status::before { content:''; width:6px; height:6px; background:currentColor; border-radius:50% }
+.ak-status[data-status=pending] { background:var(--pending-bg); color:var(--pending) }
+.ak-status[data-status=paid] { background:var(--positive-bg); color:var(--positive) }
+.ak-status[data-status=canceled] { background:var(--danger-bg); color:var(--danger) }
+.ak-list a { justify-content:flex-end; color:var(--primary); font-weight:570; gap:9px; min-height:40px }
+.ak-list a:hover { text-decoration:underline }
+.ak-list a svg { width:16px }
+.ak-list .ak-all { border-top:1px solid var(--line); padding:14px 20px; justify-content:center; font-size:13px }
+.ak-empty { padding:24px; text-align:center }
+.ak-summary { padding:20px; font-size:13px; color:var(--muted) }
+.ak-summary b { margin-left:8px; color:var(--ink) }
+
+/* Keep the existing module controls legible inside the dark workspace. */
+.ak-app[data-theme=dark] {
+  --color-slate-50:var(--canvas); --color-slate-100:var(--subtle);
+  --color-slate-200:var(--line); --color-slate-300:var(--field);
+  --color-slate-400:var(--muted); --color-slate-500:var(--muted);
+  --color-slate-600:var(--muted); --color-slate-700:var(--ink);
+  --color-slate-800:var(--ink); --color-slate-900:var(--ink); --color-slate-950:var(--ink);
+}
+.ak-app[data-theme=dark] .bg-white { background:var(--surface) }
+.ak-app[data-theme=dark] :is(.bg-slate-950,.bg-slate-900,.bg-slate-800) { color:var(--on-primary); background:var(--primary) }
+.ak-app[data-theme=dark] :is(.bg-rose-50,.bg-red-50) { background:var(--danger-bg); color:var(--danger) }
+.ak-app[data-theme=dark] :is(.text-red-700,.text-rose-700,.text-red-600,.text-rose-600) { color:var(--danger) }
+.ak-app[data-theme=dark] .bg-emerald-50 { background:var(--positive-bg); color:var(--positive) }
+.ak-app[data-theme=dark] .text-emerald-700 { color:var(--positive) }
+.ak-app[data-theme=dark] .bg-amber-50 { background:var(--pending-bg); color:var(--pending) }
+@media(max-width:1180px) {
+  .ak-app { --rail:210px }
+  .ak-sidebar { padding:18px 10px }
+  .ak-sidebar nav a { padding:0 8px }
+  .ak-body main { padding:26px 20px }
+  .ak-stats { gap:12px }
+  .ak-stat { padding:16px }
+  .ak-list :is(td,th) { padding-inline:12px }
+}
+@media(max-width:1040px) {
+  .ak-app { --rail:0px }
+  aside.ak-sidebar { display:none }
+  .ak-bar { padding:0 14px; gap:10px }
+  .ak-bar .ak-menu { display:flex; padding:0 10px }
+}
+@media(max-width:780px) {
+  .ak-app { --bar:60px }
+  .ak-brand { font-size:20px }
+  .ak-theme span,.ak-person span { display:none }
+  .ak-body main { padding:20px 14px }
+  .ak-body h1 { font-size:24px }
+  .ak-overview { gap:16px }
+  .ak-heading a { width:100% }
+  .ak-stats { grid-auto-flow:row; gap:10px }
+  .ak-stat { gap:8px; padding:14px }
+  .ak-stat:not(:first-child) h2 span { display:none }
+  .ak-stat:not(:first-child) .ak-amount { font-size:21px }
+  .ak-list-head { padding:16px 14px 8px; gap:10px }
+  .ak-list-head p { display:none }
+  .ak-filters { width:100%; gap:0; justify-content:space-between }
+  .ak-filters button { font-size:12px; padding:0 clamp(3px,2vw,10px); min-height:42px }
+  .ak-list thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  .ak-list table,.ak-list tbody { display:block }
+  .ak-list tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; padding:14px; border-top:1px solid var(--line) }
+  .ak-list td { padding:0; border:0; overflow-wrap:anywhere }
+  .ak-list td:nth-child(3) { grid-area:1/2; max-width:46vw }
+  .ak-list td:nth-child(2) { grid-column:span 2 }
+  .ak-summary { display:grid; gap:10px }
+}
+@media(max-width:370px) {
+  .ak-filters { flex-wrap:wrap }
+  .ak-filters button { padding:0 3px; font-size:11px }
+}
