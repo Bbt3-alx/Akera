@@ -1,0 +1,230 @@
+.ra {
+  container: agents / inline-size;
+  overflow-wrap: anywhere;
+}
+.ra :where(div, section, form, article, fieldset) { min-width: 0 }
+.ra :is(button, input, select, [tabindex]) { scroll-margin-block: calc(var(--bar) + 16px) }
+.ra-heading, .ra-split, .ra-tabs, .ra-pager, .ra-balance, .ra-metric h2, .ra-context {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ra-heading, .ra-split { justify-content: space-between; flex-wrap: wrap }
+.ra-heading p, .ra-note, .ra-context p, .ra-split p, .ra-empty p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.ra-heading p { margin-top: 5px }
+.ra-heading a, .ra-heading button, .ra-pager button, .ra-tabs button, .ra .ra-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  height: auto;
+  padding: 8px 14px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  font-weight: 590;
+  transition: background-color var(--motion);
+}
+.ra-heading a, .ra-heading button, .ra-pager button { background: var(--surface); color: var(--ink); border: 1px solid var(--field) }
+.ra-tabs { flex-wrap: wrap; gap: 4px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); padding: 5px }
+.ra-tabs button { flex: 1 0 auto; color: var(--muted) }
+.ra-tabs button:hover, .ra-heading :is(a,button):hover, .ra-pager button:enabled:hover { background: var(--subtle) }
+.ra-tabs button[aria-pressed=true], .ra .ra-group-table button[aria-pressed=true] { background: var(--tint); color: var(--primary) }
+.ra .ra-panel, .ra .ra-quick, .ra-metric, .ra-edit {
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+.ra-panel > div:first-child { padding: 16px 20px; flex-wrap: wrap }
+.ra-panel > div + div { padding: 20px }
+.ra-panel h2, .ra-quick h2, .ra > .grid h2 { font-size: 16px; font-weight: 640; letter-spacing: -.018em }
+.ra-panel a, .ra .ra-panel button[type=button]:not(.bg-emerald-700,.text-red-700) {
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 580;
+  border-radius: 9px;
+}
+.ra .ra-panel button[type=button] { min-height: 38px; height: auto }
+.ra-panel a:hover { text-decoration: underline }
+.ra .ra-primary, .ra .ra-quick a:first-child {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: transparent;
+}
+.ra .ra-primary:enabled:hover, .ra .ra-quick a:first-child:hover { background: var(--hover) }
+.ra .ra-primary:disabled, .ra-pager button:disabled { color: var(--muted); background: var(--subtle); cursor: not-allowed }
+.ra .ra-cancel .ra-primary { background: var(--danger-bg); color: var(--danger) }
+.ra .ra-cancel .ra-primary:enabled:hover { background: var(--danger-bg); box-shadow: inset 0 0 0 1px var(--danger) }
+.ra .ra-quick { align-self: start }
+.ra .ra-quick a { min-height: 44px; height: auto; padding-block: 8px; border-radius: 9px; font-size: 13px }
+.ra-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px }
+.ra-metric {
+  padding: 20px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  container-type: inline-size;
+}
+.ra .ra-metric h2 { font-size: 13px; font-weight: 570; letter-spacing: normal }
+.ra-metric h2 span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  color: var(--primary);
+  background: var(--tint);
+}
+.ra-metric svg { width: 18px }
+.ra-metric strong { font-size: clamp(18px, 8.1cqi, 28px); letter-spacing: -.025em; line-height: 1.25 }
+.ra-metric small { font-size: 12px; color: var(--muted) }
+.ra-metric:first-child {
+  background: url('../../../shared/components/waves.svg') right bottom / auto 100% no-repeat,
+    linear-gradient(125deg, #122451, #19317b 65%, #2548bd);
+  border-color: transparent;
+  color: white;
+}
+.ra-metric:first-child small { color: #edf3ff }
+.ra-metric:first-child h2 span { color: white; background: #ffffff20 }
+.ra-balance { padding: 17px 0; border-top: 1px solid var(--line); margin-top: 12px }
+.ra-balance + .ra-balance { margin-top: 0 }
+.ra-balance svg { color: var(--primary) }
+.ra-balance span { margin-left: auto; font-weight: 650; text-align: right }
+.ra-context { gap: 24px; margin-bottom: 24px }
+.ra-context > * { flex: 1 }
+.ra-context p { max-width: 42ch; padding-right: 12px }
+.ra-payment, .ra-groups, .ra-orders, .ra-money-form { display: grid; gap: 18px; align-items: start }
+.ra-payment, .ra-groups { grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) }
+.ra-money-form { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end }
+.ra-money-form > :is(p, [role], button) { grid-column: 1/-1 }
+.ra-money-form > button { justify-self: end; min-width: 200px }
+.ra-payment .ra-primary { width: 100% }
+.ra-payment dd { text-align: right }
+.ra-empty, .ra-success {
+  display: grid;
+  gap: 10px;
+  text-align: center;
+  justify-items: center;
+  align-content: center;
+  padding: 22px;
+  min-height: 180px;
+  border-radius: 13px;
+  background: var(--subtle);
+}
+.ra-empty svg { color: var(--primary) }
+.ra-empty p { max-width: 34ch }
+.ra-success, .ra .ra-code, .ra .ra-code p, .ra .bg-emerald-50 { color: var(--positive); background: var(--positive-bg) }
+.ra .bg-amber-50 { color: var(--pending); background: var(--pending-bg) }
+.ra :is(.text-red-700, .text-red-600, .bg-rose-50) { color: var(--danger) }
+.ra :is(.bg-rose-50, .bg-red-50) { background: var(--danger-bg) }
+.ra .ra-badge { border-radius: 20px; padding: 5px 10px; box-shadow: none; white-space: nowrap }
+.ra .ra-badge::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; margin-right: 6px; align-self: center }
+.ra :is(input:not([type=checkbox]),select,textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  padding: 9px 12px;
+  margin-top: 6px;
+  border: 1px solid var(--field);
+  color: var(--ink);
+  background: var(--surface);
+  border-radius: 9px;
+  font-size: 14px;
+  box-shadow: none;
+}
+.ra textarea { max-height: 96px }
+.ra input[type=password] { letter-spacing: .35em }
+.ra :is(input,select,textarea):focus { outline: 2px solid var(--focus); outline-offset: 2px }
+.ra fieldset label { border-radius: 9px; min-height: 44px; cursor: pointer }
+.ra fieldset label:has(:checked) { color: var(--primary); background: var(--tint); border-color: var(--primary) }
+.ra input[type=checkbox] { accent-color: var(--primary); flex-shrink: 0 }
+.ra-edit summary { cursor: pointer; padding: 14px 18px; font-weight: 580; color: var(--primary) }
+.ra-orders { grid-template-columns: repeat(auto-fit,minmax(min(100%,295px),1fr)); gap: 12px }
+.ra-orders article { background: var(--surface) }
+.ra-orders dd { text-align: right }
+.ra-orders dl > div:first-child dd { font-size: 16px; font-weight: 680 }
+.ra-filter { margin-bottom: 16px }
+.ra .ra-filter select { width: auto; margin-top: 0 }
+.ra-group-table, .ra-history table { width: 100%; font-size: 13px; text-align: left }
+.ra :is(th,td) { padding: 12px 10px; white-space: normal; font-size: 13px }
+.ra th { background: var(--canvas); color: var(--muted); text-transform: none; font-size: 12px; font-weight: 550 }
+.ra .ra-group-table td:nth-child(2), .ra-history td:nth-child(7) { font-weight: 650; color: var(--ink) }
+.ra-group-table tbody tr { border-top: 1px solid var(--line) }
+.ra-group-table tr:has([aria-pressed=true]) { background: var(--tint) }
+.ra-group-table button { border: none }
+.ra-group-table button[aria-pressed=true] { font-weight: 650 }
+.ra-history td:nth-child(7), .ra-history th:nth-child(7) { text-align: right }
+@container agents (max-width: 960px) {
+  .ra-groups { grid-template-columns: minmax(0,1fr) }
+}
+@container agents (max-width: 930px) {
+  .ra-history table, .ra-history tbody { display: block }
+  .ra-history thead { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden }
+  .ra-history tbody tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 14px; gap: 10px }
+  .ra-history tbody td { padding: 0; text-align: left }
+  .ra-history td::before { content: attr(data-label); display: block; color: var(--muted); font-weight: 450; font-size: 12px }
+  .ra-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .ra-tabs button { padding-inline: 4px }
+}
+@container agents (max-width: 740px) {
+  .ra-metrics, .ra-groups, .ra-money-form, .ra-payment { grid-template-columns: minmax(0,1fr); gap: 12px }
+  .ra-context { align-items: stretch; flex-direction: column; gap: 12px }
+  .ra-context p { max-width: none }
+  .ra-metric { padding: 15px; gap: 8px }
+  .ra-metric:not(:first-child) h2 span { display: none }
+  .ra-metric strong { font-size: 22px }
+  .ra-money-form > button { justify-self: stretch }
+  .ra-tabs { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .ra-tabs button { justify-content: flex-start; padding: 6px; font-size: 12px }
+  .ra .ra-panel > div { padding: 15px }
+  .ra :is(input:not([type=checkbox]), select, textarea) { font-size: 16px }
+  .ra-group-table, .ra-group-table tbody { display: block }
+  .ra-group-table thead { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden }
+  .ra-group-table tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; padding: 12px }
+  .ra-group-table td { padding: 0 }
+  .ra-group-table td:not(:last-child)::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted) }
+  .ra-group-table td:last-child { grid-column: span 2 }
+  .ra-group-table button { width: 100%; background: var(--subtle) }
+}
+@container agents (max-width: 370px) {
+  .ra-tabs svg { display: none }
+  .ra-pager { gap: 5px }
+  .ra-pager button { padding: 6px }
+}
+
+.ra-metric strong { word-spacing: .1em }
+.ra .ra-amount-preview { color: var(--primary); margin-top: 6px; font-size: 13px }
+.ra .ra-amount-preview[data-over=true] { color: var(--danger) }
+.ra-money-form { align-items: start }
+.ra-money-form textarea { min-height: 44px; height: 44px }
+.ra .ra-edit > .ra-panel { border: 0; box-shadow: none }
+.ra-edit > .ra-panel > div:first-child { display: none }
+.ra :is(.ra-code, .ra-cancel, .ra-success) { scroll-margin-top: calc(var(--bar) + 10px) }
+.ra-groups .ra-panel:has(.ra-group-table) { container-type: inline-size }
+@container (min-width: 480px) and (max-width: 660px) {
+  .ra-group-table :is(td,th) { padding-inline: 5px; font-size: 12px }
+  .ra-group-table td button { font-size: 12px; padding-inline: 5px }
+}
+@container agents (max-width: 740px) {
+  .ra-history :is(th,td) { white-space: normal }
+  .ra .ra-orders { grid-template-columns: minmax(0,1fr) }
+}
+
+.ra-retry {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ra-retry > div { display: flex; flex-wrap: wrap; gap: 8px 20px }
+.ra-retry :is(a, button) { justify-self: start; text-decoration: underline; font-weight: 600; min-height: 36px; display: inline-flex; align-items: center }

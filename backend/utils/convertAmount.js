@@ -1,10 +1,11 @@
 import { ApiError } from "../middlewares/errorHandler.js";
+import { exchangeAmount, isValidRate } from "../../shared/exchange.js";
 
 /**
  * Convert an amount between supported currencies.
  *
  * Rate semantics for FCFA <-> GNF conversions:
- * - `rate` is the value of `FCFA_BASE` (5000) FCFA expressed in the target currency.
+ * - `rate` is the value of 5000 FCFA expressed in GNF in both directions.
  *   Example: if `FCFA_BASE = 5000` and `rate = 85000`, then 5000 FCFA == 85_000 GNF.
  *
  * @param {Object} params
@@ -23,30 +24,28 @@ export function convert({ amount, from, to, rate }) {
     throw new ApiError(400, "Invalid currency", "INVALID_CURRENCY");
   }
 
-  if (f === t) return amount;
-
-  if (!Number.isFinite(amount) || amount < 0) {
+  if (!Number.isFinite(amount) || amount < 0 || amount > Number.MAX_SAFE_INTEGER) {
     throw new ApiError(400, "Invalid amount", "INVALID_AMOUNT");
   }
 
-  if (!Number.isFinite(rate) || rate <= 0) {
+  if (f === t) return amount;
+
+  if (!isValidRate(rate)) {
     throw new ApiError(400, "Invalid exchange rate", "INVALID_RATE");
   }
 
-  const FCFA_BASE = 5000;
-
-  const key = `${f}->${t}`;
-
-  switch (key) {
-    case "FCFA->GNF":
-      return Math.round((amount / FCFA_BASE) * rate);
-    case "GNF->FCFA":
-      return Math.round((amount * FCFA_BASE) / rate);
-    default:
-      throw new ApiError(
-        400,
-        `Unsupported currency conversion: ${f} → ${t}`,
-        "UNSUPPORTED_CURRENCY",
-      );
+  if (!["FCFA", "GNF"].includes(f) || !["FCFA", "GNF"].includes(t)) {
+    throw new ApiError(
+      400,
+      `Unsupported currency conversion: ${f} → ${t}`,
+      "UNSUPPORTED_CURRENCY",
+    );
   }
+  if (amount === 0) return 0;
+
+  const result = exchangeAmount(amount, f, rate, "half-up");
+  if (result === null) {
+    throw new ApiError(400, "Converted amount is out of range", "INVALID_CONVERTED_AMOUNT");
+  }
+  return result;
 }

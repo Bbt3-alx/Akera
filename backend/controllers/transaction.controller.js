@@ -1,29 +1,210 @@
 import {
+  createCollectionTransactionService,
   createTransactionService,
   payTransactionService,
   cancelPendingTransactionService,
   reverseCompletedTransactionService,
+  getTransactionByCodeForContext,
+  getTransactionByIdForContext,
+  getTrialBalanceForCompany,
+  listCompanyTransactions,
+  listMyTransactions,
 } from "../services/transaction.service.js";
 import Receipt from "../models/Receipt.js";
-import { runTransaction } from "../utils/dbTransaction.js";
-import CompanyMembership from "../models/CompanyMembership.js";
-import { ApiError } from "../middlewares/errorHandler.js";
 import Transaction from "../models/Transaction.js";
-import { writeJournalEntries } from "../services/ledger.service.js";
-import { ACCOUNTS } from "../constants/accounts.js";
+import { ApiError } from "../middlewares/errorHandler.js";
+import {
+  serializeTransaction,
+  serializeTransactions,
+} from "../serializers/transaction.serializer.js";
+import { serializeAccountOperation } from "../serializers/accountOperation.serializer.js";
+import { serializeReceipt } from "../serializers/receipt.serializer.js";
+
+const transactionPartnerPopulate = {
+  path: "membership",
+  select: "user",
+  populate: {
+    path: "user",
+    select: "firstName lastName name email",
+  },
+};
+
+const transactionCreatedByPopulate = {
+  path: "createdBy",
+  select: "firstName lastName name email",
+};
+
+export const getTransactions = async (req, res) => {
+  const { companyId, role } = req.context;
+  let result;
+
+  if (role === "partner") {
+    result = await listMyTransactions({
+      companyId,
+      userId: req.user.id,
+      query: req.query,
+    });
+  } else if (role === "manager" || role === "employee") {
+    result = await listCompanyTransactions({
+      companyId,
+      query: req.query,
+    });
+  } else {
+    throw new ApiError(
+      403,
+      "Access denied",
+      "TRANSACTION_ACCESS_DENIED",
+    );
+  }
+
+  res.status(200).json({
+    success: true,
+    code: 200,
+    pagination: result.pagination,
+    data: serializeTransactions(result.transactions),
+  });
+};
+
+export const getMyTransactions = async (req, res) => {
+  const { companyId, role } = req.context;
+
+  if (role !== "partner") {
+    throw new ApiError(
+      403,
+      "Only partners can access this resource",
+      "PARTNER_ACCESS_REQUIRED",
+    );
+  }
+
+  const result = await listMyTransactions({
+    companyId,
+    userId: req.user.id,
+    query: req.query,
+  });
+
+  res.status(200).json({
+    success: true,
+    code: 200,
+    pagination: result.pagination,
+    data: serializeTransactions(result.transactions),
+  });
+};
+
+export const getPartnerTransactions = getMyTransactions;
+
+export const getTransactionById = async (req, res) => {
+  const transaction = await getTransactionByIdForContext({
+    companyId: req.context.companyId,
+    userId: req.user.id,
+    role: req.context.role,
+    id: req.params.id,
+  });
+
+  res.status(200).json({
+    success: true,
+    data: serializeTransaction(transaction),
+  });
+};
+
+export const getTransaction = getTransactionById;
+
+export const getTransactionByCode = async (req, res) => {
+  const transaction = await getTransactionByCodeForContext({
+    companyId: req.context.companyId,
+    userId: req.user.id,
+    role: req.context.role,
+    transactionCode: req.params.transactionCode,
+  });
+
+  res.status(200).json({
+    success: true,
+    data: serializeTransaction(transaction),
+  });
+};
+
+export const getTrialBalance = async (req, res) => {
+  const data = await getTrialBalanceForCompany({
+    companyId: req.context.companyId,
+    role: req.context.role,
+  });
+
+  res.json({
+    success: true,
+    data,
+  });
+};
+
+export const legacyTransactionRouteDisabled = (req, res) => {
+  res.status(410).json({
+    success: false,
+    code: 410,
+    message: "Legacy transaction route disabled.",
+  });
+};
 
 // Controller to handle transaction creation
 export const createTransaction = async (req, res) => {
-  const result = await createTransactionService({
+  const transaction = await createTransactionService({
     companyId: req.context.companyId,
     membershipId: req.context.membershipId,
     userId: req.user.id,
     payload: req.body,
   });
 
+  const data = await serializeCreateResult({
+    transaction,
+    companyId: req.context.companyId,
+  });
+
+  res.locals.audit = {
+    targetId: transaction._id,
+    targetCode: transaction.transactionCode,
+    metadata: {
+      status: transaction.status,
+      inputAmount: transaction.inputAmount,
+      inputCurrency: transaction.inputCurrency,
+      beneficiaryName: transaction.beneficiaryName,
+    },
+  };
+
   res.status(201).json({
     success: true,
-    data: result,
+    data,
+  });
+};
+
+export const createCollectionTransaction = async (req, res) => {
+  const result = await createCollectionTransactionService({
+    companyId: req.context.companyId,
+    membershipId: req.context.membershipId,
+    userId: req.user.id,
+    payload: req.body,
+  });
+
+  const transaction = await findSerializableTransaction(
+    result.transaction,
+    req.context.companyId,
+  );
+  const data = {
+    transaction: serializeTransaction(transaction),
+    accountOperation: serializeAccountOperation(result.accountOperation),
+  };
+
+  res.locals.audit = {
+    targetId: result.accountOperation._id,
+    targetCode: result.accountOperation.operationCode,
+    metadata: {
+      transactionCode: result.transaction.transactionCode,
+      amount: result.accountOperation.amount,
+      currency: result.accountOperation.currency,
+      type: result.accountOperation.type,
+      status: result.accountOperation.status,
+    },
+  };
+
+  res.status(201).json({
+    success: true,
+    data,
   });
 };
 
@@ -35,17 +216,36 @@ export const payTransaction = async (req, res) => {
     managerId: req.user.id,
   });
 
+  const data = await serializePaymentResult({
+    result,
+    companyId: req.context.companyId,
+  });
+  const transaction = result?.transaction ?? result;
+  const receipt = result?.receipt;
+
+  res.locals.audit = {
+    targetId: transaction._id,
+    targetCode: transaction.transactionCode,
+    metadata: {
+      status: transaction.status,
+      companyAmount: transaction.companyAmount,
+      companyCurrency: transaction.companyCurrency,
+      receiptId: receipt?._id,
+      receiptNumber: receipt?.receiptNumber,
+    },
+  };
+
   res.json({
     success: true,
-    data: result,
+    data,
   });
 };
 
 // Controller to handle transaction cancellation
 export const cancelPendingTransaction = async (req, res) => {
-  const {companyId} = req.context;
-  const {transactionCode} = req.params;
-  const {reason} = req.body;
+  const { companyId } = req.context;
+  const { transactionCode } = req.params;
+  const reason = normalizeCancelReason(req.body?.reason);
 
   const transaction = await cancelPendingTransactionService({
     companyId,
@@ -54,17 +254,31 @@ export const cancelPendingTransaction = async (req, res) => {
     reason,
   });
 
+  const data = await serializeCancelResult({
+    transaction,
+    companyId,
+  });
+
+  res.locals.audit = {
+    targetId: transaction._id,
+    targetCode: transaction.transactionCode,
+    metadata: {
+      status: transaction.status,
+      reason,
+    },
+  };
+
   res.status(200).json({
     success: true,
-    data: transaction,
-  })
-}
+    data,
+  });
+};
 
 export const reverseCompletedTransaction = async (req, res) => {
 
   const { companyId} = req.context;
   const { transactionCode} = req.params;
-  const {reason} = req.body;
+  const reason = normalizeReverseReason(req.body?.reason);
 
   const transaction = await reverseCompletedTransactionService({
     companyId,
@@ -73,8 +287,147 @@ export const reverseCompletedTransaction = async (req, res) => {
     reason,
   });
 
+  const data = await serializeReverseResult({
+    transaction,
+    companyId,
+  });
+
+  res.locals.audit = {
+    targetId: transaction._id,
+    targetCode: transaction.transactionCode,
+    metadata: {
+      status: transaction.status,
+      reason,
+    },
+  };
+
   return res.status(200).json({
     success: true,
-    data: transaction,
+    data,
   });
 };
+
+async function serializePaymentResult({ result, companyId }) {
+  const transaction = result?.transaction ?? result;
+  const receipt =
+    result?.receipt ?? (await findReceiptForTransaction(transaction, companyId));
+  const serializableTransaction = await findSerializableTransaction(
+    transaction,
+    companyId,
+  );
+
+  return {
+    transaction: serializeTransaction(serializableTransaction),
+    receipt: serializeReceipt(receipt),
+  };
+}
+
+async function serializeCreateResult({ transaction, companyId }) {
+  const serializableTransaction = await findSerializableTransaction(
+    transaction,
+    companyId,
+  );
+
+  return serializeTransactionMutationResult(serializableTransaction);
+}
+
+async function serializeCancelResult({ transaction, companyId }) {
+  const serializableTransaction = await findSerializableTransaction(
+    transaction,
+    companyId,
+  );
+
+  return serializeTransactionMutationResult(serializableTransaction);
+}
+
+async function serializeReverseResult({ transaction, companyId }) {
+  const serializableTransaction = await findSerializableTransaction(
+    transaction,
+    companyId,
+  );
+
+  return serializeTransactionMutationResult(serializableTransaction);
+}
+
+export function serializeTransactionMutationResult(transaction) {
+  return {
+    transaction: serializeTransaction(transaction),
+  };
+}
+
+async function findSerializableTransaction(transaction, companyId) {
+  const transactionId = transaction?._id ?? transaction?.id;
+
+  if (!transactionId) {
+    return transaction;
+  }
+
+  const populatedTransaction = await Transaction.findOne({
+    _id: transactionId,
+    company: companyId,
+  })
+    .populate(transactionPartnerPopulate)
+    .populate(transactionCreatedByPopulate)
+    .lean();
+
+  return populatedTransaction ?? transaction.toObject?.() ?? transaction;
+}
+
+async function findReceiptForTransaction(transaction, companyId) {
+  const transactionId = transaction?._id ?? transaction?.id;
+
+  if (!transactionId) {
+    return null;
+  }
+
+  return Receipt.findOne({
+    transaction: transactionId,
+    company: companyId,
+  }).lean();
+}
+
+export function normalizeCancelReason(reason) {
+  return normalizeOptionalReason({
+    errorCode: "INVALID_CANCEL_REASON",
+    label: "Cancel reason",
+    reason,
+  });
+}
+
+export function normalizeReverseReason(reason) {
+  return normalizeOptionalReason({
+    errorCode: "INVALID_REVERSE_REASON",
+    label: "Reverse reason",
+    reason,
+  });
+}
+
+function normalizeOptionalReason({ errorCode, label, reason }) {
+  if (reason === undefined) {
+    return undefined;
+  }
+
+  if (typeof reason !== "string") {
+    throw new ApiError(
+      400,
+      `${label} must be a string`,
+      errorCode,
+    );
+  }
+
+  const trimmedReason = reason.trim();
+
+  if (!trimmedReason) {
+    return undefined;
+  }
+
+  if (trimmedReason.length > 300) {
+    throw new ApiError(
+      400,
+      `${label} must be 300 characters or fewer`,
+      errorCode,
+    );
+  }
+
+  return trimmedReason;
+}

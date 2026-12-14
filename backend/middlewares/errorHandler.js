@@ -1,3 +1,5 @@
+import { redactReceiptUrl } from "../utils/redactReceiptUrl.js";
+
 export class ApiError extends Error {
   constructor(statusCode, message, errorCode, details, isOperational = true) {
     super(message);
@@ -31,7 +33,7 @@ export const errorHandler = (err, req, res, next) => {
 
   if (process.env.NODE_ENV === "development") {
     console.error("ERROR:", {
-      path: req.originalUrl,
+      path: redactReceiptUrl(req.originalUrl),
       method: req.method,
       stack: err.stack,
     });

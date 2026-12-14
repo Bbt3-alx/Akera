@@ -21,6 +21,17 @@ import usdCustomerRoutes from "./routes/usdCustomerRoutes.js";
 import receiptRoutes from "./routes/receiptRoute.js";
 import companyBrandingRoutes from "./routes/companyBrandingRoute.js";
 import securityRoutes from "./routes/securityRoute.js";
+import companyInvitationRoutes from "./routes/companyInvitationRoute.js";
+import companyExchangeRateRoutes from "./routes/companyExchangeRateRoute.js";
+import companyCashRoutes from "./routes/companyCashRoute.js";
+import companyDashboardRoutes from "./routes/companyDashboardRoute.js";
+import accountOperationRoutes from "./routes/accountOperationRoute.js";
+import correspondentCollectionRoutes from "./routes/correspondentCollectionRoute.js";
+import correspondentDeliveryRoutes from "./routes/correspondentDeliveryRoute.js";
+import correspondentModificationRequestRoutes from "./routes/correspondentModificationRequestRoute.js";
+import remoteAgentPayoutRoutes from "./routes/remoteAgentPayoutRoute.js";
+import reconciliationRoutes from "./routes/reconciliationRoute.js";
+import auditTimelineRoutes from "./routes/auditTimelineRoute.js";
 import { swaggerDocs, swaggerUi } from "./swaggerConfig.js";
 import { activityLogger } from "./middlewares/activityLogger.js";
 import getDashboard from "./routes/dashbordRoute.js";
@@ -33,13 +44,16 @@ dotenv.config();
 const app = express();
 const __dirname = path.resolve();
 
-// Activity looger
+// CORS must run before middleware that can respond to preflight requests.
+app.use(cors(CORS_OPTIONS));
+app.options("*", cors(CORS_OPTIONS));
+
+// Activity logger
 app.use(activityLogger);
 
 // Security Middleware
 app.use(helmet());
 app.use(rateLimit(RATE_LIMIT_OPTIONS));
-app.use(cors(CORS_OPTIONS));
 
 // Body Parsers
 app.use(express.json({ limit: "10kb" }));
@@ -64,6 +78,20 @@ app.use("/api/v1/dashboard", getDashboard);
 app.use("/api/v1/receipts", receiptRoutes)
 app.use("/api/v1/company/branding", companyBrandingRoutes);
 app.use("/api/v1/security", securityRoutes);
+app.use("/api/v1/company-invitations", companyInvitationRoutes);
+app.use("/api/v1/company/exchange-rate", companyExchangeRateRoutes);
+app.use("/api/v1/company/cash", companyCashRoutes);
+app.use("/api/v1/company/dashboard", companyDashboardRoutes);
+app.use("/api/v1/account-operations", accountOperationRoutes);
+app.use("/api/v1/correspondent-collections", correspondentCollectionRoutes);
+app.use("/api/v1/correspondent-deliveries", correspondentDeliveryRoutes);
+app.use(
+  "/api/v1/correspondent-modification-requests",
+  correspondentModificationRequestRoutes,
+);
+app.use("/api/v1/remote-agent-payouts", remoteAgentPayoutRoutes);
+app.use("/api/v1/reconciliation", reconciliationRoutes);
+app.use("/api/v1/audit-logs", auditTimelineRoutes);
 // app.use(standardizeResponse);
 app.use((err, req, res, next) => {
   errorHandler(err, req, res);

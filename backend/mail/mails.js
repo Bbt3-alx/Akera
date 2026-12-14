@@ -3,16 +3,23 @@ import {
   VERIFICATION_EMAIL_TEMPLATE,
   PASSWORD_RESET_SUCCESS_TEMPLATE,
   PASSWORD_RESET_REQUEST_TEMPLATE,
+  COMPANY_INVITATION_TEMPLATE,
 } from "./emailTemplates.js";
+import {ApiError} from "../middlewares/errorHandler.js";
 
 export const sendVerificationEmail = async (email, verificationToken) => {
+  if (process.env.EMAIL_DELIVERY_MODE === "console") {
+    console.log(`[DEV EMAIL] Verification code for ${email}: ${verificationToken}`);
+    return;
+  }
+
   const recipient = [{ email }];
 
   try {
     const response = await mailtrapClient.send({
       from: sender,
       to: recipient,
-      subject: "Verify your email",
+      subject: "Vérifiez votre adresse e-mail",
       html: VERIFICATION_EMAIL_TEMPLATE.replace(
         "{verificationCode}",
         verificationToken
@@ -23,11 +30,16 @@ export const sendVerificationEmail = async (email, verificationToken) => {
     console.log("Email sent successfully!", response);
   } catch (error) {
     console.log(`Error sending verification email: ${error}`);
-    throw new Error(`Error sending verification email: ${error}`);
+    throw new ApiError(500, "Error sending verification email", "EMAIL_SEND_ERROR");
   }
 };
 
 export const sendWelcomeEmail = async (email, username) => {
+  if (process.env.EMAIL_DELIVERY_MODE === "console") {
+  console.log("DEV welcome message:", "Welcome to Akera, " + username + "! We're excited to have you on board.");
+  return;
+}
+
   const recipient = [{ email }];
 
   try {
@@ -53,37 +65,74 @@ export const sendWelcomeEmail = async (email, username) => {
 };
 
 export const sendResetPasswordEmail = async (email, resetUrl) => {
+  if (process.env.EMAIL_DELIVERY_MODE === "console") {
+    console.log(`[DEV EMAIL] Password reset link for ${email}: ${resetUrl}`);
+    return;
+  }
+
   const recipient = [{ email }];
 
   try {
     const response = await mailtrapClient.send({
       from: sender,
       to: recipient,
-      subject: "Reset your password",
+      subject: "Réinitialisez votre mot de passe",
       html: PASSWORD_RESET_REQUEST_TEMPLATE.replace("{resetURL}", resetUrl),
       category: "Reset password",
     });
     console.log("Reset pwd email sent successfully:", response);
   } catch (error) {
     console.log(`Error something went wrong: ${error}`);
-    res.status(400).josn({ status: false, message: error.message });
+    throw new ApiError(500, "Error sending password reset email", "EMAIL_SEND_ERROR");
   }
 };
 
 export const sendResetSuccessEmail = async (email) => {
+  if (process.env.EMAIL_DELIVERY_MODE === "console") {
+    console.log(`[DEV EMAIL] Password reset successful for ${email}`);
+    return;
+  }
+
   const recipient = [{ email }];
 
   try {
     const response = mailtrapClient.send({
       from: sender,
       to: recipient,
-      subject: "Password Reset Successfully",
+      subject: "Mot de passe réinitialisé",
       html: PASSWORD_RESET_SUCCESS_TEMPLATE,
       category: "Security Alert",
     });
     console.log("Password reset successfully:", response);
   } catch (error) {
     console.log(`Error sending password update confirmation email`);
-    res.status(400).josn({ status: false, message: error.message });
+    throw new ApiError(500, "Error sending password reset confirmation email", "EMAIL_SEND_ERROR");
   }
+};
+
+export const sendCompanyInvitationEmail = async ({
+  email,
+  companyName,
+  invitationCode,
+  invitationUrl,
+}) => {
+  if (process.env.EMAIL_DELIVERY_MODE === "console") {
+    console.log(
+      `[DEV EMAIL] Invitation for ${email}: ${invitationCode} ${invitationUrl}`,
+    );
+    return;
+  }
+
+  const html = COMPANY_INVITATION_TEMPLATE
+    .replace("{companyName}", companyName)
+    .replace("{invitationCode}", invitationCode)
+    .replace("{invitationUrl}", invitationUrl);
+
+  await mailtrapClient.send({
+    from: sender,
+    to: [{ email }],
+    subject: `Invitation à rejoindre ${companyName} sur Akera`,
+    html,
+    category: "Company invitation",
+  });
 };

@@ -1,4 +1,5 @@
 import { Schema, model } from "mongoose";
+import { ACCOUNTS } from "../constants/accounts.js";
 
 const ledgerEntrySchema = new Schema(
   {
@@ -9,9 +10,32 @@ const ledgerEntrySchema = new Schema(
       index: true,
     },
 
+    membership: {
+      type: Schema.Types.ObjectId,
+      ref: "CompanyMembership",
+      required() {
+        return this.accountCode === ACCOUNTS.PARTNER_BALANCE;
+      },
+    },
+    invitation: {
+      type: Schema.Types.ObjectId,
+      ref: "CompanyInvitation",
+    },
+
     transaction: {
       type: Schema.Types.ObjectId,
       ref: "Transaction",
+      index: true,
+    },
+    correspondentCollection: {
+      type: Schema.Types.ObjectId,
+      ref: "CorrespondentCollection",
+      index: { sparse: true },
+    },
+
+    accountOperation: {
+      type: Schema.Types.ObjectId,
+      ref: "AccountOperation",
       index: true,
     },
 
@@ -47,6 +71,8 @@ const ledgerEntrySchema = new Schema(
   },
   { timestamps: true },
 );
+
+ledgerEntrySchema.index({ company: 1, accountCode: 1, currency: 1, membership: 1 });
 
 ledgerEntrySchema.pre("validate", function () {
   if (

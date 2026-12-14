@@ -1,65 +1,78 @@
 import {
-  updateTransaction,
-  getPartnerTransactions,
-  getTransactions,
-  getTransaction,
-  deleteTransaction,
-  restoreTransaction,
-  getTransactionByCode,
-} from "../controllers/manageTransaction.js";
-import {
   createTransaction,
+  createCollectionTransaction,
   payTransaction,
   cancelPendingTransaction,
   reverseCompletedTransaction,
+  getMyTransactions,
+  getTransactions,
+  getTransactionById,
+  getTransactionByCode,
+  getTrialBalance,
+  legacyTransactionRouteDisabled,
 } from "../controllers/transaction.controller.js";
 import { downloadReceipt } from "../controllers/receipt.controller.js";
 import { catchAsync } from "../middlewares/errorHandler.js";
 import verifyToken from "../middlewares/verifyToken.js";
 import resolveCompanyContext from "../middlewares/resolveCompanyContext.js";
 import express from "express";
-import { cache } from "../middlewares/cache.js";
 import { audit } from "../middlewares/audit.js";
-import { trialBalance } from "../controllers/accounting.controller.js";
 import verifyTransactionPin from "../middlewares/verifyTransactionPin.js";
+import { requireManagerContext } from "../middlewares/requireManagerContext.js";
+import { requireVerifiedUser } from "../middlewares/requireVerifiedUser.js";
+import { requireCompanyModule } from "../middlewares/requireCompanyModule.js";
+import { COMPANY_MODULES } from "../constants/companyModules.js";
 
 const router = express.Router();
 
 router.use(verifyToken);
+router.use(requireVerifiedUser);
 router.use(resolveCompanyContext);
+const requireTransfers = requireCompanyModule(COMPANY_MODULES.TRANSFERS);
 
 // ROUTE TO MAKE A NEW TRANSACTION
 
 router.post(
   "/",
+  requireTransfers,
   audit("TRANSACTION_CREATE", "Transaction"),
   catchAsync(createTransaction),
 );
 
-router.post("/pay/:transactionCode", catchAsync(payTransaction));
-router.get("/receipt/:id", downloadReceipt);
+router.post(
+  "/collections",
+  requireTransfers,
+  requireCompanyModule(COMPANY_MODULES.CORRESPONDENT_COLLECTIONS),
+  audit("ACCOUNT_OPERATION_COLLECTION_DEPOSIT", "AccountOperation"),
+  catchAsync(createCollectionTransaction),
+);
+
+router.post(
+  "/pay/:transactionCode",
+  requireTransfers,
+  audit("TRANSACTION_PAY", "Transaction"),
+  catchAsync(payTransaction),
+);
+router.get("/receipt/:id", catchAsync(downloadReceipt));
 // ROUTE TO RETRIEVE ALL THE TRANSACTION BELONG TO A COMPANY
-router.get("/", getTransactions);
+router.get("/", catchAsync(getTransactions));
 
 // ROUTE TO RETRIEVE ALL TRANSACTIONS OF A PARTNER
-router.get("/mine", getPartnerTransactions);
+router.get("/mine", catchAsync(getMyTransactions));
 
 // ROUTE TO GET A TRANSACTION BY ITS ID
-router.get("/id/:id", getTransaction);
+router.get("/id/:id", catchAsync(getTransactionById));
 
 // Get transaction by code
-router.get("/code/:transactionCode", getTransactionByCode);
+router.get("/code/:transactionCode", catchAsync(getTransactionByCode));
 
 // ROUTE TO EDIT A TRANSACTION
-router.put(
-  "/:id/edit",
-  audit("TRANSACTION_UPDATE", "Transaction"),
-  updateTransaction,
-);
+router.put("/:id/edit", legacyTransactionRouteDisabled);
 
 // ROUTE TO CANCEL A TRANSACTION
 router.put(
   "/:transactionCode/cancel",
+  requireTransfers,
   audit("TRANSACTION_CANCEL", "Transaction"),
   catchAsync(cancelPendingTransaction),
 );
@@ -67,19 +80,15 @@ router.put(
 // Route to reverse a completed transaction
 router.post(
   "/:transactionCode/reverse",
+  requireTransfers,
+  requireManagerContext,
   audit("TRANSACTION_REVERSE", "Transaction"),
-  verifyToken,
-  resolveCompanyContext,
   verifyTransactionPin,
   catchAsync(reverseCompletedTransaction),
 );
 
 // ROUTE TO RESTORE A TRANSACTION
-router.put(
-  "/:id/restore",
-  audit("TRANSACTION_RESTORE", "Transaction"),
-  restoreTransaction,
-);
+router.put("/:id/restore", legacyTransactionRouteDisabled);
 
-router.get("/trial-balance", catchAsync(trialBalance));
+router.get("/trial-balance", catchAsync(getTrialBalance));
 export default router;

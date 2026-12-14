@@ -61,6 +61,13 @@ const transactionSchema = new Schema(
       type: Number,
     },
 
+    sourceType: {
+      type: String,
+      enum: ["partner_balance", "correspondent_collection"],
+      default: "partner_balance",
+      index: true,
+    },
+
     date: { type: Date, default: Date.now, index: true },
 
     beneficiaryName: {
@@ -93,6 +100,11 @@ const transactionSchema = new Schema(
       index: true,
     },
 
+    idempotencyHash: {
+      type: String,
+      immutable: true,
+    },
+
     idempotencyKey: {
       type: String,
       required: true,
@@ -113,7 +125,6 @@ const transactionSchema = new Schema(
     reversedReason: String,
 
     archived: { type: Boolean, default: false },
-    restoredBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   {
     timestamps: true,
@@ -123,8 +134,10 @@ const transactionSchema = new Schema(
 );
 
 // Compound indexes
-transactionSchema.index({ company: 1, partner: 1 });
-transactionSchema.index({ idempotencyKey: 1, company: 1 }, { unique: true });
+transactionSchema.index(
+  { idempotencyKey: 1, company: 1, createdBy: 1, membership: 1 },
+  { unique: true },
+);
 
 const Transaction = model("Transaction", transactionSchema);
 export default Transaction;

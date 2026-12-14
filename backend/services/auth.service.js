@@ -17,6 +17,10 @@ import { generateAccessToken } from "../utils/generateToken.js";
 import { runTransaction } from "../utils/dbTransaction.js";
 import { fetchActiveMemberships } from "./membership.service.js";
 
+const VERIFICATION_TOKEN_TTL_MS = 15 * 60 * 1000;
+const RESEND_VERIFICATION_MESSAGE =
+  "If an unverified account exists, a new verification code has been sent.";
+
 const buildSignupProfile = ({
   firstName,
   lastName,
@@ -44,21 +48,34 @@ const buildSignupProfile = ({
   };
 };
 
-const normalizeEmail = (email) => email?.trim().toLowerCase();
+const normalizeEmail = (email) =>
+  typeof email === "string" ? email.trim().toLowerCase() : undefined;
+
+const isValidEmail = (email) => /^\S+@\S+\.\S+$/.test(email);
+
+const generateVerificationCode = () =>
+  Math.floor(100000 + Math.random() * 900000).toString();
 
 const validateSignupPayload = (email, password, profile) => {
   if (
     !email ||
     !password ||
     !profile.firstName ||
-    !profile.lastName ||
-    !profile.phone
+    !profile.lastName
   ) {
     throw new ApiError(422, "Missing required fields.", "VALIDATION_ERROR");
   }
 
-  if (!/^\S+@\S+\.\S+$/.test(email)) {
+  if (!isValidEmail(email)) {
     throw new ApiError(422, "Invalid email format", "VALIDATION_ERROR");
+  }
+
+  if (password.length < 8) {
+    throw new ApiError(
+      422,
+      "Password must be at least 8 characters",
+      "VALIDATION_ERROR",
+    );
   }
 };
 
@@ -74,9 +91,7 @@ export async function signupUser(payload = {}) {
   }
 
   const hashedPassword = await bcrypt.hash(payload.password, 10);
-  const verificationToken = Math.floor(
-    100000 + Math.random() * 900000,
-  ).toString();
+  const verificationToken = generateVerificationCode();
 
   const user = await User.create({
     email,
@@ -85,12 +100,10 @@ export async function signupUser(payload = {}) {
     lastName: profile.lastName,
     phone: profile.phone,
     verificationToken,
-    verificationTokenExpiresAt: Date.now() + 24 * 60 * 60 * 1000,
+    verificationTokenExpiresAt: Date.now() + VERIFICATION_TOKEN_TTL_MS,
   });
 
-  if (process.env.NODE_ENV === "production") {
-    await sendVerificationEmail(user.email, verificationToken);
-  }
+  await sendVerificationEmail(user.email, verificationToken);
 
   return {
     user: serializeUser(user),
@@ -115,8 +128,9 @@ export async function loginUser(payload = {}) {
     throw new ApiError(403, "Verify your email first", "EMAIL_NOT_VERIFIED");
   }
 
-  user.lastLogin = new Date();
-  await user.save();
+  const lastLogin = new Date();
+  await User.updateOne({ _id: user._id }, { $set: { lastLogin } });
+  user.lastLogin = lastLogin;
 
   const memberships = await fetchActiveMemberships(user._id);
   const accessToken = generateAccessToken(user);
@@ -176,9 +190,41 @@ export async function verifyEmail(payload = {}) {
 
   await sendWelcomeEmail(user.email, `${user.firstName} ${user.lastName}`);
 
+  const memberships = await fetchActiveMemberships(user._id);
+
   return {
-    token: generateAccessToken(user),
+    accessToken: generateAccessToken(user),
     user: serializeUser(user),
+    memberships: memberships.map(serializeMembership),
+  };
+}
+
+export async function resendVerificationEmail(payload = {}) {
+  const email = normalizeEmail(payload.email);
+
+  if (!isValidEmail(email)) {
+    return {
+      message: RESEND_VERIFICATION_MESSAGE,
+    };
+  }
+
+  const user = await User.findOne({ email });
+  if (!user || user.isVerified) {
+    return {
+      message: RESEND_VERIFICATION_MESSAGE,
+    };
+  }
+
+  const verificationToken = generateVerificationCode();
+
+  user.verificationToken = verificationToken;
+  user.verificationTokenExpiresAt = Date.now() + VERIFICATION_TOKEN_TTL_MS;
+  await user.save();
+
+  await sendVerificationEmail(user.email, verificationToken);
+
+  return {
+    message: RESEND_VERIFICATION_MESSAGE,
   };
 }
 
