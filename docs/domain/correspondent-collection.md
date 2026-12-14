@@ -18,6 +18,12 @@ At payment, the manager uses the stored `payoutAmount` and `payoutCurrency`. The
 
 Payment by code, confirmation and payment by ID share this rule. A failed debit or journal write leaves the collection pending. A repeated confirmation of a paid collection is rejected. Previously paid or confirmed records are not reposted.
 
+## Confirmation of the reviewed version
+
+Pending collections and deliveries carry an opaque `confirmationVersion` in list and detail responses. Pass that exact value alongside `transactionPin` when paying a collection or confirming a delivery, by code or by ID. The collection confirmation alias follows the same contract. This version is a concurrency check, not an authorization credential.
+
+The server compares the reviewed version with the current document inside the MongoDB transaction, including on transaction retries. For a pending operation, an absent or different version returns HTTP 409 with `CONFIRMATION_STALE` before posting. Refresh the operation, discard the PIN and ask the operator to review the new details. Never replay the request automatically with a fresh version. Previously deployed clients must be updated before confirming.
+
 ## Correspondent receipts
 
 New payments store a private PDF in the same MongoDB transaction as the cash debit and journal. A receipt write failure aborts payment. The collection ID is the unique receipt key. The amount on the receipt is the beneficiary payout.

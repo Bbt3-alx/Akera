@@ -90,6 +90,7 @@ describe('correspondent collection API helpers', () => {
       idempotencyKey: 'transaction-create-1',
     })
     await payCorrespondentTransactionByCode('TX-99210452', {
+      confirmationVersion: 'reviewed',
       transactionPin: '123456',
     })
 
@@ -108,7 +109,7 @@ describe('correspondent collection API helpers', () => {
     expect(post).toHaveBeenNthCalledWith(
       2,
       '/correspondent-collections/TX-99210452/pay',
-      { transactionPin: '123456' },
+      { transactionPin: '123456', confirmationVersion: 'reviewed' },
     )
   })
 
@@ -123,7 +124,7 @@ describe('correspondent collection API helpers', () => {
       data: createModificationRequest(),
     })
 
-    await payCorrespondentTransactionById('tx-1', { transactionPin: '123456' })
+    await payCorrespondentTransactionById('tx-1', { transactionPin: '123456', confirmationVersion: 'reviewed' })
     await requestCorrespondentTransactionModification('tx-1', {
       requestedValues: { amount: 330000000 },
       reason: 'Wrong amount',
@@ -140,7 +141,7 @@ describe('correspondent collection API helpers', () => {
     expect(post).toHaveBeenNthCalledWith(
       1,
       '/correspondent-collections/id/tx-1/pay',
-      { transactionPin: '123456' },
+      { transactionPin: '123456', confirmationVersion: 'reviewed' },
     )
     expect(post).toHaveBeenNthCalledWith(
       2,
@@ -186,6 +187,7 @@ describe('correspondent collection API helpers', () => {
       idempotencyKey: 'withdrawal-create-1',
     })
     await confirmCorrespondentWithdrawal('CDL-260627-ABCD', {
+      confirmationVersion: 'reviewed',
       transactionPin: '123456',
     })
     await cancelCorrespondentWithdrawal('CDL-260627-ABCD', {
@@ -207,7 +209,7 @@ describe('correspondent collection API helpers', () => {
     expect(post).toHaveBeenNthCalledWith(
       2,
       '/correspondent-deliveries/CDL-260627-ABCD/confirm',
-      { transactionPin: '123456' },
+      { transactionPin: '123456', confirmationVersion: 'reviewed' },
     )
     expect(post).toHaveBeenNthCalledWith(
       3,

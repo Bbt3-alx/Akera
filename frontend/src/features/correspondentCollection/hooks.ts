@@ -229,6 +229,7 @@ export function usePayCorrespondentTransactionByCode() {
       payload,
     }: CodeMutationVariables<PayCorrespondentTransactionPayload>) =>
       payCorrespondentTransactionByCode(code, payload),
+    onError: refreshStaleConfirmation(queryClient, activeCompanyId),
     onSuccess: () => invalidatePayment(queryClient, activeCompanyId),
   })
 }
@@ -243,6 +244,7 @@ export function usePayCorrespondentTransactionById() {
       payload,
     }: IdMutationVariables<PayCorrespondentTransactionPayload>) =>
       payCorrespondentTransactionById(id, payload),
+    onError: refreshStaleConfirmation(queryClient, activeCompanyId),
     onSuccess: () => invalidatePayment(queryClient, activeCompanyId),
   })
 }
@@ -296,6 +298,7 @@ export function useConfirmCorrespondentWithdrawal() {
       payload,
     }: CodeMutationVariables<ConfirmCorrespondentWithdrawalPayload>) =>
       confirmCorrespondentWithdrawal(code, payload),
+    onError: refreshStaleConfirmation(queryClient, activeCompanyId),
     onSuccess: async () => invalidateCorrespondentState(queryClient, activeCompanyId),
   })
 }
@@ -310,6 +313,7 @@ export function useConfirmCorrespondentWithdrawalById() {
       payload,
     }: IdMutationVariables<ConfirmCorrespondentWithdrawalPayload>) =>
       confirmCorrespondentWithdrawalById(id, payload),
+    onError: refreshStaleConfirmation(queryClient, activeCompanyId),
     onSuccess: async () => invalidateCorrespondentState(queryClient, activeCompanyId),
   })
 }
@@ -396,6 +400,17 @@ export function useRejectCorrespondentModificationRequest() {
       rejectCorrespondentModificationRequest(id, payload),
     onSuccess: async () => invalidateCorrespondentState(queryClient, activeCompanyId),
   })
+}
+
+function refreshStaleConfirmation(
+  queryClient: ReturnType<typeof useQueryClient>,
+  activeCompanyId: ActiveCompanyId,
+) {
+  return async (error: Error) => {
+    if ('errorCode' in error && error.errorCode === 'CONFIRMATION_STALE') {
+      await invalidateCorrespondentState(queryClient, activeCompanyId)
+    }
+  }
 }
 
 async function invalidateCorrespondentState(

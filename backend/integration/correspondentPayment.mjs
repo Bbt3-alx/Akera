@@ -15,6 +15,9 @@ import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
 import CompanyMembership from "../models/CompanyMembership.js";
 import CorrespondentCollection from "../models/CorrespondentCollection.js";
 import CorrespondentReceipt from "../models/CorrespondentReceipt.js";
+import {
+  approveCorrespondentModificationRequest, createCorrespondentCollectionModificationRequest,
+} from "../services/correspondentModificationRequest.service.js";
 import LedgerEntry from "../models/LedgerEntry.js";
 import User from "../models/User.js";
 import router from "../routes/correspondentCollectionRoute.js";
@@ -92,8 +95,25 @@ async function fixture({ cash = 50_000_000, baseCurrency = "FCFA" } = {}) {
   assert.equal(collection.status, "pending");
   const original = await entries();
   const current = () => CorrespondentCollection.findById(collection._id).lean();
-  const pay = () => post(manager, "/" + transactionCode + "/pay");
-  const payById = () => post(manager, "/id/" + collection._id + "/pay");
+  const version = created.body.data.confirmationVersion;
+  const pay = (confirmationVersion = version) => post(manager, "/" + transactionCode + "/pay", { confirmationVersion });
+  const payById = (confirmationVersion = version) => post(manager, "/id/" + collection._id + "/pay", { confirmationVersion });
+  const lookup = async () => {
+    const token = jwt.sign({ sub: manager.id, tokenVersion: manager.tokenVersion }, process.env.JWT_SECRET);
+    const response = await request(app).get(path + "/" + transactionCode)
+      .set("Authorization", "Bearer " + token).set("x-company-id", company.id).expect(200);
+    return response.body.data;
+  };
+  async function correct(requestedValues) {
+    const edit = await createCorrespondentCollectionModificationRequest({
+      companyId, membershipId: membership._id, role: "partner", userId: partner._id,
+      collectionId: collection._id, payload: { requestedValues, reason: "Correction" },
+    });
+    const mgr = await CompanyMembership.findOne({ ...scope, user: manager._id });
+    await approveCorrespondentModificationRequest({
+      companyId, membershipId: mgr._id, userId: manager._id, role: "manager", requestId: edit._id,
+    });
+  }
 
   async function unchanged() {
     assert.equal(await balance(), cash);
@@ -135,7 +155,37 @@ async function fixture({ cash = 50_000_000, baseCurrency = "FCFA" } = {}) {
     return request(app).post(path + "/id/" + id + "/receipt")
       .set("Authorization", "Bearer " + token).set("x-company-id", company.id);
   };
-  return { companyId, id: collection._id, receipt, pay, payById, paidOnce, unchanged };
+  return { companyId, id: collection._id, receipt, pay, payById, paidOnce, unchanged,
+    lookup, correct, balance, entries, held, current };
+}
+
+for (const method of ["pay", "payById"]) {
+  test("27E.7 " + method + " rejects missing and stale confirmations before posting", async () => {
+    const f = await fixture();
+    const initial = await f.lookup();
+    await f[method](null).expect(409);
+    await f.unchanged();
+    await f.correct({ payoutAmount: 25_000_000 });
+    const changed = await f.lookup();
+    const journal = await f.entries();
+    const stale = await f[method](initial.confirmationVersion).expect(409);
+    assert.equal(stale.body.errorCode, "CONFIRMATION_STALE");
+    await f.correct({ beneficiaryName: "Fatou" });
+    await f[method](changed.confirmationVersion).expect(409);
+    assert.equal((await f.current()).status, "pending");
+    assert.equal(await f.balance(), 50_000_000);
+    assert.equal(await f.held(), 328_000_000);
+    assert.deepEqual(await f.entries(), journal);
+    assert.equal(await CorrespondentReceipt.countDocuments({ _id: f.id }), 0);
+    const fresh = await f.lookup();
+    assert.equal(fresh.beneficiaryName, "Fatou");
+    assert.equal(fresh.payoutAmount, 25_000_000);
+    await f[method](fresh.confirmationVersion).expect(200);
+    await f[method](fresh.confirmationVersion).expect(400);
+    assert.equal(await f.balance(), 25_000_000);
+    assert.equal((await f.entries()).length, journal.length + 2);
+    assert.equal(await CorrespondentReceipt.countDocuments({ _id: f.id }), 1);
+  });
 }
 
 test("AT-27E-05: manager reprints the same verifiable PDF without posting again", async (t) => {

@@ -139,6 +139,14 @@ Run `node --test backend/integration/correspondentPayment.mjs` from the reposito
 - [ ] A failed journal insert rolls back the status and cash debit. A subsequent retry completes exactly once.
 - [ ] Another company's cash, collection, ledger and correspondent balance remain unchanged.
 
+## Phase 27E.7 stale confirmations
+
+Run `node --test --test-concurrency=1 backend/integration/correspondentCorrections.mjs backend/integration/correspondentPayment.mjs` against temporary replica sets.
+
+- [ ] With a manager viewing a 20 M FCFA payout, approve a change to 25 M in a separate session. Submit the first form. Expect HTTP 409, a refreshed amount, an empty PIN and no additional posting or receipt.
+- [ ] Repeat with a change of beneficiary from history and a 100 M to 150 M GNF withdrawal as the assigned partner. Check the corrected reservation remains intact until a new confirmation.
+- [ ] Review the updated operation, enter the PIN again and confirm once. Verify cash, held funds, reservations and journal entries. Retrying must not post a second time.
+
 ## Phase 27E.5 receipts
 
 Run `node --test backend/integration/correspondentPayment.mjs` against its temporary replica set.

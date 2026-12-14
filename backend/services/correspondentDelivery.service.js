@@ -1,3 +1,4 @@
+import { assertConfirmationVersion } from "../utils/confirmationVersion.js";
 import crypto from "node:crypto";
 import { Types } from "mongoose";
 
@@ -183,6 +184,7 @@ export async function getCorrespondentDeliveryByCode({
 }
 
 export async function confirmCorrespondentDelivery({
+  confirmationVersion,
   deliveryCode,
   companyId,
   membershipId,
@@ -199,6 +201,7 @@ export async function confirmCorrespondentDelivery({
     });
 
     return confirmPendingDelivery({
+      confirmationVersion,
       delivery,
       companyId,
       membershipId,
@@ -209,6 +212,7 @@ export async function confirmCorrespondentDelivery({
 }
 
 export async function confirmCorrespondentDeliveryById({
+  confirmationVersion,
   deliveryId,
   companyId,
   membershipId,
@@ -225,6 +229,7 @@ export async function confirmCorrespondentDeliveryById({
     });
 
     return confirmPendingDelivery({
+      confirmationVersion,
       delivery,
       companyId,
       membershipId,
@@ -345,6 +350,7 @@ async function findDeliveryById({ companyId, deliveryId, session }) {
 }
 
 async function confirmPendingDelivery({
+  confirmationVersion,
   delivery,
   companyId,
   membershipId,
@@ -367,6 +373,7 @@ async function confirmPendingDelivery({
     );
   }
 
+  assertConfirmationVersion(delivery, confirmationVersion);
   const confirmedAt = new Date();
   const confirmedDelivery = await CorrespondentDelivery.findOneAndUpdate(
     {

@@ -100,6 +100,7 @@ export const getCollection = async (req, res) => {
 
 async function payCollectionByCode(req, res) {
   const collection = await confirmCorrespondentCollection({
+    confirmationVersion: req.body?.confirmationVersion,
     collectionCode: req.params.collectionCode,
     companyId: req.context.companyId,
     membershipId: req.context.membershipId,
@@ -136,6 +137,7 @@ export const confirmCollection = payCollectionByCode;
 
 export const payCollectionById = async (req, res) => {
   const collection = await confirmCorrespondentCollectionById({
+    confirmationVersion: req.body?.confirmationVersion,
     collectionId: req.params.collectionId,
     companyId: req.context.companyId,
     membershipId: req.context.membershipId,

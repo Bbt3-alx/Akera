@@ -37,6 +37,7 @@ export type CorrespondentInputSide = 'account' | 'company'
 export type CorrespondentConversionDirection = 'GNF_TO_FCFA' | 'FCFA_TO_GNF'
 
 export type CorrespondentTransaction = RateSnapshot & {
+  confirmationVersion?: string
   id: string
   transactionCode: string
   amount: number
@@ -71,6 +72,7 @@ export type CorrespondentTransaction = RateSnapshot & {
 }
 
 export type CorrespondentWithdrawal = RateSnapshot & {
+  confirmationVersion?: string
   id: string
   deliveryCode?: string | null
   referenceCode?: string | null
@@ -125,6 +127,7 @@ export type CreateCorrespondentTransactionPayload = {
 }
 
 export type PayCorrespondentTransactionPayload = {
+  confirmationVersion: string
   transactionPin: string
 }
 
@@ -182,6 +185,7 @@ export type CreateCorrespondentWithdrawalPayload = RateSnapshot & {
 }
 
 export type ConfirmCorrespondentWithdrawalPayload = {
+  confirmationVersion: string
   transactionPin: string
 }
 

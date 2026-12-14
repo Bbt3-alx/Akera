@@ -1,3 +1,4 @@
+import { getConfirmationVersion } from "../../utils/confirmationVersion.js";
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
@@ -295,6 +296,7 @@ describe("correspondent delivery service", () => {
     const companyUpdate = jest.spyOn(Company, "updateOne");
 
     const result = await confirmCorrespondentDelivery({
+      confirmationVersion: getConfirmationVersion(pending),
       deliveryCode: "CDL-260627-ABCD",
       companyId: ids.companyId,
       membershipId: ids.correspondentMembershipId,
@@ -392,6 +394,7 @@ describe("correspondent delivery service", () => {
       .mockResolvedValue([{ _id: ids.ledgerDebitId }, { _id: ids.ledgerCreditId }]);
 
     const result = await confirmCorrespondentDeliveryById({
+      confirmationVersion: getConfirmationVersion(pending),
       deliveryId: ids.deliveryId.toString(),
       companyId: ids.companyId,
       membershipId: ids.correspondentMembershipId,

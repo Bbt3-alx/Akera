@@ -1,3 +1,5 @@
+import { getConfirmationVersion } from "../utils/confirmationVersion.js";
+
 export function serializeCorrespondentCollection(collection) {
   if (!collection) {
     return null;
@@ -24,6 +26,7 @@ export function serializeCorrespondentCollection(collection) {
     inputSide: collection.inputSide,
     conversionDirection: collection.conversionDirection,
     status: collection.status,
+    confirmationVersion: collection.status === "pending" ? getConfirmationVersion(collection) : undefined,
     customerName: collection.customerName,
     customerPhone: collection.customerPhone,
     note: collection.note ?? collection.description,

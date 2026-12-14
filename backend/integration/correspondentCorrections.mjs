@@ -25,6 +25,9 @@ import {
   createCorrespondentDeliveryModificationRequest,
 } from "../services/correspondentModificationRequest.service.js";
 import { getAccountBalance } from "../services/ledger.service.js";
+import { serializeCorrespondentDelivery } from "../serializers/correspondentDelivery.serializer.js";
+import { serializeCorrespondentCollection } from "../serializers/correspondentCollection.serializer.js";
+import { confirmCorrespondentDelivery } from "../services/correspondentDelivery.service.js";
 
 let replica;
 const id = () => new mongoose.Types.ObjectId();
@@ -67,7 +70,8 @@ async function fixture() {
   const collection = await createCorrespondentCollection({
     ...corr, payload: { amount: 328_000_000, currency: "GNF", beneficiaryName: "Test", idempotencyKey: "tx" },
   });
-  const payment = { ...mgr, collectionCode: collection.transactionCode };
+  const payment = { ...mgr, collectionCode: collection.transactionCode,
+    confirmationVersion: serializeCorrespondentCollection(collection).confirmationVersion };
   const delivery = (amount) => createCorrespondentDelivery({
     ...mgr, payload: {
       amount, currency: "GNF", correspondentMembershipId: partner.id,
@@ -96,6 +100,49 @@ async function fixture() {
   return { scope, mgr, corr, deposit, collection, payment, delivery, edit, resize, approve, balances };
 }
 
+for (const byId of [true, false]) {
+  test("27E.7 withdrawal checks the reviewed version by " + (byId ? "ID" : "code"), async () => {
+    const f = await fixture();
+    const d = await f.delivery(100_000_000);
+    const confirm = (confirmationVersion) => byId
+      ? confirmCorrespondentDeliveryById({ ...f.corr, deliveryId: d._id, confirmationVersion })
+      : confirmCorrespondentDelivery({ ...f.corr, deliveryCode: d.deliveryCode, confirmationVersion });
+    const version = serializeCorrespondentDelivery(d).confirmationVersion;
+    await f.approve(await f.resize(d, 150_000_000));
+    const journal = await LedgerEntry.find(f.scope).lean();
+    await assert.rejects(confirm(version), { statusCode: 409, errorCode: "CONFIRMATION_STALE" });
+    await assert.rejects(confirm(undefined), { statusCode: 409 });
+    await f.balances(328_000_000, 150_000_000);
+    assert.deepEqual(await LedgerEntry.find(f.scope).lean(), journal);
+    const fresh = await Delivery.findById(d._id);
+    assert.equal(fresh.status, "pending");
+    await confirm(serializeCorrespondentDelivery(fresh).confirmationVersion);
+    await f.balances(178_000_000, 0);
+  });
+}
+
+test("27E.7 concurrent approval and payment cannot authorize an unseen amount", async () => {
+  const f = await fixture();
+  const change = await f.edit({ payoutAmount: 25_000_000 });
+  const results = await Promise.allSettled([
+    f.approve(change),
+    confirmCorrespondentCollection(f.payment),
+  ]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  const saved = await Collection.findById(f.collection._id);
+  if (results[0].status === "fulfilled") {
+    assert.equal(results[1].reason.errorCode, "CONFIRMATION_STALE");
+    assert.equal(saved.status, "pending");
+    assert.equal(saved.payoutAmount, 25_000_000);
+    await f.balances(328_000_000, 0);
+  } else {
+    assert.equal(results[0].reason.statusCode, 409);
+    assert.equal(saved.status, "paid");
+    assert.equal(saved.payoutAmount, 20_000_000);
+    await f.balances(328_000_000, 0, 30_000_000);
+  }
+});
+
 test("a request opened before payment cannot rewrite a paid collection", async () => {
   const f = await fixture();
   const request = await f.edit({ payoutAmount: 25_000_000 });
@@ -116,7 +163,9 @@ test("an approved pending payout change affects cash only when paid and cannot b
   await assert.rejects(f.approve(request), { errorCode: "CORRESPONDENT_MODIFICATION_REQUEST_NOT_FOUND" });
   await f.balances(328_000_000, 0);
   assert.equal(await LedgerEntry.countDocuments(f.scope), 4);
-  await confirmCorrespondentCollection(f.payment);
+  const fresh = await Collection.findById(f.collection._id);
+  await confirmCorrespondentCollection({ ...f.payment,
+    confirmationVersion: serializeCorrespondentCollection(fresh).confirmationVersion });
   await f.balances(328_000_000, 0, 25_000_000);
   assert.equal(await LedgerEntry.countDocuments(f.scope), 6);
 });
@@ -167,7 +216,8 @@ test("shrinking a delivery releases the difference and preserves unrelated reser
   await f.approve(await f.resize(d, 60_000_000));
   await f.balances(328_000_000, 65_000_000);
   const stale = await f.resize(d, 70_000_000);
-  await confirmCorrespondentDeliveryById({ ...f.corr, deliveryId: d._id });
+  await confirmCorrespondentDeliveryById({ ...f.corr, deliveryId: d._id,
+    confirmationVersion: serializeCorrespondentDelivery(await Delivery.findById(d._id)).confirmationVersion });
   await assert.rejects(f.approve(stale), { statusCode: 409 });
   await f.balances(268_000_000, 5_000_000);
   await cancelCorrespondentDeliveryById({ ...f.mgr, deliveryId: other._id });

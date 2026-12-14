@@ -1,3 +1,5 @@
+import { getConfirmationVersion } from "../utils/confirmationVersion.js";
+
 export function serializeCorrespondentDelivery(delivery) {
   if (!delivery) {
     return null;
@@ -16,6 +18,7 @@ export function serializeCorrespondentDelivery(delivery) {
     amount: delivery.amount,
     currency: delivery.currency,
     status: delivery.status,
+    confirmationVersion: delivery.status === "pending" ? getConfirmationVersion(delivery) : undefined,
     beneficiaryName: delivery.beneficiaryName,
     beneficiaryPhone: delivery.beneficiaryPhone,
     note: delivery.note ?? delivery.description,

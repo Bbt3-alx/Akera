@@ -1,3 +1,4 @@
+import { assertConfirmationVersion } from "../utils/confirmationVersion.js";
 import crypto from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { Types } from "mongoose";
@@ -354,6 +355,7 @@ export async function getCorrespondentCollectionByCode({
 }
 
 export async function confirmCorrespondentCollection({
+  confirmationVersion,
   collectionCode,
   companyId,
   membershipId,
@@ -370,6 +372,7 @@ export async function confirmCorrespondentCollection({
     });
 
     return payPendingCollection({
+      confirmationVersion,
       collection,
       companyId,
       membershipId,
@@ -380,6 +383,7 @@ export async function confirmCorrespondentCollection({
 }
 
 export async function confirmCorrespondentCollectionById({
+  confirmationVersion,
   collectionId,
   companyId,
   membershipId,
@@ -396,6 +400,7 @@ export async function confirmCorrespondentCollectionById({
     });
 
     return payPendingCollection({
+      confirmationVersion,
       collection,
       companyId,
       membershipId,
@@ -519,6 +524,7 @@ async function findCollectionById({ collectionId, companyId, session }) {
 }
 
 async function payPendingCollection({
+  confirmationVersion,
   collection,
   companyId,
   membershipId,
@@ -533,6 +539,7 @@ async function payPendingCollection({
     );
   }
 
+  assertConfirmationVersion(collection, confirmationVersion);
   // Use the stored payout, never the held funds or a refreshed exchange rate.
   const amount = normalizePayoutAmount(collection.payoutAmount);
   const currency = normalizePayoutCurrency(collection.payoutCurrency);

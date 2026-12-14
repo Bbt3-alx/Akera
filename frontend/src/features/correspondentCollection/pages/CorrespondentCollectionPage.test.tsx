@@ -316,6 +316,10 @@ describe('CorrespondentCollectionPage', () => {
   it.each(['pay-by-code', 'transactions'])('clears authorization when changing beneficiary in %s', async (tab) => {
     const first = createTransaction()
     const second = createTransaction({ id: 'tx-2', transactionCode: 'TX-99210454', beneficiaryName: 'Fatou' })
+    const pay = createMutation()
+    pay.mutateAsync.mockRejectedValue({ errorCode: 'CONFIRMATION_STALE' })
+    mocks.usePayCorrespondentTransactionById.mockReturnValue(pay)
+    mocks.usePayCorrespondentTransactionByCode.mockReturnValue(pay)
     mocks.useMe.mockReturnValue({ data: { memberships: [createMembership('manager')] } })
     mocks.useCorrespondentTransactions.mockReturnValue({ data: { data: [first, second] } })
     mocks.useCorrespondentTransaction.mockImplementation((code) => ({
@@ -357,6 +361,13 @@ describe('CorrespondentCollectionPage', () => {
       expect(container.textContent).toContain('Fatou')
       expect(pin().value).toBe('')
       expect(pin().closest('form')!.querySelector('button')!.disabled).toBe(true)
+      await enter(pin(), '654321')
+      await act(async () => pin().closest('form')!.requestSubmit())
+      expect(pay.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({
+        payload: { transactionPin: '654321', confirmationVersion: 'reviewed' },
+      }))
+      expect(pin().value).toBe('')
+      expect(container.textContent).toContain('Opération modifiée')
     } finally {
       await act(async () => root.unmount())
       container.remove()
@@ -490,6 +501,7 @@ function createCorrespondent(override = {}) {
 
 function createTransaction(override = {}) {
   return {
+    confirmationVersion: 'reviewed',
     id: 'tx-1',
     transactionCode: 'TX-99210452',
     amount: 328000000,
@@ -510,6 +522,7 @@ function createTransaction(override = {}) {
 
 function createWithdrawal(override = {}) {
   return {
+    confirmationVersion: 'reviewed',
     id: 'wd-1',
     deliveryCode: 'CDL-260627-ABCD',
     amount: 326000000,

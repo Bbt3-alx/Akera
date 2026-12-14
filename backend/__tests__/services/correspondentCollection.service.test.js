@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { getConfirmationVersion } from "../../utils/confirmationVersion.js";
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
@@ -1182,6 +1183,7 @@ describe("correspondent collection service", () => {
     const companyUpdate = jest.spyOn(Company, "updateOne").mockResolvedValue({ modifiedCount: 1 });
 
     const result = await confirmCorrespondentCollection({
+      confirmationVersion: getConfirmationVersion(pending),
       collectionCode: "CCL-260625-ABCD",
       companyId: ids.companyId,
       membershipId: ids.managerMembershipId,
@@ -1245,6 +1247,7 @@ describe("correspondent collection service", () => {
       .mockResolvedValue(paid);
 
     const result = await confirmCorrespondentCollectionById({
+      confirmationVersion: getConfirmationVersion(pending),
       collectionId: ids.collectionId.toString(),
       companyId: ids.companyId,
       membershipId: ids.managerMembershipId,
@@ -1519,6 +1522,7 @@ describe("correspondent collection service", () => {
     const companyUpdate = jest.spyOn(Company, "updateOne").mockResolvedValue({ modifiedCount: 1 });
 
     const result = await confirmCorrespondentCollection({
+      confirmationVersion: getConfirmationVersion(pending),
       collectionCode: "CCL-260625-ABCD",
       companyId: ids.companyId,
       membershipId: ids.managerMembershipId,

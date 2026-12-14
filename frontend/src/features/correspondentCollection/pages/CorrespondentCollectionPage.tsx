@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ReceiptActions } from '../components/ReceiptActions.tsx'
 
@@ -162,7 +162,7 @@ export function CorrespondentCollectionPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <ConfirmationScope key={JSON.stringify([activeCompanyId, activeTab])}>
       <header className="space-y-2">
         <p className="text-sm font-medium text-slate-500">
           {CORRESPONDENT_UI_TEXT.navLabel}
@@ -258,8 +258,43 @@ export function CorrespondentCollectionPage() {
           requests={modificationRequests}
         />
       ) : null}
-    </div>
+    </ConfirmationScope>
   )
+}
+
+// Keep the warning visible when refreshing replaces the version-keyed PIN form.
+const ConfirmationNotice = createContext<(stale: boolean) => void>(() => {})
+
+function ConfirmationScope({ children }: { children: ReactNode }) {
+  const [stale, setStale] = useState(false)
+  return (
+    <ConfirmationNotice.Provider value={setStale}>
+      <div className="space-y-6">
+        {stale ? (
+          <p role="alert" className="sticky top-2 z-10 rounded border border-amber-300 bg-amber-50 p-3 text-amber-950">
+            Opération modifiée. Confirmation refusée. Vérifiez les informations actualisées avant de saisir à nouveau votre PIN.
+          </p>
+        ) : null}
+        {children}
+      </div>
+    </ConfirmationNotice.Provider>
+  )
+}
+
+function useConfirmationPin() {
+  const [transactionPin, setTransactionPin] = useState('')
+  const setStale = useContext(ConfirmationNotice)
+  function resetPin(error?: unknown) {
+    setTransactionPin('')
+    if (error && typeof error === 'object' && 'errorCode' in error && error.errorCode === 'CONFIRMATION_STALE') {
+      setStale(true)
+    }
+  }
+  function enterPin(value: string) {
+    setStale(false)
+    setTransactionPin(value)
+  }
+  return { transactionPin, enterPin, resetPin }
 }
 
 function OverviewSection({ overview }: { overview: ReturnType<typeof buildCorrespondentOverview> }) {
@@ -519,7 +554,7 @@ function CreateTransactionSection({
 }
 
 function paymentIdentity(tx: CorrespondentTransaction) {
-  return JSON.stringify([tx.id, tx.transactionCode, tx.beneficiaryName, tx.beneficiaryPhone,
+  return JSON.stringify([tx.id, tx.confirmationVersion, tx.transactionCode, tx.beneficiaryName, tx.beneficiaryPhone,
     tx.payoutAmount, tx.payoutCurrency, tx.status])
 }
 
@@ -560,14 +595,15 @@ function PayByCodeSection() {
 }
 
 export function PaymentResult({ transaction }: { transaction: CorrespondentTransaction }) {
-  const [transactionPin, setTransactionPin] = useState('')
+  const { transactionPin, enterPin, resetPin } = useConfirmationPin()
+  const { confirmationVersion } = transaction
   const [success, setSuccess] = useState<string | null>(null)
   const payTransaction = usePayCorrespondentTransactionByCode()
 
   const onPay = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    if (transaction.status !== 'pending' || !transactionPin || payTransaction.isPending) {
+    if (transaction.status !== 'pending' || !confirmationVersion || !transactionPin || payTransaction.isPending) {
       return
     }
 
@@ -577,12 +613,12 @@ export function PaymentResult({ transaction }: { transaction: CorrespondentTrans
     try {
       await payTransaction.mutateAsync({
         code: transaction.transactionCode,
-        payload: { transactionPin },
+        payload: { transactionPin, confirmationVersion },
       })
-      setTransactionPin('')
+      resetPin()
       setSuccess(CORRESPONDENT_UI_TEXT.paidByCode)
-    } catch {
-      setTransactionPin('')
+    } catch (error) {
+      resetPin(error)
     }
   }
 
@@ -607,8 +643,8 @@ export function PaymentResult({ transaction }: { transaction: CorrespondentTrans
       </p>
       {transaction.status === 'pending' ? (
         <form className="mt-4 flex max-w-xl flex-col gap-3 sm:flex-row" onSubmit={onPay}>
-          <PinField onChange={setTransactionPin} value={transactionPin} />
-          <SubmitButton disabled={payTransaction.isPending || !transactionPin}>
+          <PinField onChange={enterPin} value={transactionPin} />
+          <SubmitButton disabled={!confirmationVersion || payTransaction.isPending || !transactionPin}>
             Confirmer le paiement
           </SubmitButton>
         </form>
@@ -889,31 +925,33 @@ function PayTransactionForm({
   transaction: CorrespondentTransaction
 }) {
   const payById = usePayCorrespondentTransactionById()
-  const [transactionPin, setTransactionPin] = useState('')
+  const { transactionPin, enterPin, resetPin } = useConfirmationPin()
+  const { confirmationVersion } = transaction
   const [success, setSuccess] = useState<string | null>(null)
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!confirmationVersion || !transactionPin || payById.isPending) return
     payById.reset()
     setSuccess(null)
 
     try {
       await payById.mutateAsync({
         id: transaction.id,
-        payload: { transactionPin },
+        payload: { transactionPin, confirmationVersion },
       })
-      setTransactionPin('')
+      resetPin()
       setSuccess('Bénéficiaire payé.')
-    } catch {
-      setTransactionPin('')
+    } catch (error) {
+      resetPin(error)
     }
   }
 
   return (
     <form className="grid gap-3 rounded border border-slate-100 bg-slate-50 p-3" onSubmit={onSubmit}>
       <p className="text-sm font-semibold text-slate-900">Paiement transaction</p>
-      <PinField onChange={setTransactionPin} value={transactionPin} />
-      <SubmitButton disabled={payById.isPending || !transactionPin}>
+      <PinField onChange={enterPin} value={transactionPin} />
+      <SubmitButton disabled={!confirmationVersion || payById.isPending || !transactionPin}>
         Payer
       </SubmitButton>
       <FormFeedback error={payById.error} success={success} />
@@ -1215,6 +1253,7 @@ function WithdrawalsSection({
           ) : null}
           {withdrawal.status === 'pending' && !isManager ? (
             <ConfirmWithdrawalForm
+              key={withdrawal.confirmationVersion}
               correspondent={getCorrespondentById(
                 correspondents,
                 withdrawal.correspondentMembership,
@@ -1240,11 +1279,13 @@ function ConfirmWithdrawalForm({
 }) {
   const confirmWithdrawal = useConfirmCorrespondentWithdrawal()
   const confirmWithdrawalById = useConfirmCorrespondentWithdrawalById()
-  const [transactionPin, setTransactionPin] = useState('')
+  const { transactionPin, enterPin, resetPin } = useConfirmationPin()
+  const { confirmationVersion } = withdrawal
   const [success, setSuccess] = useState<string | null>(null)
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!confirmationVersion || !transactionPin || confirmWithdrawal.isPending || confirmWithdrawalById.isPending) return
     confirmWithdrawal.reset()
     confirmWithdrawalById.reset()
     setSuccess(null)
@@ -1253,18 +1294,18 @@ function ConfirmWithdrawalForm({
       if (withdrawal.deliveryCode) {
         await confirmWithdrawal.mutateAsync({
           code: withdrawal.deliveryCode,
-          payload: { transactionPin },
+          payload: { transactionPin, confirmationVersion },
         })
       } else {
         await confirmWithdrawalById.mutateAsync({
           id: withdrawal.id,
-          payload: { transactionPin },
+          payload: { transactionPin, confirmationVersion },
         })
       }
-      setTransactionPin('')
+      resetPin()
       setSuccess(CORRESPONDENT_UI_TEXT.withdrawalConfirmed)
-    } catch {
-      setTransactionPin('')
+    } catch (error) {
+      resetPin(error)
     }
   }
 
@@ -1276,9 +1317,10 @@ function ConfirmWithdrawalForm({
           value={getCorrespondentVisibleIdentity(correspondent).primary}
         />
       ) : null}
-      <PinField onChange={setTransactionPin} value={transactionPin} />
+      <PinField onChange={enterPin} value={transactionPin} />
       <SubmitButton
         disabled={
+          !confirmationVersion ||
           confirmWithdrawal.isPending ||
           confirmWithdrawalById.isPending ||
           !transactionPin

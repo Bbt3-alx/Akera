@@ -1,3 +1,4 @@
+import { getConfirmationVersion } from "../../utils/confirmationVersion.js";
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
@@ -150,6 +151,7 @@ describe("correspondent collection and delivery balance handoff", () => {
     expect(rateQuery.session).toHaveBeenCalledWith(session);
     expect(CorrespondentCollection.create).toHaveBeenCalledWith(expect.any(Array), { session });
     await confirmCorrespondentCollection({
+      confirmationVersion: getConfirmationVersion(collection),
       collectionCode: "CCL-260627-ABCD",
       companyId: ids.companyId,
       membershipId: ids.managerMembershipId,
@@ -170,6 +172,7 @@ describe("correspondent collection and delivery balance handoff", () => {
       },
     });
     await confirmCorrespondentDelivery({
+      confirmationVersion: getConfirmationVersion(delivery),
       deliveryCode: "CDL-260627-ABCD",
       companyId: ids.companyId,
       membershipId: ids.correspondentMembershipId,

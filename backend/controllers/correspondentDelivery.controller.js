@@ -42,6 +42,7 @@ export const createDelivery = async (req, res) => {
 
 export const confirmDeliveryById = async (req, res) => {
   const delivery = await confirmCorrespondentDeliveryById({
+    confirmationVersion: req.body?.confirmationVersion,
     deliveryId: req.params.deliveryId,
     companyId: req.context.companyId,
     membershipId: req.context.membershipId,
@@ -131,6 +132,7 @@ export const getDelivery = async (req, res) => {
 
 export const confirmDelivery = async (req, res) => {
   const delivery = await confirmCorrespondentDelivery({
+    confirmationVersion: req.body?.confirmationVersion,
     deliveryCode: req.params.deliveryCode,
     companyId: req.context.companyId,
     membershipId: req.context.membershipId,
