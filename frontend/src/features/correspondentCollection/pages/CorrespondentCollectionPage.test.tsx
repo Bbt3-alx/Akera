@@ -389,7 +389,7 @@ describe('CorrespondentCollectionPage', () => {
     })} />)
 
     expectInOrder(html, [
-      'Montant à payer',
+      'Montant payé',
       '20',
       '000',
       '000 FCFA',
@@ -405,6 +405,29 @@ describe('CorrespondentCollectionPage', () => {
     expect(html).not.toContain('Confirmer le paiement')
     expect(html).toContain('Télécharger le reçu')
     expect(html).toContain('Imprimer')
+  })
+
+  it('offers neither payment nor a receipt after cancellation', () => {
+    const html = renderToString(<PaymentResult transaction={createTransaction({
+      status: 'canceled',
+      cancelReason: 'Erreur de saisie',
+    })} />)
+
+    expect(html).toContain('Montant annulé')
+    expect(html).toContain('Erreur de saisie')
+    expect(html).not.toContain('PIN de transaction')
+    expect(html).not.toContain('Télécharger le reçu')
+  })
+
+  it('offers the receipt for a previously confirmed transaction', () => {
+    const html = renderToString(<PaymentResult transaction={createTransaction({
+      status: 'confirmed',
+    })} />)
+
+    expect(html).toContain('Montant payé')
+    expect(html).toContain('Télécharger le reçu')
+    expect(html).not.toContain('Montant à payer')
+    expect(html).not.toContain('PIN de transaction')
   })
 
   it('does not show the withdrawal amount integer error on initial render', () => {

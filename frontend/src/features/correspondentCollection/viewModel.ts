@@ -98,6 +98,12 @@ export const CORRESPONDENT_UI_TEXT = {
     'Retrait confirmé. Le montant a été déduit des fonds que vous détenez pour l’entreprise.',
 } as const
 
+export function getPayoutAmountLabel(status: CorrespondentTransactionStatus) {
+  if (status === 'pending') return 'Montant à payer'
+  if (status === 'canceled') return 'Montant annulé'
+  return 'Montant payé'
+}
+
 const TRANSACTION_STATUS_LABELS: Record<CorrespondentTransactionStatus, string> = {
   pending: 'En attente de paiement',
   paid: 'Bénéficiaire payé',

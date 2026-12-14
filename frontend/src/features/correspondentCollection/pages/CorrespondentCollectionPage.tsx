@@ -1,5 +1,8 @@
-import { createContext, useContext, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { ArrowDownToLine, ArrowLeftRight, LayoutGrid, ListChecks, PenLine, ScanLine, Search, ShieldCheck } from 'lucide-react'
+import { OperationReview, OperationStatus, SecondaryAction } from '../components/OperationReview.tsx'
+import './correspondents.css'
 import { ReceiptActions } from '../components/ReceiptActions.tsx'
 
 import { createIdempotencyKey } from '../../../shared/utils/idempotency.ts'
@@ -52,6 +55,7 @@ import {
   getCorrespondentErrorMessage,
   getCorrespondentVisibleIdentity,
   getTransactionStatusLabel,
+  getPayoutAmountLabel,
   getTransactionStatusMessage,
   getWithdrawalStatusLabel,
   getWithdrawalWarning,
@@ -163,13 +167,9 @@ export function CorrespondentCollectionPage() {
 
   return (
     <ConfirmationScope key={JSON.stringify([activeCompanyId, activeTab])}>
-      <header className="space-y-2">
-        <p className="text-sm font-medium text-slate-500">
-          {CORRESPONDENT_UI_TEXT.navLabel}
-        </p>
-        <h1 className="text-2xl font-semibold tracking-normal text-slate-950">
-          {CORRESPONDENT_UI_TEXT.pageTitle}
-        </h1>
+      <header className="co-heading">
+        <h1>{CORRESPONDENT_UI_TEXT.navLabel}</h1>
+        <p>{CORRESPONDENT_UI_TEXT.pageTitle} · {activeMembership?.companyName}</p>
       </header>
 
       <TabList
@@ -269,9 +269,9 @@ function ConfirmationScope({ children }: { children: ReactNode }) {
   const [stale, setStale] = useState(false)
   return (
     <ConfirmationNotice.Provider value={setStale}>
-      <div className="space-y-6">
+      <div className="co-module">
         {stale ? (
-          <p role="alert" className="sticky top-2 z-10 rounded border border-amber-300 bg-amber-50 p-3 text-amber-950">
+          <p role="alert" className="co-alert sticky z-10 rounded border border-amber-300 bg-amber-50 p-3 text-amber-950">
             Opération modifiée. Confirmation refusée. Vérifiez les informations actualisées avant de saisir à nouveau votre PIN.
           </p>
         ) : null}
@@ -563,9 +563,16 @@ function PayByCodeSection() {
 
   return (
     <section className="space-y-4">
-      <PanelTitle>Payer par code</PanelTitle>
-      <form className="flex max-w-2xl flex-col gap-3 sm:flex-row" onSubmit={onLookup}>
+      <form className="co-panel co-lookup" onSubmit={onLookup}>
+        <div className="co-intro">
+          <span><ScanLine size={22} /></span>
+          <div>
+            <PanelTitle>Payer par code</PanelTitle>
+            <p>Recherchez une transaction pour la régler ou retrouver son reçu.</p>
+          </div>
+        </div>
         <TextField
+          inputId="code-de-transaction"
           label={CORRESPONDENT_UI_TEXT.transactionCode}
           onChange={(code) => {
             setCodeInput(code)
@@ -575,7 +582,7 @@ function PayByCodeSection() {
           value={codeInput}
         />
         <SubmitButton disabled={!codeInput.trim() || transactionQuery.isFetching}>
-          Rechercher
+          <Search size={17} />{transactionQuery.isFetching ? 'Recherche…' : 'Rechercher'}
         </SubmitButton>
       </form>
       <QueryErrors errors={[transactionQuery.error]} />
@@ -615,35 +622,30 @@ export function PaymentResult({ transaction }: { transaction: CorrespondentTrans
   }
 
   return (
-    <section className="rounded border border-slate-200 bg-white p-4 shadow-sm">
-      <dl className="grid gap-3 text-sm md:grid-cols-2">
-        <Detail
-          label={CORRESPONDENT_UI_TEXT.transactionCode}
-          value={transaction.transactionCode}
-        />
-        <Detail label="Correspondant" value={transaction.correspondentName ?? transaction.correspondentEmail ?? 'Correspondant sans nom'} />
-        <Detail label="Bénéficiaire" value={transaction.beneficiaryName} />
-        <Detail label="Montant à payer" value={formatCorrespondentAmount(transaction.payoutAmount, transaction.payoutCurrency)} />
-        <Detail label="Fonds détenus" value={formatCorrespondentAmount(transaction.amount, transaction.currency)} />
-        {getTransactionRateLabel(transaction) ? (
-          <Detail label="Taux utilisé" value={getTransactionRateLabel(transaction)} />
-        ) : null}
-        <Detail label="Statut" value={getTransactionStatusLabel(transaction.status)} />
-      </dl>
-      <p className="mt-3 text-sm text-slate-600">
-        {getTransactionStatusMessage(transaction.status)}
-      </p>
-      {transaction.status === 'pending' ? (
-        <form className="mt-4 flex max-w-xl flex-col gap-3 sm:flex-row" onSubmit={onPay}>
+    <OperationReview
+      transaction={transaction}
+      authorization={
+        <form className="grid gap-4" onSubmit={onPay}>
+          <p className="co-hint">Vérifiez le nom du bénéficiaire et le montant avant de saisir votre PIN.</p>
           <PinField onChange={enterPin} value={transactionPin} />
           <SubmitButton disabled={!confirmationVersion || payTransaction.isPending || !transactionPin}>
-            Confirmer le paiement
+            <ShieldCheck size={18} />
+            {payTransaction.isPending ? 'Paiement en cours…' : 'Confirmer le paiement'}
           </SubmitButton>
+          <FormFeedback error={payTransaction.error} success={success} />
         </form>
+      }
+    >
+      <Detail label="Bénéficiaire" value={transaction.beneficiaryName} />
+      <Detail label="Correspondant" value={transaction.correspondentName ?? transaction.correspondentEmail ?? 'Correspondant sans nom'} />
+      <Detail label="Fonds détenus" value={formatCorrespondentAmount(transaction.amount, transaction.currency)} />
+      {getTransactionRateLabel(transaction) ? (
+        <Detail label="Taux utilisé" value={getTransactionRateLabel(transaction)} />
       ) : null}
-      <FormFeedback error={payTransaction.error} success={success} />
-      <ReceiptActions transaction={transaction} />
-    </section>
+      <Detail label="Créée le" value={formatDateTime(transaction.createdAt)} />
+      {transaction.paidAt && <Detail label="Payée le" value={formatDateTime(transaction.paidAt)} />}
+      {transaction.cancelReason && <Detail label="Motif d’annulation" value={transaction.cancelReason} />}
+    </OperationReview>
   )
 }
 
@@ -663,6 +665,14 @@ export function TransactionsSection({
   const [selectedTransactionId, setSelectedTransactionId] = useState<string | null>(
     transactions[0]?.id ?? null,
   )
+  function showDetails(id: string) {
+    setSelectedTransactionId(id)
+    requestAnimationFrame(() => {
+      const panel = document.getElementById('transaction-detail')
+      panel?.focus({ preventScroll: true })
+      panel?.scrollIntoView?.({ block: 'start' })
+    })
+  }
   const selectedTransaction =
     transactions.find((transaction) => transaction.id === selectedTransactionId) ??
     transactions[0] ??
@@ -670,7 +680,7 @@ export function TransactionsSection({
 
   return (
     <section className="space-y-4">
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className={`co-panel co-filters grid gap-3 ${isManager ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
         <TextField
           label="Rechercher par code ou bénéficiaire"
           onChange={(search) => onFiltersChange({ ...filters, search })}
@@ -714,7 +724,7 @@ export function TransactionsSection({
                     <button
                       aria-pressed={isSelected}
                       className="grid min-w-0 flex-1 gap-3 text-left sm:grid-cols-[105px_minmax(0,1fr)_auto] sm:items-center"
-                      onClick={() => setSelectedTransactionId(transaction.id)}
+                      onClick={() => showDetails(transaction.id)}
                       type="button"
                     >
                       <span className="text-xs text-slate-500">
@@ -739,16 +749,16 @@ export function TransactionsSection({
                           )}
                         </span>
                         <span className="mt-1 inline-flex">
-                          <StatusBadge>
+                          <OperationStatus status={transaction.status}>
                             {getTransactionStatusLabel(transaction.status)}
-                          </StatusBadge>
+                          </OperationStatus>
                         </span>
                       </span>
                     </button>
                     {isManager && transaction.status === 'pending' ? (
                       <button
                         className="self-center rounded border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100"
-                        onClick={() => setSelectedTransactionId(transaction.id)}
+                        onClick={() => showDetails(transaction.id)}
                         type="button"
                       >
                         Payer
@@ -784,7 +794,7 @@ function TransactionStatusSelect({
     <label className="block text-sm font-medium text-slate-700">
       Statut
       <select
-        className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900"
+        className="mt-1 h-10 w-full rounded border border-slate-300 px-3 text-sm text-slate-900"
         onChange={(event) =>
           onChange(event.target.value as TransactionFilters['status'])
         }
@@ -812,7 +822,7 @@ function TransactionCorrespondentFilter({
     <label className="block text-sm font-medium text-slate-700">
       Filtrer par correspondant
       <select
-        className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900"
+        className="mt-1 h-10 w-full rounded border border-slate-300 px-3 text-sm text-slate-900"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >
@@ -837,6 +847,8 @@ function TransactionDetailPanel({
   return (
     <aside
       className="space-y-5 border-t border-slate-200 pt-5 xl:sticky xl:top-4 xl:self-start xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0"
+      id="transaction-detail"
+      tabIndex={-1}
       data-transaction-detail="true"
     >
       <div>
@@ -847,7 +859,7 @@ function TransactionDetailPanel({
           {transaction.transactionCode}
         </h2>
         <div className="mt-2">
-          <StatusBadge>{getTransactionStatusLabel(transaction.status)}</StatusBadge>
+          <OperationStatus status={transaction.status}>{getTransactionStatusLabel(transaction.status)}</OperationStatus>
         </div>
       </div>
 
@@ -862,7 +874,7 @@ function TransactionDetailPanel({
           }
         />
         <Detail
-          label="Montant à payer"
+          label={getPayoutAmountLabel(transaction.status)}
           value={formatCorrespondentAmount(
             transaction.payoutAmount,
             transaction.payoutCurrency,
@@ -903,8 +915,12 @@ function TransactionDetailPanel({
       {transaction.status === 'pending' ? (
         <div className="grid gap-3">
           {isManager ? <PayTransactionForm transaction={transaction} /> : null}
-          <CancelTransactionForm transaction={transaction} />
-          <RequestTransactionModificationForm transaction={transaction} />
+          <SecondaryAction label="Demander une modification">
+            <RequestTransactionModificationForm transaction={transaction} />
+          </SecondaryAction>
+          <SecondaryAction label="Annuler la transaction" danger>
+            <CancelTransactionForm transaction={transaction} />
+          </SecondaryAction>
         </div>
       ) : null}
     </aside>
@@ -944,7 +960,7 @@ function PayTransactionForm({
       <p className="text-sm font-semibold text-slate-900">Paiement de la transaction</p>
       <PinField onChange={enterPin} value={transactionPin} />
       <SubmitButton disabled={!confirmationVersion || payById.isPending || !transactionPin}>
-        Payer
+        Confirmer le paiement
       </SubmitButton>
       <FormFeedback error={payById.error} success={success} />
     </form>
@@ -989,7 +1005,7 @@ function CancelTransactionForm({
       <TextField label="Motif" onChange={setReason} value={reason} />
       <PinField onChange={setTransactionPin} value={transactionPin} />
       <SubmitButton disabled={cancelTransaction.isPending || !transactionPin}>
-        Annuler
+        Confirmer l’annulation
       </SubmitButton>
       <FormFeedback error={cancelTransaction.error} success={success} />
     </form>
@@ -1126,8 +1142,9 @@ function CreateWithdrawalSection({
   }
 
   return (
-    <section className="space-y-4">
+    <section className="co-panel co-request space-y-4">
       <PanelTitle>{CORRESPONDENT_UI_TEXT.makeWithdrawal}</PanelTitle>
+      <p className="co-hint">Le correspondant confirme le retrait avant la remise des fonds. La demande ne bloque aucun montant.</p>
       {result ? (
         <WithdrawalSuccessCard
           correspondent={correspondent}
@@ -1140,7 +1157,6 @@ function CreateWithdrawalSection({
           onChange={setSelectedCorrespondentIdInput}
           value={selectedCorrespondentId}
         />
-        <ReadOnlyField label="Devise" value={correspondent?.currency ?? '—'} />
         {correspondent ? (
           <ReadOnlyField
             label={`Disponible chez ${getCorrespondentVisibleIdentity(correspondent).primary}`}
@@ -1215,7 +1231,7 @@ function WithdrawalsSection({
   }
 
   return (
-    <section className="grid gap-3">
+    <section className="co-withdrawals grid gap-3">
       {withdrawals.map((withdrawal) => (
         <article
           className="rounded border border-slate-200 bg-white p-4 shadow-sm"
@@ -1237,11 +1253,13 @@ function WithdrawalsSection({
               <p className="text-sm font-medium text-slate-950">
                 {formatCorrespondentAmount(withdrawal.amount, withdrawal.currency)}
               </p>
-              <StatusBadge>{getWithdrawalStatusLabel(withdrawal.status)}</StatusBadge>
+              <OperationStatus status={withdrawal.status}>{getWithdrawalStatusLabel(withdrawal.status)}</OperationStatus>
             </div>
           </div>
           {withdrawal.status === 'pending' && isManager ? (
-            <CancelWithdrawalForm withdrawal={withdrawal} />
+            <SecondaryAction label="Annuler le retrait" danger>
+              <CancelWithdrawalForm withdrawal={withdrawal} />
+            </SecondaryAction>
           ) : null}
           {withdrawal.status === 'pending' && !isManager ? (
             <ConfirmWithdrawalForm
@@ -1254,7 +1272,9 @@ function WithdrawalsSection({
             />
           ) : null}
           {withdrawal.status === 'pending' ? (
-            <RequestWithdrawalModificationForm withdrawal={withdrawal} />
+            <SecondaryAction label="Demander une modification">
+              <RequestWithdrawalModificationForm withdrawal={withdrawal} />
+            </SecondaryAction>
           ) : null}
         </article>
       ))}
@@ -1381,7 +1401,7 @@ function CancelWithdrawalForm({
           !transactionPin
         }
       >
-        Annuler
+        Confirmer l’annulation
       </SubmitButton>
       <FormFeedback
         error={cancelWithdrawal.error ?? cancelWithdrawalById.error}
@@ -1484,7 +1504,7 @@ function ModificationRequestsSection({
                 {formatDateTime(request.createdAt)}
               </p>
             </div>
-            <StatusBadge>{getModificationStatusLabel(request.status)}</StatusBadge>
+            <OperationStatus status={request.status}>{getModificationStatusLabel(request.status)}</OperationStatus>
           </div>
           <dl className="mt-4 grid gap-3 text-sm md:grid-cols-2">
             <Detail
@@ -1585,7 +1605,7 @@ export function WithdrawalSuccessCard({
   withdrawal: CorrespondentWithdrawal
 }) {
   return (
-    <section className="rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+    <section role="status" className="rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
       <p className="font-semibold">
         Demande de retrait enregistrée. Le solde sera vérifié de nouveau et débité à la confirmation.
       </p>
@@ -1625,7 +1645,7 @@ function TransactionSuccessCard({
   }
 
   return (
-    <section className="rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+    <section role="status" className="rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
       <p className="font-semibold">Transaction créée</p>
       <dl className="mt-3 grid gap-2 md:grid-cols-2">
         <Detail
@@ -1688,7 +1708,7 @@ function CorrespondentSelect({
     <label className="block text-sm font-medium text-slate-700">
       Correspondant
       <select
-        className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
+        className="mt-1 h-10 w-full rounded border border-slate-300 px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
         onChange={(event) => onChange(event.target.value)}
         value={value}
       >
@@ -1698,12 +1718,7 @@ function CorrespondentSelect({
 
           return (
             <option key={correspondent.membershipId} value={correspondent.membershipId}>
-              {identity.primary} · {correspondent.currency} ·{' '}
-              {formatCorrespondentAmount(
-                correspondent.balance,
-                correspondent.currency,
-              )}{' '}
-              disponible
+              {identity.primary} · {correspondent.currency}
             </option>
           )
         })}
@@ -1721,23 +1736,33 @@ function TabList({
   onTabChange: (tab: CorrespondentTab) => void
   tabs: readonly { label: string; value: CorrespondentTab }[]
 }) {
+  const icons = {
+    overview: LayoutGrid,
+    'pay-by-code': ScanLine,
+    transactions: ArrowLeftRight,
+    'my-transactions': ArrowLeftRight,
+    'create-withdrawal': ArrowDownToLine,
+    withdrawals: ListChecks,
+    'my-withdrawals': ListChecks,
+    'create-transaction': ArrowLeftRight,
+    'modification-requests': PenLine,
+  }
   return (
-    <div className="flex flex-wrap gap-2">
-      {tabs.map((tab) => (
-        <button
-          className={`h-9 rounded border px-3 text-sm font-medium transition ${
-            activeTab === tab.value
-              ? 'border-slate-950 bg-slate-950 text-white'
-              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-          }`}
-          key={tab.value}
-          onClick={() => onTabChange(tab.value)}
-          type="button"
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
+    <nav className="co-tabs" aria-label="Opérations des correspondants">
+      {tabs.map(({ label, value }) => {
+        const Icon = icons[value]
+        return (
+          <button
+            key={value}
+            aria-pressed={activeTab === value}
+            onClick={() => onTabChange(value)}
+            type="button"
+          >
+            <Icon size={16} />{label}
+          </button>
+        )
+      })}
+    </nav>
   )
 }
 
@@ -1774,6 +1799,7 @@ function FieldSlot({
 }
 
 function TextField({
+  inputId,
   error,
   inputMode,
   label,
@@ -1782,6 +1808,7 @@ function TextField({
   required,
   value,
 }: {
+  inputId?: string
   error?: string | null
   inputMode?: 'numeric'
   label: string
@@ -1790,7 +1817,8 @@ function TextField({
   required?: boolean
   value: string
 }) {
-  const id = label.toLowerCase().replace(/\s+/g, '-')
+  const uniqueId = useId()
+  const id = inputId ?? uniqueId
   const errorId = `${id}-error`
 
   return (
@@ -1832,6 +1860,7 @@ function PinField({
         className="mt-1 h-10 w-full rounded border border-slate-300 px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
         inputMode="numeric"
         onChange={(event) => onChange(event.target.value)}
+        placeholder="6 chiffres"
         pattern="[0-9]{6}"
         type="password"
         value={value}
@@ -1898,7 +1927,7 @@ function SubmitButton({
 }) {
   return (
     <button
-      className="h-10 self-end rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+      className="co-submit h-10 self-end rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
       disabled={disabled}
       type="submit"
     >
@@ -1919,7 +1948,7 @@ function FormFeedback({
       typeof error === 'string' ? error : getCorrespondentErrorMessage(error)
 
     return (
-      <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 md:col-span-2">
+      <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 md:col-span-2">
         {message}
       </p>
     )
@@ -1927,7 +1956,7 @@ function FormFeedback({
 
   if (success) {
     return (
-      <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 md:col-span-2">
+      <p role="status" className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 md:col-span-2">
         {success}
       </p>
     )
@@ -1940,7 +1969,7 @@ function QueryErrors({ errors }: { errors: unknown[] }) {
   const error = errors.find(Boolean)
 
   return error ? (
-    <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+    <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
       {getCorrespondentErrorMessage(error)}
     </p>
   ) : null
@@ -1967,14 +1996,6 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
       <dt className="text-xs font-medium uppercase text-slate-500">{label}</dt>
       <dd className="mt-1 text-sm text-slate-950">{value}</dd>
     </div>
-  )
-}
-
-function StatusBadge({ children }: { children: ReactNode }) {
-  return (
-    <span className="mt-2 inline-flex rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700">
-      {children}
-    </span>
   )
 }
 

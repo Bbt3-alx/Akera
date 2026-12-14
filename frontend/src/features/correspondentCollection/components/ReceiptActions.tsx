@@ -1,3 +1,4 @@
+import { Download, Printer } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { getCorrespondentReceipt } from '../api.ts'
 import type { CorrespondentTransaction } from '../types.ts'
@@ -50,14 +51,14 @@ export function ReceiptActions({ transaction }: { transaction: CorrespondentTran
   }
 
   return (
-    <div className="mt-4 flex flex-wrap gap-2" aria-busy={busy}>
+    <div className="co-receipt mt-4 flex flex-wrap gap-2" aria-busy={busy}>
       <button type="button" disabled={busy} onClick={() => openReceipt(false)}
         className="rounded bg-slate-950 px-4 py-2 text-sm text-white disabled:opacity-50">
-        Télécharger le reçu (PDF)
+        <Download size={16} /> Télécharger le reçu (PDF)
       </button>
       <button type="button" disabled={busy} onClick={() => openReceipt(true)}
         className="rounded border border-slate-300 px-4 py-2 text-sm disabled:opacity-50">
-        Imprimer
+        <Printer size={16} /> Imprimer
       </button>
       {busy ? <span role="status" className="text-sm">Chargement du reçu…</span> : null}
       {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
