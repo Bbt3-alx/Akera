@@ -31,7 +31,7 @@ export function PayTransactionButton({ transaction }: PayTransactionButtonProps)
   )
   const isCheckingAccess = Boolean(activeCompanyId) && isMeLoading
   const isManager = activeMembership?.role === 'manager'
-  const partnerName = transaction.partner?.name || 'Unknown partner'
+  const partnerName = transaction.partner?.name || 'Partenaire inconnu'
   const shouldHideForRole =
     activeMembership !== undefined && activeMembership.role !== 'manager'
   const shouldHideForMissingMembership =
@@ -68,7 +68,7 @@ export function PayTransactionButton({ transaction }: PayTransactionButtonProps)
       onSuccess: (response) => {
         setIsConfirming(false)
         setSuccessfulReceipt(response.receipt ?? null)
-        setSuccessMessage('Payment completed.')
+        setSuccessMessage('Paiement effectué.')
       },
     })
   }
@@ -93,13 +93,13 @@ export function PayTransactionButton({ transaction }: PayTransactionButtonProps)
   const paymentErrorMessage = payTransaction.isError
     ? getErrorMessage(
         payTransaction.error,
-        'Payment failed. Try again or contact support.',
+        'Échec du paiement. Vérifiez le statut de la transaction avant de réessayer.',
       )
     : null
   const downloadErrorMessage = downloadReceipt.isError
     ? getErrorMessage(
         downloadReceipt.error,
-        'Receipt download failed. Try again.',
+        'Impossible de télécharger le reçu. Réessayez.',
       )
     : null
 
@@ -113,10 +113,10 @@ export function PayTransactionButton({ transaction }: PayTransactionButtonProps)
           type="button"
         >
           {isCheckingAccess
-            ? 'Checking access'
+            ? 'Vérification des accès'
             : isPaymentPending
-              ? 'Paying'
-              : 'Pay'}
+              ? 'Paiement en cours…'
+              : 'Payer'}
         </button>
       ) : null}
 
@@ -130,17 +130,17 @@ export function PayTransactionButton({ transaction }: PayTransactionButtonProps)
             className="text-sm font-semibold text-slate-950"
             id={dialogTitleId}
           >
-            Confirm payment
+            Confirmer le paiement
           </h3>
           <dl className="mt-3 space-y-2">
             <ConfirmDetail label="Code" value={transaction.transactionCode} />
-            <ConfirmDetail label="Partner" value={partnerName} />
+            <ConfirmDetail label="Partenaire" value={partnerName} />
             <ConfirmDetail
-              label="Beneficiary"
+              label="Bénéficiaire"
               value={transaction.beneficiaryName}
             />
             <ConfirmDetail
-              label="Amount"
+              label="Montant"
               value={formatAmount(
                 transaction.companyAmount,
                 transaction.companyCurrency,
@@ -159,7 +159,7 @@ export function PayTransactionButton({ transaction }: PayTransactionButtonProps)
                     className="underline decoration-rose-400 underline-offset-2 hover:text-rose-900"
                     to="/app/company/cash"
                   >
-                    Add company cash
+                    Approvisionner la caisse
                   </Link>
                 </>
               ) : null}
@@ -173,7 +173,7 @@ export function PayTransactionButton({ transaction }: PayTransactionButtonProps)
               onClick={handleCancel}
               type="button"
             >
-              Cancel
+              Annuler
             </button>
             <button
               className="h-9 rounded bg-emerald-700 px-3 text-sm font-medium text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
@@ -181,7 +181,7 @@ export function PayTransactionButton({ transaction }: PayTransactionButtonProps)
               onClick={handleConfirm}
               type="button"
             >
-              {isPaymentPending ? 'Paying' : 'Confirm payment'}
+              {isPaymentPending ? 'Paiement en cours…' : 'Confirmer le paiement'}
             </button>
           </div>
         </div>
@@ -194,11 +194,11 @@ export function PayTransactionButton({ transaction }: PayTransactionButtonProps)
           {successfulReceipt ? (
             <div className="mt-2 space-y-2">
               <p>
-                Receipt{' '}
+                Reçu{' '}
                 <span className="font-semibold">
                   {successfulReceipt.receiptNumber}
                 </span>{' '}
-                generated.
+                généré.
               </p>
               <button
                 className="inline-flex h-9 w-full items-center justify-center rounded border border-emerald-300 bg-white px-3 text-sm font-medium text-emerald-800 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
@@ -206,7 +206,7 @@ export function PayTransactionButton({ transaction }: PayTransactionButtonProps)
                 onClick={handleDownloadReceipt}
                 type="button"
               >
-                {isDownloadPending ? 'Downloading' : 'Download receipt'}
+                {isDownloadPending ? 'Téléchargement…' : 'Télécharger le reçu'}
               </button>
               {downloadErrorMessage ? (
                 <p className="rounded border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-rose-700">
@@ -245,7 +245,7 @@ function formatAmount(amount: number, currency: TransactionCurrency) {
 
 function getErrorMessage(error: unknown, fallbackMessage: string) {
   if (isInsufficientCompanyCashError(error)) {
-    return 'Company cash is insufficient. Add company cash before paying this transaction.'
+    return 'Solde de caisse insuffisant. Approvisionnez la caisse avant de confirmer le paiement.'
   }
 
   return error instanceof Error ? error.message : fallbackMessage

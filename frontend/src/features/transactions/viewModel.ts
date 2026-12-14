@@ -1,3 +1,4 @@
+import type { TransactionStatus } from './types.ts'
 import { hasCompanyModule } from '../companies/companyModules.ts'
 import type { CompanyModule, CompanyTransferWorkflow } from '../companies/types.ts'
 
@@ -30,7 +31,7 @@ export function getTransactionsEmptyStateContent({
       title: 'Transactions gérées dans Correspondants',
       description:
         'Les transactions de cette société sont gérées dans le module Correspondants.',
-      actionLabel: 'Voir Correspondants',
+      actionLabel: 'Ouvrir les correspondants',
       actionTo: '/app/correspondent-collections?tab=transactions',
     }
   }
@@ -39,14 +40,31 @@ export function getTransactionsEmptyStateContent({
     return {
       title: 'Aucune transaction trouvée',
       description:
-        'Cette page affiche les anciennes transactions. Les paiements agents sont disponibles dans Paiements agents.',
-      actionLabel: 'Voir Paiements agents',
+        'Consultez les paiements effectués par les agents dans le module Agents distants.',
+      actionLabel: 'Ouvrir les agents distants',
       actionTo: '/app/remote-agent-payout',
     }
   }
 
   return {
-    title: 'No transactions found',
-    description: 'Transactions matching this filter will appear here.',
+    title: 'Aucune transaction trouvée',
+    description: 'Aucune transaction ne correspond aux filtres sélectionnés.',
   }
+}
+
+const transactionStatusLabels = {
+  pending: 'En attente',
+  processing: 'En cours',
+  completed: 'Effectuée',
+  canceling: 'Annulation en cours',
+  canceled: 'Annulée',
+  reversing: 'Contrepassation en cours',
+  reversed: 'Contrepassée',
+  archived: 'Archivée',
+} satisfies Record<TransactionStatus, string>
+
+export function getTransactionStatusLabel(status: string) {
+  return Object.hasOwn(transactionStatusLabels, status)
+    ? transactionStatusLabels[status as TransactionStatus]
+    : 'Statut inconnu'
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { getTransactionsEmptyStateContent } from './viewModel.ts'
+import { getTransactionsEmptyStateContent, getTransactionStatusLabel } from './viewModel.ts'
 
 describe('transactions view model', () => {
   it('clarifies that remote agent payouts live outside legacy transactions', () => {
@@ -11,8 +11,8 @@ describe('transactions view model', () => {
     ).toEqual({
       title: 'Aucune transaction trouvée',
       description:
-        'Cette page affiche les anciennes transactions. Les paiements agents sont disponibles dans Paiements agents.',
-      actionLabel: 'Voir Paiements agents',
+        'Consultez les paiements effectués par les agents dans le module Agents distants.',
+      actionLabel: 'Ouvrir les agents distants',
       actionTo: '/app/remote-agent-payout',
     })
   })
@@ -22,7 +22,7 @@ describe('transactions view model', () => {
       getTransactionsEmptyStateContent({
         enabledModules: ['transfers', 'remote_agent_payout'],
       }).description,
-    ).toBe('Transactions matching this filter will appear here.')
+    ).toBe('Aucune transaction ne correspond aux filtres sélectionnés.')
   })
 
   it('redirects correspondent-only companies to the Correspondants module', () => {
@@ -35,8 +35,14 @@ describe('transactions view model', () => {
       title: 'Transactions gérées dans Correspondants',
       description:
         'Les transactions de cette société sont gérées dans le module Correspondants.',
-      actionLabel: 'Voir Correspondants',
+      actionLabel: 'Ouvrir les correspondants',
       actionTo: '/app/correspondent-collections?tab=transactions',
     })
   })
+})
+
+it('distinguishes cancellation from reversal in transaction status labels', () => {
+  expect(getTransactionStatusLabel('canceled')).toBe('Annulée')
+  expect(getTransactionStatusLabel('reversed')).toBe('Contrepassée')
+  expect(getTransactionStatusLabel('unknown')).toBe('Statut inconnu')
 })

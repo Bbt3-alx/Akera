@@ -46,9 +46,9 @@ export function OperationsPage() {
     <section className="space-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-950">Opérations</h1>
+          <h1 className="text-2xl font-semibold text-slate-950">Historique des agents</h1>
           <p className="mt-2 max-w-3xl text-sm text-slate-600">
-            Consultez les dépôts et paiements liés aux groupes agents autorisés.
+            Consultez les dépôts et les paiements des groupes auxquels vous avez accès.
           </p>
         </div>
         <button

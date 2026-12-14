@@ -6,36 +6,36 @@ import type {
 } from './types.ts'
 
 const severityLabels: Record<ReconciliationSeverity, string> = {
-  critical: 'Critical',
+  critical: 'Critique',
   info: 'Info',
-  warning: 'Warning',
+  warning: 'Avertissement',
 }
 
 const statusLabels: Record<ReconciliationStatus, string> = {
-  open: 'Open',
-  resolved: 'Resolved',
+  open: 'À traiter',
+  resolved: 'Résolu',
 }
 
 const workflowLabels: Record<ReconciliationWorkflowType, string> = {
-  account_operation: 'Account operation',
-  company_cash: 'Company cash',
-  correspondent_collection: 'Correspondent collection',
-  correspondent_delivery: 'Correspondent delivery',
-  payment: 'Payment',
-  receipt: 'Receipt',
-  remote_agent_payout: 'Remote agent payout',
+  account_operation: 'Mouvement de compte',
+  company_cash: 'Caisse de l’entreprise',
+  correspondent_collection: 'Transaction de correspondant',
+  correspondent_delivery: 'Retrait de correspondant',
+  payment: 'Paiement',
+  receipt: 'Reçu',
+  remote_agent_payout: 'Paiement par agent distant',
   transaction: 'Transaction',
 }
 
 const issueTypeLabels: Record<string, string> = {
   correspondent_collection_missing_account_operation:
-    'Correspondent collection missing account operation',
+    'Transaction de correspondant sans mouvement de compte',
   inactive_transaction_has_active_payment:
-    'Inactive transaction has active payment',
-  paid_transaction_missing_receipt: 'Paid transaction missing receipt',
-  payment_missing_receipt: 'Payment missing receipt',
+    'Paiement actif sur une transaction inactive',
+  paid_transaction_missing_receipt: 'Transaction payée sans reçu',
+  payment_missing_receipt: 'Paiement sans reçu',
   remote_agent_payout_missing_account_operation:
-    'Remote agent payout missing account operation',
+    'Paiement par agent sans mouvement de compte',
 }
 
 export function getSeverityLabel(value: ReconciliationSeverity): string {
@@ -93,11 +93,11 @@ export function validateResolutionNote(note: string): string | null {
   const normalized = note.trim()
 
   if (!normalized) {
-    return 'Resolution note is required.'
+    return 'La note de résolution est obligatoire.'
   }
 
   if (normalized.length > 500) {
-    return 'Resolution note must be 500 characters or fewer.'
+    return 'La note de résolution ne peut pas dépasser 500 caractères.'
   }
 
   return null

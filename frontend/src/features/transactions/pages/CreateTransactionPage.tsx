@@ -23,17 +23,17 @@ const CURRENCIES = ['FCFA', 'GNF'] as const
 
 const createTransactionSchema = z.object({
   inputAmount: z
-    .number({ error: 'Input amount is required' })
-    .positive('Input amount must be greater than 0'),
-  inputCurrency: z.enum(CURRENCIES, { error: 'Currency is required' }),
+    .number({ error: 'Saisissez le montant.' })
+    .positive('Le montant doit être supérieur à zéro.'),
+  inputCurrency: z.enum(CURRENCIES, { error: 'Sélectionnez une devise.' }),
   beneficiaryName: z
     .string()
     .trim()
-    .min(3, 'Beneficiary name must be at least 3 characters'),
+    .min(3, 'Le nom du bénéficiaire doit comporter au moins 3 caractères.'),
   description: z
     .string()
     .trim()
-    .max(255, 'Description must be 255 characters or fewer')
+    .max(255, 'La description ne doit pas dépasser 255 caractères.')
     .optional(),
 })
 
@@ -51,7 +51,7 @@ const DEFAULT_FORM_VALUES = {
 }
 
 const EXCHANGE_RATE_NOT_CONFIGURED_MESSAGE =
-  'Exchange rate is not configured for this company. Ask a manager to configure it.'
+  'Demandez à un gestionnaire de configurer le taux de change de l’entreprise.'
 
 export function CreateTransactionPage() {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
@@ -127,10 +127,10 @@ export function CreateTransactionPage() {
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-slate-950">
-            New transaction
+            Nouvelle transaction
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Create a partner transaction for the selected company.
+            Créez une transaction pour l’entreprise sélectionnée.
           </p>
         </div>
 
@@ -138,26 +138,26 @@ export function CreateTransactionPage() {
           className="inline-flex h-10 items-center rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
           to="/app/transactions"
         >
-          Back to list
+          Retour à la liste
         </Link>
       </div>
 
       {isCheckingAccess ? (
-        <StateMessage title="Checking access">
-          Confirming your selected company membership.
+        <StateMessage title="Vérification des accès">
+          Vérification de vos droits dans l’entreprise.
         </StateMessage>
       ) : null}
 
       {!isCheckingAccess && meQuery.isError ? (
-        <StateMessage title="Unable to confirm access">
+        <StateMessage title="Impossible de vérifier vos droits">
           {getErrorMessage(meQuery.error) ??
-            'Refresh the page and try again.'}
+            'Actualisez la page et réessayez.'}
         </StateMessage>
       ) : null}
 
       {!isCheckingAccess && !meQuery.isError && !canCreateTransaction ? (
-        <StateMessage title="Only partners can create transactions.">
-          Managers and employees cannot create transactions in this phase.
+        <StateMessage title="Seuls les partenaires peuvent créer des transactions.">
+          Votre rôle ne permet pas de créer une transaction.
         </StateMessage>
       ) : null}
 
@@ -178,7 +178,7 @@ export function CreateTransactionPage() {
             <div className="space-y-4">
               <FormField
                 error={errors.inputAmount?.message}
-                label="Input amount"
+                label="Montant saisi"
                 registration={register('inputAmount', {
                   setValueAs: toOptionalNumber,
                 })}
@@ -190,7 +190,7 @@ export function CreateTransactionPage() {
                   className="block text-sm font-medium text-slate-700"
                   htmlFor="inputCurrency"
                 >
-                  Input currency
+                  Devise de saisie
                 </label>
                 <select
                   className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
@@ -212,7 +212,7 @@ export function CreateTransactionPage() {
 
               <FormField
                 error={errors.beneficiaryName?.message}
-                label="Beneficiary name"
+                label="Nom du bénéficiaire"
                 registration={register('beneficiaryName')}
               />
 
@@ -252,7 +252,7 @@ export function CreateTransactionPage() {
             {createdTransaction ? (
               <div className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800">
                 <p className="font-medium">
-                  Transaction {createdTransaction.transactionCode} created.
+                  Transaction {createdTransaction.transactionCode} créée.
                 </p>
                 <Link
                   className="mt-2 inline-flex h-9 items-center rounded bg-emerald-700 px-3 text-sm font-medium text-white transition hover:bg-emerald-800"
@@ -260,7 +260,7 @@ export function CreateTransactionPage() {
                     createdTransaction.transactionCode,
                   )}`}
                 >
-                  View details
+                  Voir les détails
                 </Link>
               </div>
             ) : null}
@@ -270,7 +270,7 @@ export function CreateTransactionPage() {
               disabled={isSubmitDisabled}
               type="submit"
             >
-              {isPending ? 'Creating' : 'Create transaction'}
+              {isPending ? 'Création…' : 'Créer une transaction'}
             </button>
           </form>
         </>
@@ -299,18 +299,18 @@ function ExchangeRateCard({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-sm font-medium text-slate-500">
-            Current company rate
+            Taux en vigueur
           </p>
 
           {isLoading ? (
             <p className="mt-2 text-sm text-slate-600">
-              Loading current exchange rate.
+              Chargement du taux de change.
             </p>
           ) : null}
 
           {isError ? (
             <p className="mt-2 text-sm text-red-700">
-              Unable to load the current exchange rate.
+              Impossible de charger le taux de change.
             </p>
           ) : null}
 
@@ -320,7 +320,7 @@ function ExchangeRateCard({
                 5000 FCFA = {formatExchangeRate(exchangeRate.rate)} GNF
               </p>
               <p className="mt-1 text-sm text-slate-600">
-                Last updated: {formatDate(exchangeRate.updatedAt)}
+                Dernière mise à jour {formatDate(exchangeRate.updatedAt)}
               </p>
             </>
           ) : null}
@@ -338,7 +338,7 @@ function ExchangeRateCard({
           onClick={onRefresh}
           type="button"
         >
-          {isFetching ? 'Refreshing' : 'Refresh rate'}
+          {isFetching ? 'Actualisation…' : 'Actualiser le taux'}
         </button>
       </div>
     </div>
@@ -442,7 +442,7 @@ function getErrorMessage(error: unknown): string | null {
     return error.message
   }
 
-  return 'Unable to create transaction. Please try again.'
+  return 'Impossible de créer la transaction. Réessayez.'
 }
 
 function formatDate(value: string) {

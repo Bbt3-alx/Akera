@@ -1,3 +1,4 @@
+import { getTransactionStatusLabel } from '../viewModel.ts'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
@@ -41,17 +42,17 @@ export function TransactionDetailsPage() {
       membership.status === 'active',
   )
   const isPartnerView = activeMembership?.role === 'partner'
-  const activeCompanyName = activeMembership?.companyName ?? 'Current company'
+  const activeCompanyName = activeMembership?.companyName ?? 'Entreprise active'
 
   return (
     <section className="space-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-slate-950">
-            Transaction details
+            Détails de la transaction
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Review the full transaction record for this company.
+            Consultez le détail des montants et l’historique de cette transaction.
           </p>
         </div>
 
@@ -59,31 +60,31 @@ export function TransactionDetailsPage() {
           className="inline-flex h-10 w-full items-center justify-center rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto"
           to="/app/transactions"
         >
-          Back to list
+          Retour à la liste
         </Link>
       </div>
 
       {!decodedTransactionCode ? (
-        <StateMessage title="Missing transaction code">
-          This route does not include a transaction code.
+        <StateMessage title="Code de transaction manquant">
+          Le lien ne contient aucun code de transaction.
         </StateMessage>
       ) : null}
 
       {decodedTransactionCode && isLoading ? (
-        <StateMessage title="Loading transaction">
-          Fetching {decodedTransactionCode}.
+        <StateMessage title="Chargement de la transaction">
+          Recherche de la transaction {decodedTransactionCode}.
         </StateMessage>
       ) : null}
 
       {decodedTransactionCode && isError ? (
-        <StateMessage title="Unable to load transaction">
+        <StateMessage title="Impossible de charger la transaction">
           {getErrorMessage(error)}
         </StateMessage>
       ) : null}
 
       {decodedTransactionCode && !isLoading && !isError && !data ? (
-        <StateMessage title="Transaction not found">
-          No transaction was returned for {decodedTransactionCode}.
+        <StateMessage title="Transaction introuvable">
+          Aucune transaction pour le code {decodedTransactionCode}.
         </StateMessage>
       ) : null}
 
@@ -112,64 +113,64 @@ export function TransactionDetailsPage() {
 
           <dl className="grid gap-px bg-slate-100 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <DetailItem
-              label={isPartnerView ? 'Company' : 'Partner'}
+              label={isPartnerView ? 'Entreprise' : 'Partenaire'}
               value={
                 isPartnerView ? activeCompanyName : getPartnerName(data.partner)
               }
             />
             {!isPartnerView ? (
               <DetailItem
-                label="Partner email"
-                value={data.partner?.email || 'Not available'}
+                label="Adresse e-mail du partenaire"
+                value={data.partner?.email || 'Indisponible'}
               />
             ) : null}
-            <DetailItem label="Beneficiary" value={data.beneficiaryName} />
+            <DetailItem label="Bénéficiaire" value={data.beneficiaryName} />
             <DetailItem
-              label="Transaction code"
+              label="Code de transaction"
               value={data.transactionCode}
             />
             <DetailItem
-              label="Input amount"
+              label="Montant saisi"
               value={formatAmount(data.inputAmount, data.inputCurrency)}
             />
             <DetailItem
-              label="Partner amount"
+              label="Montant du partenaire"
               value={formatAmount(data.partnerAmount, data.partnerCurrency)}
             />
             <DetailItem
-              label="Company amount"
+              label="Montant de l’entreprise"
               value={formatAmount(data.companyAmount, data.companyCurrency)}
             />
             {typeof data.exchangeRate === 'number' ? (
               <DetailItem
-                label="Exchange rate"
+                label="Taux de change"
                 value={formatExchangeRate(data.exchangeRate)}
               />
             ) : null}
-            <DetailItem label="Created at" value={formatDate(data.createdAt)} />
+            <DetailItem label="Créée le" value={formatDate(data.createdAt)} />
             {data.processedAt ? (
               <DetailItem
-                label="Processed at"
+                label="Traitée le"
                 value={formatDate(data.processedAt)}
               />
             ) : null}
             {data.canceledAt ? (
               <DetailItem
-                label="Canceled at"
+                label="Annulée le"
                 value={formatDate(data.canceledAt)}
               />
             ) : null}
             {data.cancelReason ? (
-              <DetailItem label="Cancel reason" value={data.cancelReason} />
+              <DetailItem label="Motif d’annulation" value={data.cancelReason} />
             ) : null}
             {data.reversedAt ? (
               <DetailItem
-                label="Reversed at"
+                label="Contrepassée le"
                 value={formatDate(data.reversedAt)}
               />
             ) : null}
             {data.reversedReason ? (
-              <DetailItem label="Reversal reason" value={data.reversedReason} />
+              <DetailItem label="Motif de contrepassation" value={data.reversedReason} />
             ) : null}
             {data.description ? (
               <DetailItem
@@ -180,7 +181,7 @@ export function TransactionDetailsPage() {
             ) : null}
             <DetailItem
               className="sm:col-span-2 lg:col-span-3"
-              label="Transaction ID"
+              label="Identifiant de transaction"
               value={data.id || data._id}
             />
           </dl>
@@ -227,13 +228,13 @@ function StatusBadge({ status }: { status: TransactionStatus }) {
         STATUS_STYLES[status],
       ].join(' ')}
     >
-      {status}
+      {getTransactionStatusLabel(status)}
     </span>
   )
 }
 
 function getPartnerName(partner?: { name: string } | null) {
-  return partner?.name || 'Unknown partner'
+  return partner?.name || 'Partenaire inconnu'
 }
 
 function formatAmount(amount: number, currency: TransactionCurrency) {
@@ -258,5 +259,5 @@ function formatDate(value: string) {
 function getErrorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
-    : 'Check your connection and try again.'
+    : 'Vérifiez votre connexion et réessayez.'
 }

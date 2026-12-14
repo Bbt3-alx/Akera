@@ -313,7 +313,7 @@ export function getRemoteAgentDashboardQuickActions({
   if (role === 'manager') {
     return [
       {
-        label: 'Créer un paiement agent',
+        label: 'Créer un ordre de paiement',
         to: '/app/remote-agent-payout?tab=create-payout',
       },
       {

@@ -89,9 +89,9 @@ describe('DashboardPage API error state', () => {
   it('shows a clear French connectivity error instead of staying on loading', () => {
     const html = renderToString(<DashboardPage />)
 
-    expect(html).toContain('Unable to load dashboard')
+    expect(html).toContain('Impossible de charger le tableau de bord')
     expect(html).toContain(DASHBOARD_CONNECTIVITY_ERROR_MESSAGE)
-    expect(html).not.toContain('Loading dashboard')
+    expect(html).not.toContain('Chargement du tableau de bord')
     expect(html).not.toContain('Fetching your company dashboard')
   })
 
@@ -160,7 +160,7 @@ describe('DashboardPage API error state', () => {
       </MemoryRouter>,
     )
 
-    expect(html).toContain('Dashboard correspondants')
+    expect(html).toContain('Tableau de bord des correspondants')
     expect(html).toContain('Mon solde détenu pour l’entreprise')
     expect(html).toContain('Mes transactions en attente')
     expect(html).toContain('Mes transactions payées')
@@ -168,8 +168,8 @@ describe('DashboardPage API error state', () => {
     expect(html).toContain('Mes retraits confirmés')
     expect(html).toContain('Créer une transaction')
     expect(html).toContain('Configurer mon PIN')
-    expect(html).not.toContain('My transactions with this company')
-    expect(html).not.toContain('New transaction')
+    expect(html).not.toContain('Mes transactions avec cette entreprise')
+    expect(html).not.toContain('Nouvelle transaction')
   })
 })
 

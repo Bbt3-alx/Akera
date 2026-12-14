@@ -36,7 +36,7 @@ export function CompanySwitcher() {
           className="block text-xs font-medium uppercase text-slate-500"
           htmlFor="company-switcher"
         >
-          Company
+          Entreprise
         </label>
         <select
           className="mt-1 w-full min-w-0 rounded border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10 sm:min-w-56"
@@ -54,7 +54,7 @@ export function CompanySwitcher() {
           className="mt-2 inline-flex text-xs font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-950 hover:decoration-slate-700"
           to="/app/companies/new"
         >
-          Create company
+          Créer une entreprise
         </Link>
       </div>
     )
@@ -63,16 +63,16 @@ export function CompanySwitcher() {
   return (
     <div className="w-full min-w-0 sm:w-auto">
       <div className="text-xs font-medium uppercase text-slate-500">
-        Company
+        Entreprise
       </div>
       <div className="mt-1 truncate text-sm font-medium text-slate-900">
-        {activeMembership?.companyName ?? 'No company selected'}
+        {activeMembership?.companyName ?? 'Aucune entreprise sélectionnée'}
       </div>
       <Link
         className="mt-2 inline-flex text-xs font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-950 hover:decoration-slate-700"
         to="/app/companies/new"
       >
-        Create company
+        Créer une entreprise
       </Link>
     </div>
   )

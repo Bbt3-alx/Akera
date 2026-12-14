@@ -179,7 +179,7 @@ describe('CorrespondentCollectionPage', () => {
     expect(html).toContain('000 FCFA')
     expect(html).toContain('Aperçu de conversion')
     expect(html).toContain('Montant saisi')
-    expect(html).toContain('Montant saisi comme')
+    expect(html).toContain('Nature du montant')
     expect(html).toContain('Devise saisie')
     expect(html).not.toContain('Taux utilisé')
     expect(html).not.toContain('Base du taux')
@@ -190,8 +190,8 @@ describe('CorrespondentCollectionPage', () => {
     const html = renderPage()
 
     expectInOrder(html, [
-      'Nom bénéficiaire',
-      'Téléphone bénéficiaire',
+      'Nom du bénéficiaire',
+      'Téléphone du bénéficiaire',
       'Montant saisi',
       'Aperçu de conversion',
       'Taux actuel',
@@ -219,7 +219,7 @@ describe('CorrespondentCollectionPage', () => {
 
     const html = renderPage()
 
-    expect(html).toContain('Montant saisi comme')
+    expect(html).toContain('Nature du montant')
     expect(html).toContain('Devise compte')
     expect(html).toContain('Devise entreprise')
     expect(html).toContain('Devise saisie')
@@ -343,7 +343,7 @@ describe('CorrespondentCollectionPage', () => {
           <CorrespondentCollectionPage />
         </MemoryRouter>,
       ))
-      const code = container.querySelector<HTMLInputElement>('#code-transaction')!
+      const code = container.querySelector<HTMLInputElement>('#code-de-transaction')!
       if (tab === 'pay-by-code') {
         await enter(code, first.transactionCode)
         await click('Rechercher')
@@ -400,7 +400,7 @@ describe('CorrespondentCollectionPage', () => {
     ])
     expect(html).toContain('Taux utilisé')
     expect(html).toContain(
-      'Bénéficiaire payé. Le solde du correspondant n’a pas été modifié à nouveau.',
+      'Paiement confirmé. Le solde du correspondant reste inchangé.',
     )
     expect(html).not.toContain('Confirmer le paiement')
     expect(html).toContain('Télécharger le reçu')
@@ -430,9 +430,9 @@ describe('CorrespondentCollectionPage', () => {
     )
 
     expect(html).toContain(
-      'Retrait créé. Le solde sera vérifié et débité uniquement à la confirmation.',
+      'Demande de retrait enregistrée. Le solde sera vérifié de nouveau et débité à la confirmation.',
     )
-    expect(html).toContain('Référence retrait')
+    expect(html).toContain('Référence du retrait')
     expect(html).toContain('CDL-260627-ABCD')
     expect(html).toContain('Correspondant')
     expect(html).toContain('Kalil Diallo')

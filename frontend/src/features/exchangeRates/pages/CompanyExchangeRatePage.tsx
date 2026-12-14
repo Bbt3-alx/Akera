@@ -15,8 +15,8 @@ import type { CompanyExchangeRate } from '../types.ts'
 
 const exchangeRateSchema = z.object({
   rate: z
-    .number({ error: 'Rate is required' })
-    .refine(isValidRate, 'Rate must be positive and within the safe numeric range'),
+    .number({ error: 'Saisissez le taux de change.' })
+    .refine(isValidRate, 'Saisissez un taux positif dans la plage autorisée.'),
 })
 
 type ExchangeRateFormValues = z.infer<typeof exchangeRateSchema>
@@ -61,7 +61,7 @@ export function CompanyExchangeRatePage() {
       })
 
       reset({ rate: updatedRate.rate })
-      setSuccessMessage('Exchange rate updated.')
+      setSuccessMessage('Taux de change mis à jour.')
     } catch {
       return
     }
@@ -69,32 +69,32 @@ export function CompanyExchangeRatePage() {
 
   if (isCheckingAccess) {
     return (
-      <StateMessage title="Checking access">
-        Confirming your selected company membership.
+      <StateMessage title="Vérification des accès">
+        Vérification de vos droits dans l’entreprise.
       </StateMessage>
     )
   }
 
   if (meQuery.isError) {
     return (
-      <StateMessage title="Unable to confirm access">
-        {getErrorMessage(meQuery.error) ?? 'Refresh the page and try again.'}
+      <StateMessage title="Impossible de vérifier vos droits">
+        {getErrorMessage(meQuery.error) ?? 'Actualisez la page et réessayez.'}
       </StateMessage>
     )
   }
 
   if (!activeCompanyId) {
     return (
-      <StateMessage title="No company selected">
-        Select a company before configuring exchange rates.
+      <StateMessage title="Aucune entreprise sélectionnée">
+        Sélectionnez une entreprise pour configurer le taux de change.
       </StateMessage>
     )
   }
 
   if (!isManager) {
     return (
-      <StateMessage title="Only managers can configure exchange rates.">
-        Your active company role cannot update this company rate.
+      <StateMessage title="Seuls les gestionnaires peuvent configurer le taux de change.">
+        Votre rôle ne permet pas de modifier ce taux.
       </StateMessage>
     )
   }
@@ -103,24 +103,24 @@ export function CompanyExchangeRatePage() {
     <section className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-950">
-          Exchange rate
+          Taux de change
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-600">
-          Configure the company conversion rate used for partner transactions.
+          Définissez le taux appliqué aux transactions des partenaires.
         </p>
       </div>
 
       <div className="rounded border border-slate-200 bg-white p-4 shadow-sm">
         {exchangeRateQuery.isLoading ? (
-          <RateSummaryState title="Loading exchange rate">
-            Fetching the current company rate.
+          <RateSummaryState title="Chargement du taux">
+            Consultation du taux en vigueur.
           </RateSummaryState>
         ) : null}
 
         {exchangeRateQuery.isError ? (
-          <RateSummaryState title="Unable to load exchange rate">
+          <RateSummaryState title="Impossible de charger le taux de change">
             {getErrorMessage(exchangeRateQuery.error) ??
-              'Check your connection and try again.'}
+              'Vérifiez votre connexion et réessayez.'}
           </RateSummaryState>
         ) : null}
 
@@ -128,8 +128,8 @@ export function CompanyExchangeRatePage() {
           currentExchangeRate ? (
             <RateSummary exchangeRate={currentExchangeRate} />
           ) : (
-            <RateSummaryState title="No exchange rate configured yet.">
-              Create a company rate before partners submit transactions.
+            <RateSummaryState title="Aucun taux de change configuré.">
+              Définissez un taux avant la première transaction.
             </RateSummaryState>
           )
         ) : null}
@@ -141,7 +141,7 @@ export function CompanyExchangeRatePage() {
       >
         <FormField
           error={errors.rate?.message}
-          label="GNF value for 5000 FCFA"
+          label="Montant en GNF pour 5 000 FCFA"
           registration={register('rate', {
             setValueAs: toOptionalNumber,
           })}
@@ -165,7 +165,7 @@ export function CompanyExchangeRatePage() {
           disabled={isSaving}
           type="submit"
         >
-          {isSaving ? 'Saving rate' : 'Save rate'}
+          {isSaving ? 'Enregistrement…' : 'Enregistrer le taux'}
         </button>
       </form>
     </section>
@@ -179,12 +179,12 @@ type RateSummaryProps = {
 function RateSummary({ exchangeRate }: RateSummaryProps) {
   return (
     <div>
-      <p className="text-sm font-medium text-slate-500">Current rate</p>
+      <p className="text-sm font-medium text-slate-500">Taux actuel</p>
       <p className="mt-2 text-2xl font-semibold text-slate-950">
         5000 FCFA = {formatExchangeRate(exchangeRate.rate)} GNF
       </p>
       <p className="mt-2 text-sm text-slate-600">
-        Last updated: {formatDate(exchangeRate.updatedAt)}
+        Dernière mise à jour {formatDate(exchangeRate.updatedAt)}
       </p>
     </div>
   )
@@ -276,5 +276,5 @@ function getErrorMessage(error: unknown): string | null {
     return error.message
   }
 
-  return 'Please try again.'
+  return 'Veuillez réessayer.'
 }

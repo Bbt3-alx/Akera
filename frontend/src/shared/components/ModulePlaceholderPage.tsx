@@ -4,7 +4,7 @@ type ModulePlaceholderPageProps = {
 }
 
 export function ModulePlaceholderPage({
-  description = 'This workspace area is not available yet.',
+  description = 'Ce module n’est pas encore disponible.',
   title,
 }: ModulePlaceholderPageProps) {
   return (

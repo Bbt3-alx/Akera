@@ -69,18 +69,18 @@ describe('audit timeline view model', () => {
     }
 
     expect(getMetadataChips(log)).toEqual([
-      'Status: Completed',
-      'Amount: 25,000 FCFA',
-      'Reason: cash pickup',
+      'Statut: Effectuée',
+      'Montant: 25,000 FCFA',
+      'Motif: cash pickup',
     ])
     expect(getDetailEntries(log.details)).toEqual([
-      ['Amount', '25,000 FCFA'],
-      ['Nested', 'Status: Paid, Receipt number: RCT-001'],
-      ['Reason', 'cash pickup'],
-      ['Status', 'Completed'],
+      ['Montant', '25,000 FCFA'],
+      ['Nested', 'Statut: Payé, Numéro de reçu: RCT-001'],
+      ['Motif', 'cash pickup'],
+      ['Statut', 'Effectuée'],
     ])
     expect(getDetailEntries(log.changes)).toEqual([
-      ['Status', 'Pending -> Completed'],
+      ['Statut', 'En attente -> Effectuée'],
     ])
   })
 })

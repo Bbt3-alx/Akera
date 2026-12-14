@@ -27,8 +27,8 @@ export function ModuleGate({ children, moduleName }: ModuleGateProps) {
   if (isLoading) {
     return (
       <ModulePlaceholderPage
-        description="Checking the active company modules."
-        title="Loading module"
+        description="Vérification des modules de l’entreprise."
+        title="Chargement du module"
       />
     )
   }
@@ -36,8 +36,8 @@ export function ModuleGate({ children, moduleName }: ModuleGateProps) {
   if (!activeCompanyId || !hasCompanyModule(enabledModules, moduleName)) {
     return (
       <ModulePlaceholderPage
-        description="This module is not enabled for the active company."
-        title="Module unavailable"
+        description="Ce module n’est pas activé pour cette entreprise."
+        title="Module indisponible"
       />
     )
   }

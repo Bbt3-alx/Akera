@@ -28,7 +28,7 @@ export function CancelTransactionButton({
   )
   const isCheckingAccess = Boolean(activeCompanyId) && isMeLoading
   const isManager = activeMembership?.role === 'manager'
-  const partnerName = transaction.partner?.name || 'Unknown partner'
+  const partnerName = transaction.partner?.name || 'Partenaire inconnu'
   const trimmedReason = reason.trim()
   const remainingCharacters = MAX_REASON_LENGTH - reason.length
   const isReasonTooLong = reason.length > MAX_REASON_LENGTH
@@ -75,7 +75,7 @@ export function CancelTransactionButton({
         onSuccess: () => {
           setIsConfirming(false)
           setSuccessReason(trimmedReason || null)
-          setSuccessMessage('Transaction canceled')
+          setSuccessMessage('Transaction annulée')
         },
       },
     )
@@ -101,10 +101,10 @@ export function CancelTransactionButton({
           type="button"
         >
           {isCheckingAccess
-            ? 'Checking access'
+            ? 'Vérification des accès'
             : isCancellationPending
-              ? 'Canceling'
-              : 'Cancel'}
+              ? 'Annulation en cours…'
+              : 'Annuler'}
         </button>
       ) : null}
 
@@ -118,17 +118,17 @@ export function CancelTransactionButton({
             className="text-sm font-semibold text-slate-950"
             id={dialogTitleId}
           >
-            Confirm cancellation
+            Confirmer l’annulation
           </h3>
           <dl className="mt-3 space-y-2">
             <ConfirmDetail label="Code" value={transaction.transactionCode} />
-            <ConfirmDetail label="Partner" value={partnerName} />
+            <ConfirmDetail label="Partenaire" value={partnerName} />
             <ConfirmDetail
-              label="Beneficiary"
+              label="Bénéficiaire"
               value={transaction.beneficiaryName}
             />
             <ConfirmDetail
-              label="Amount"
+              label="Montant"
               value={formatAmount(
                 transaction.companyAmount,
                 transaction.companyCurrency,
@@ -137,12 +137,12 @@ export function CancelTransactionButton({
           </dl>
 
           <label className="mt-4 flex flex-col gap-1 text-sm font-medium text-slate-700">
-            Reason
+            Motif
             <textarea
               className="min-h-24 rounded border border-rose-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-rose-400 focus:ring-2 focus:ring-rose-100"
               maxLength={MAX_REASON_LENGTH}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="Optional"
+              placeholder="Facultatif"
               value={reason}
             />
           </label>
@@ -152,7 +152,7 @@ export function CancelTransactionButton({
               isReasonTooLong ? 'text-rose-700' : 'text-slate-500',
             ].join(' ')}
           >
-            {Math.max(remainingCharacters, 0)} characters remaining
+            {Math.max(remainingCharacters, 0)} caractères restants
           </p>
 
           {errorMessage ? (
@@ -168,7 +168,7 @@ export function CancelTransactionButton({
               onClick={handleCancelConfirmation}
               type="button"
             >
-              Keep transaction
+              Conserver la transaction
             </button>
             <button
               className="h-9 rounded bg-rose-700 px-3 text-sm font-medium text-white transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-60"
@@ -176,7 +176,7 @@ export function CancelTransactionButton({
               onClick={handleConfirm}
               type="button"
             >
-              {isCancellationPending ? 'Canceling' : 'Confirm cancel'}
+              {isCancellationPending ? 'Annulation en cours…' : 'Confirmer l’annulation'}
             </button>
           </div>
         </div>
@@ -185,7 +185,7 @@ export function CancelTransactionButton({
       {successMessage ? (
         <div className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 sm:text-left">
           <p className="font-medium">{successMessage}</p>
-          {successReason ? <p className="mt-1">Reason: {successReason}</p> : null}
+          {successReason ? <p className="mt-1">Motif {successReason}</p> : null}
         </div>
       ) : null}
     </div>
@@ -217,5 +217,5 @@ function formatAmount(amount: number, currency: TransactionCurrency) {
 function getErrorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
-    : 'Cancellation failed. Try again or contact support.'
+    : 'Échec de l’annulation. Réessayez ou contactez l’assistance.'
 }

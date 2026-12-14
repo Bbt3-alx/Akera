@@ -34,7 +34,7 @@ export function ReverseTransactionButton({
   )
   const isCheckingAccess = Boolean(activeCompanyId) && isMeLoading
   const isManager = activeMembership?.role === 'manager'
-  const partnerName = transaction.partner?.name || 'Unknown partner'
+  const partnerName = transaction.partner?.name || 'Partenaire inconnu'
   const trimmedReason = reason.trim()
   const trimmedPin = transactionPin.trim()
   const remainingCharacters = MAX_REASON_LENGTH - reason.length
@@ -89,7 +89,7 @@ export function ReverseTransactionButton({
         onSuccess: () => {
           setIsConfirming(false)
           setReason('')
-          setSuccessMessage('Transaction reversed')
+          setSuccessMessage('Transaction contrepassée')
         },
         onSettled: () => {
           setTransactionPin('')
@@ -119,10 +119,10 @@ export function ReverseTransactionButton({
           type="button"
         >
           {isCheckingAccess
-            ? 'Checking access'
+            ? 'Vérification des accès'
             : isReversalPending
-              ? 'Reversing'
-              : 'Reverse'}
+              ? 'Contrepassation en cours…'
+              : 'Contrepasser'}
         </button>
       ) : null}
 
@@ -136,21 +136,20 @@ export function ReverseTransactionButton({
             className="text-sm font-semibold text-slate-950"
             id={dialogTitleId}
           >
-            Confirm reversal
+            Confirmer la contrepassation
           </h3>
           <p className="mt-2 text-sm text-purple-900">
-            Reversal is a sensitive financial action. Confirm the transaction
-            details and enter your transaction PIN to continue.
+            La contrepassation inverse les écritures de la transaction. Vérifiez les montants et saisissez votre PIN pour confirmer.
           </p>
           <dl className="mt-3 space-y-2">
             <ConfirmDetail label="Code" value={transaction.transactionCode} />
-            <ConfirmDetail label="Partner" value={partnerName} />
+            <ConfirmDetail label="Partenaire" value={partnerName} />
             <ConfirmDetail
-              label="Beneficiary"
+              label="Bénéficiaire"
               value={transaction.beneficiaryName}
             />
             <ConfirmDetail
-              label="Amount"
+              label="Montant"
               value={formatAmount(
                 transaction.companyAmount,
                 transaction.companyCurrency,
@@ -159,7 +158,7 @@ export function ReverseTransactionButton({
           </dl>
 
           <label className="mt-4 flex flex-col gap-1 text-sm font-medium text-slate-700">
-            Transaction PIN
+            PIN de transaction
             <input
               autoComplete="off"
               className="h-10 rounded border border-purple-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
@@ -171,12 +170,12 @@ export function ReverseTransactionButton({
           </label>
 
           <label className="mt-4 flex flex-col gap-1 text-sm font-medium text-slate-700">
-            Reason
+            Motif
             <textarea
               className="min-h-24 rounded border border-purple-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
               maxLength={MAX_REASON_LENGTH}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="Optional"
+              placeholder="Facultatif"
               value={reason}
             />
           </label>
@@ -186,7 +185,7 @@ export function ReverseTransactionButton({
               isReasonTooLong ? 'text-rose-700' : 'text-slate-500',
             ].join(' ')}
           >
-            {Math.max(remainingCharacters, 0)} characters remaining
+            {Math.max(remainingCharacters, 0)} caractères restants
           </p>
 
           {errorMessage ? (
@@ -199,7 +198,7 @@ export function ReverseTransactionButton({
                     className="underline decoration-rose-400 underline-offset-2 hover:text-rose-900"
                     to="/app/security/transaction-pin"
                   >
-                    Set transaction PIN
+                    Configurer le PIN de transaction
                   </Link>
                 </>
               ) : null}
@@ -213,7 +212,7 @@ export function ReverseTransactionButton({
               onClick={handleCancelConfirmation}
               type="button"
             >
-              Keep transaction
+              Conserver la transaction
             </button>
             <button
               className="h-9 rounded bg-purple-700 px-3 text-sm font-medium text-white transition hover:bg-purple-800 disabled:cursor-not-allowed disabled:opacity-60"
@@ -221,7 +220,7 @@ export function ReverseTransactionButton({
               onClick={handleConfirm}
               type="button"
             >
-              {isReversalPending ? 'Reversing' : 'Confirm reverse'}
+              {isReversalPending ? 'Contrepassation en cours…' : 'Confirmer la contrepassation'}
             </button>
           </div>
         </div>
@@ -260,12 +259,12 @@ function formatAmount(amount: number, currency: TransactionCurrency) {
 
 function getErrorMessage(error: unknown) {
   if (isPinNotConfiguredError(error)) {
-    return 'Transaction PIN is not configured.'
+    return 'Le PIN de transaction n’est pas configuré.'
   }
 
   return error instanceof Error
     ? error.message
-    : 'Reversal failed. Try again or contact support.'
+    : 'Échec de la contrepassation. Réessayez ou contactez l’assistance.'
 }
 
 function isPinNotConfiguredError(error: unknown): boolean {

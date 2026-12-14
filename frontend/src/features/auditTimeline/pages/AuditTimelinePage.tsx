@@ -52,16 +52,16 @@ export function AuditTimelinePage() {
   }
 
   if (meQuery.isLoading) {
-    return <InlineState title="Checking audit access" />
+    return <InlineState title="Vérification des droits d’audit" />
   }
 
   if (!activeCompanyId) {
-    return <InlineState title="Select a company to view audit activity." />
+    return <InlineState title="Sélectionnez une entreprise pour consulter le journal." />
   }
 
   if (!isManager) {
     return (
-      <InlineState title="Audit timeline unavailable for this membership." />
+      <InlineState title="Votre rôle ne donne pas accès au journal d’audit." />
     )
   }
 
@@ -70,10 +70,10 @@ export function AuditTimelinePage() {
       <header className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-slate-950">
-            Audit timeline
+            Journal d’audit
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600">
-            Review manager-visible business audit events for the active company.
+            Consultez les événements de l’entreprise accessibles aux gestionnaires.
           </p>
         </div>
         <button
@@ -82,14 +82,14 @@ export function AuditTimelinePage() {
           onClick={() => void timelineQuery.refetch()}
           type="button"
         >
-          {timelineQuery.isFetching ? 'Refreshing' : 'Refresh'}
+          {timelineQuery.isFetching ? 'Actualisation…' : 'Actualiser'}
         </button>
       </header>
 
       <section className="grid gap-4 md:grid-cols-3">
-        <MetricCard label="Visible events" value={summary.total} />
-        <MetricCard label="Today" value={summary.today} />
-        <MetricCard label="Security events" value={summary.security} />
+        <MetricCard label="Événements affichés" value={summary.total} />
+        <MetricCard label="Aujourd’hui" value={summary.today} />
+        <MetricCard label="Événements de sécurité" value={summary.security} />
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -99,7 +99,7 @@ export function AuditTimelinePage() {
             onChange={(value) => updateFilter('action', value)}
             value={filters.action ?? ''}
           >
-            <option value="">All actions</option>
+            <option value="">Toutes les actions</option>
             {AUDIT_ACTION_OPTIONS.map((action) => (
               <option key={action} value={action}>
                 {getAuditActionLabel(action)}
@@ -107,44 +107,44 @@ export function AuditTimelinePage() {
             ))}
           </SelectFilter>
           <SelectFilter
-            label="Workflow"
+            label="Activité"
             onChange={(value) => updateFilter('collectionName', value)}
             value={filters.collectionName ?? ''}
           >
-            <option value="">All workflows</option>
+            <option value="">Toutes les activités</option>
             {AUDIT_COLLECTION_OPTIONS.map((collectionName) => (
               <option key={collectionName} value={collectionName}>
-                {collectionName}
+                {getCategoryLabel(collectionName)}
               </option>
             ))}
           </SelectFilter>
           <TextFilter
-            label="From"
+            label="Du"
             onChange={(value) => updateFilter('from', value)}
             type="date"
             value={filters.from ?? ''}
           />
           <TextFilter
-            label="To"
+            label="Au"
             onChange={(value) => updateFilter('to', value)}
             type="date"
             value={filters.to ?? ''}
           />
           <TextFilter
-            label="Search"
+            label="Rechercher"
             onChange={(value) => updateFilter('search', value)}
-            placeholder="Reference code"
+            placeholder="Code de référence"
             value={filters.search ?? ''}
           />
         </div>
       </section>
 
       {timelineQuery.isLoading ? (
-        <InlineState title="Loading audit activity" />
+        <InlineState title="Chargement du journal" />
       ) : timelineQuery.error ? (
-        <InlineState title="Unable to load audit activity" />
+        <InlineState title="Impossible de charger le journal" />
       ) : logs.length === 0 ? (
-        <InlineState title="No audit events found for the current filters." />
+        <InlineState title="Aucun événement ne correspond aux filtres." />
       ) : (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
           <section className="space-y-3">
@@ -196,7 +196,7 @@ function TimelineEventCard({
             {formatTimelineDate(log.occurredAt)}
           </div>
           <h2 className="mt-2 text-base font-semibold text-slate-950">
-            {log.actionLabel}
+            {getAuditActionLabel(log.action, log.actionLabel)}
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             {getActorDisplayName(log)}
@@ -208,7 +208,7 @@ function TimelineEventCard({
           onClick={onSelect}
           type="button"
         >
-          View details
+          Voir les détails
         </button>
       </div>
       <div className="mt-3 flex flex-wrap gap-2 text-xs">
@@ -233,26 +233,26 @@ function TimelineEventCard({
 
 function AuditDetailPanel({ log }: { log: AuditTimelineEvent | null }) {
   if (!log) {
-    return <InlineState title="Select an audit event to inspect details." />
+    return <InlineState title="Sélectionnez un événement pour consulter ses détails." />
   }
 
   return (
     <aside className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm xl:sticky xl:top-6 xl:self-start">
       <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-        Event details
+        Détails de l’événement
       </div>
       <h2 className="mt-2 text-lg font-semibold text-slate-950">
-        {log.actionLabel}
+        {getAuditActionLabel(log.action, log.actionLabel)}
       </h2>
       <dl className="mt-4 space-y-3 text-sm">
-        <DetailRow label="Reference" value={getTimelineReference(log)} />
-        <DetailRow label="Workflow" value={log.collectionName} />
-        <DetailRow label="Category" value={getCategoryLabel(log.category)} />
-        <DetailRow label="Actor" value={getActorDisplayName(log)} />
-        <DetailRow label="Occurred" value={formatTimelineDate(log.occurredAt)} />
+        <DetailRow label="Référence" value={getTimelineReference(log)} />
+        <DetailRow label="Activité" value={getCategoryLabel(log.collectionName)} />
+        <DetailRow label="Catégorie" value={getCategoryLabel(log.category)} />
+        <DetailRow label="Auteur" value={getActorDisplayName(log)} />
+        <DetailRow label="Date et heure" value={formatTimelineDate(log.occurredAt)} />
       </dl>
-      <DetailSection title="Metadata" value={log.details} />
-      <DetailSection title="Changes" value={log.changes} />
+      <DetailSection title="Métadonnées" value={log.details} />
+      <DetailSection title="Modifications" value={log.changes} />
     </aside>
   )
 }
@@ -270,7 +270,7 @@ function DetailSection({ title, value }: { title: string; value: unknown }) {
           ))}
         </dl>
       ) : (
-        <p className="mt-2 text-sm text-slate-500">No {title.toLowerCase()}.</p>
+        <p className="mt-2 text-sm text-slate-500">Non {title.toLowerCase()}.</p>
       )}
     </div>
   )

@@ -52,14 +52,14 @@ describe('ReconciliationPage', () => {
   it('renders summary cards, filters, and issue rows', () => {
     const html = renderToString(<ReconciliationPage />)
 
-    expect(html).toContain('Reconciliation')
-    expect(html).toContain('Open issues')
-    expect(html).toContain('Critical')
-    expect(html).toContain('Resolved')
-    expect(html).toContain('Run scan')
+    expect(html).toContain('Rapprochement')
+    expect(html).toContain('Écarts à traiter')
+    expect(html).toContain('Critique')
+    expect(html).toContain('Résolu')
+    expect(html).toContain('Lancer le contrôle')
     expect(html).toContain('TRX-001')
-    expect(html).toContain('Paid transaction missing receipt')
-    expect(html).toContain('Resolve')
+    expect(html).toContain('Transaction payée sans reçu')
+    expect(html).toContain('Résoudre')
   })
 
   it('shows first-scan empty state when no issues exist', () => {
@@ -76,8 +76,8 @@ describe('ReconciliationPage', () => {
 
     const html = renderToString(<ReconciliationPage />)
 
-    expect(html).toContain('No reconciliation issues found for the current filters.')
-    expect(html).toContain('Run scan')
+    expect(html).toContain('Aucun écart ne correspond aux filtres.')
+    expect(html).toContain('Lancer le contrôle')
   })
 })
 

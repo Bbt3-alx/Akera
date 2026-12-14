@@ -88,12 +88,65 @@ export function normalizeAuditTimelineFilters(
   return normalized
 }
 
-export function getAuditActionLabel(action: string): string {
-  return sentenceCase(action)
+const actionLabels = {
+  TRANSACTION_CREATE: 'Transaction créée',
+  TRANSACTION_PAY: 'Transaction payée',
+  TRANSACTION_CANCEL: 'Transaction annulée',
+  TRANSACTION_REVERSE: 'Transaction contrepassée',
+  COMPANY_CASH_DEPOSIT: 'Dépôt en caisse',
+  ACCOUNT_OPERATION_WITHDRAWAL_REQUEST: 'Retrait sur compte demandé',
+  ACCOUNT_OPERATION_CONFIRM: 'Mouvement de compte confirmé',
+  ACCOUNT_OPERATION_REJECT: 'Mouvement de compte refusé',
+  CORRESPONDENT_COLLECTION_CREATE: 'Transaction de correspondant créée',
+  CORRESPONDENT_COLLECTION_PAY: 'Bénéficiaire payé',
+  CORRESPONDENT_COLLECTION_CONFIRM: 'Transaction de correspondant confirmée',
+  CORRESPONDENT_COLLECTION_CANCEL: 'Transaction de correspondant annulée',
+  CORRESPONDENT_DELIVERY_CREATE: 'Retrait demandé au correspondant',
+  CORRESPONDENT_DELIVERY_CONFIRM: 'Retrait confirmé par le correspondant',
+  CORRESPONDENT_DELIVERY_CANCEL: 'Retrait auprès du correspondant annulé',
+  REMOTE_AGENT_PAYOUT_CREATE: 'Ordre de paiement créé',
+  REMOTE_AGENT_PAYOUT_PAY: 'Paiement effectué par un agent',
+  REMOTE_AGENT_PAYOUT_CANCEL: 'Ordre de paiement annulé',
+  REMOTE_AGENT_GROUP_CREATE: 'Groupe d’agents créé',
+  REMOTE_AGENT_GROUP_UPDATE: 'Groupe d’agents modifié',
+  REMOTE_AGENT_GROUP_MEMBER_ADD: 'Agent ajouté au groupe',
+  REMOTE_AGENT_GROUP_MEMBER_UPDATE: 'Accès de l’agent modifié',
+  SECURITY_TRANSACTION_PIN_SETUP: 'PIN de transaction configuré',
+  SECURITY_TRANSACTION_PIN_CHANGE: 'PIN de transaction modifié',
+  RECONCILIATION_SCAN: 'Contrôle de rapprochement',
+  RECONCILIATION_ISSUE_RESOLVE: 'Écart résolu',
+} satisfies Record<(typeof AUDIT_ACTION_OPTIONS)[number], string>
+
+const fieldLabels = new Map([
+  ['CompanyCashMovement', 'Mouvement de caisse'],
+  ['AccountOperation', 'Mouvement de compte'],
+  ['CorrespondentCollection', 'Transaction de correspondant'],
+  ['CorrespondentDelivery', 'Retrait de correspondant'],
+  ['RemoteAgentPayout', 'Paiement par agent distant'],
+  ['RemoteAgentGroup', 'Groupe d’agents'],
+  ['ReconciliationIssue', 'Écart de rapprochement'],
+  ['User', 'Utilisateur'],
+  ['security', 'Sécurité'],
+  ['status', 'Statut'],
+  ['amount', 'Montant'],
+  ['companyAmount', 'Montant de l’entreprise'],
+  ['inputAmount', 'Montant saisi'],
+  ['reason', 'Motif'],
+  ['receiptNumber', 'Numéro de reçu'],
+  ['currency', 'Devise'],
+  ['expectedAmount', 'Montant attendu'],
+  ['actualAmount', 'Montant constaté'],
+  ['difference', 'Écart'],
+])
+
+export function getAuditActionLabel(action: string, fallback?: string): string {
+  return Object.hasOwn(actionLabels, action)
+    ? actionLabels[action as keyof typeof actionLabels]
+    : fallback ?? sentenceCase(action)
 }
 
 export function getTimelineReference(log: AuditTimelineEvent): string {
-  return log.targetCode || log.targetId || 'No reference'
+  return log.targetCode || log.targetId || 'Sans référence'
 }
 
 export function formatTimelineDate(value: string): string {
@@ -104,7 +157,7 @@ export function formatTimelineDate(value: string): string {
 }
 
 export function getActorDisplayName(log: AuditTimelineEvent): string {
-  return log.actor.name || log.actor.email || 'Unknown actor'
+  return log.actor.name || log.actor.email || 'Auteur inconnu'
 }
 
 export function getDetailEntries(value: unknown): Array<[string, string]> {
@@ -122,7 +175,7 @@ export function getDetailEntries(value: unknown): Array<[string, string]> {
       return []
     }
 
-    return [[sentenceCase(key), formatDetailValue(key, nestedValue, record)]]
+    return [[getCategoryLabel(key), formatDetailValue(key, nestedValue, record)]]
   })
 }
 
@@ -140,12 +193,12 @@ export function getMetadataChips(log: AuditTimelineEvent): string[] {
       return []
     }
 
-    return [`${sentenceCase(key)}: ${formatDetailValue(key, value, details)}`]
+    return [`${getCategoryLabel(key)}: ${formatDetailValue(key, value, details)}`]
   }).slice(0, 4)
 }
 
 export function getCategoryLabel(category: string): string {
-  return sentenceCase(category)
+  return fieldLabels.get(category) ?? sentenceCase(category)
 }
 
 export function stringifyDetailValue(value: unknown): string {
@@ -158,11 +211,22 @@ export function stringifyDetailValue(value: unknown): string {
   }
 
   if (typeof value === 'boolean') {
-    return value ? 'Yes' : 'No'
+    return value ? 'Oui' : 'Non'
   }
 
   return JSON.stringify(value)
 }
+
+const auditStatusLabels = new Map([
+  ['pending', 'En attente'],
+  ['completed', 'Effectuée'],
+  ['paid', 'Payé'],
+  ['canceled', 'Annulée'],
+  ['confirmed', 'Confirmé'],
+  ['reversed', 'Contrepassée'],
+  ['resolved', 'Résolu'],
+  ['open', 'À traiter'],
+])
 
 function formatDetailValue(
   key: string,
@@ -176,7 +240,7 @@ function formatDetailValue(
   }
 
   if (isStatusKey(key) && typeof value === 'string') {
-    return sentenceCase(value)
+    return auditStatusLabels.get(value) ?? sentenceCase(value)
   }
 
   return stringifyReadableValue(value)
@@ -188,7 +252,7 @@ function stringifyReadableValue(value: unknown): string {
   }
 
   if (typeof value === 'boolean') {
-    return value ? 'Yes' : 'No'
+    return value ? 'Oui' : 'Non'
   }
 
   if (typeof value === 'number') {
@@ -225,7 +289,7 @@ function stringifyReadableValue(value: unknown): string {
       return []
     }
 
-    return `${sentenceCase(key)}: ${formatDetailValue(key, nestedValue, record)}`
+    return `${getCategoryLabel(key)}: ${formatDetailValue(key, nestedValue, record)}`
   })
 
   return entries.length > 0 ? entries.join(', ') : JSON.stringify(value)
@@ -269,7 +333,7 @@ function isObjectIdReferenceValue(value: unknown): boolean {
 
 function stringifyChangeEndpoint(value: unknown): string {
   if (typeof value === 'string') {
-    return sentenceCase(value)
+    return auditStatusLabels.get(value) ?? sentenceCase(value)
   }
 
   return stringifyReadableValue(value)

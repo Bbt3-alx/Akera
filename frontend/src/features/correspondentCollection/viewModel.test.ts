@@ -33,7 +33,7 @@ describe('correspondent collection view model', () => {
       'Vue d’ensemble',
       'Payer par code',
       'Transactions',
-      'Faire un retrait',
+      'Demander un retrait',
       'Retraits',
       'Modifications',
     ])
@@ -68,10 +68,10 @@ describe('correspondent collection view model', () => {
       'Fonds reçus par le correspondant, bénéficiaire pas encore payé.',
     )
     expect(getTransactionStatusMessage('paid')).toBe(
-      'Bénéficiaire payé. Le solde du correspondant n’a pas été modifié à nouveau.',
+      'Paiement confirmé. Le solde du correspondant reste inchangé.',
     )
     expect(getTransactionStatusMessage('confirmed')).toBe(
-      'Bénéficiaire payé. Le solde du correspondant n’a pas été modifié à nouveau.',
+      'Paiement confirmé. Le solde du correspondant reste inchangé.',
     )
     expect(getTransactionStatusMessage('canceled')).toBe(
       'Transaction annulée. L’effet sur le solde correspondant a été reversé.',
@@ -81,7 +81,7 @@ describe('correspondent collection view model', () => {
   it('keeps user-facing terminology free of backend collection and delivery wording', () => {
     const visibleText = Object.values(CORRESPONDENT_UI_TEXT).join(' ')
 
-    expect(visibleText).toContain('Transactions correspondantes')
+    expect(visibleText).toContain('Transactions et retraits')
     expect(visibleText).toContain('Confirmer le retrait')
     expect(visibleText).not.toMatch(/collecte|livraison|collection|delivery/i)
   })
@@ -307,7 +307,7 @@ describe('correspondent collection view model', () => {
         }),
       ),
     ).toBe(
-      'Aucun taux configuré. Contactez le manager avant de créer une transaction.',
+      'Aucun taux configuré. Contactez le gestionnaire avant de créer une transaction.',
     )
     expect(
       getCorrespondentErrorMessage(
@@ -330,7 +330,7 @@ describe('correspondent collection view model', () => {
     expect(
       getCorrespondentErrorMessage(
         new AppApiError({
-          message: 'Canceled',
+          message: 'Annulée',
           statusCode: 400,
           errorCode: 'CORRESPONDENT_COLLECTION_CANCELED',
         }),

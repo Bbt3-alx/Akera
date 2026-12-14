@@ -56,15 +56,15 @@ describe('AuditTimelinePage', () => {
   it('renders summary cards, filters, timeline cards, and selected detail panel', () => {
     const html = renderToString(<AuditTimelinePage />)
 
-    expect(html).toContain('Audit timeline')
-    expect(html).toContain('Visible events')
-    expect(html).toContain('Today')
-    expect(html).toContain('Security events')
-    expect(html).toContain('All actions')
-    expect(html).toContain('Transaction paid')
+    expect(html).toContain('Journal d’audit')
+    expect(html).toContain('Événements affichés')
+    expect(html).toContain('Aujourd’hui')
+    expect(html).toContain('Événements de sécurité')
+    expect(html).toContain('Toutes les actions')
+    expect(html).toContain('Transaction payée')
     expect(html).toContain('TRX-001')
-    expect(html).toContain('Event details')
-    expect(html).toContain('Status')
+    expect(html).toContain('Détails de l’événement')
+    expect(html).toContain('Statut')
     expect(html).not.toContain('<table')
   })
 
@@ -83,7 +83,7 @@ describe('AuditTimelinePage', () => {
 
     const html = renderToString(<AuditTimelinePage />)
 
-    expect(html).toContain('No audit events found for the current filters.')
+    expect(html).toContain('Aucun événement ne correspond aux filtres.')
   })
 
   it('blocks non-manager memberships', () => {
@@ -102,7 +102,7 @@ describe('AuditTimelinePage', () => {
 
     const html = renderToString(<AuditTimelinePage />)
 
-    expect(html).toContain('Audit timeline unavailable for this membership.')
+    expect(html).toContain('Votre rôle ne donne pas accès au journal d’audit.')
   })
 })
 

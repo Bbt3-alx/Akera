@@ -87,18 +87,18 @@ export function ReconciliationPage() {
       <header className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-slate-950">
-            Reconciliation
+            Rapprochement
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Detect unmatched financial records and track manager resolutions.
+            Identifiez les écarts entre opérations et écritures, puis suivez leur résolution.
           </p>
           <p className="mt-2 text-xs text-slate-500">
-            Last scan:{' '}
+            Dernier contrôle{' '}
             {scanMutation.data?.detectedAt
               ? formatDate(scanMutation.data.detectedAt)
               : lastDetectedAt
                 ? formatDate(lastDetectedAt)
-                : 'No scan yet'}
+                : 'Aucun contrôle effectué'}
           </p>
         </div>
         <button
@@ -107,24 +107,24 @@ export function ReconciliationPage() {
           onClick={runScan}
           type="button"
         >
-          {scanMutation.isPending ? 'Scanning...' : 'Run scan'}
+          {scanMutation.isPending ? 'Contrôle en cours…' : 'Lancer le contrôle'}
         </button>
       </header>
 
       <section className="grid gap-4 md:grid-cols-3">
-        <MetricCard label="Open issues" value={summary.open} />
-        <MetricCard label="Critical" value={summary.critical} tone="critical" />
-        <MetricCard label="Resolved" value={summary.resolved} tone="resolved" />
+        <MetricCard label="Écarts à traiter" value={summary.open} />
+        <MetricCard label="Critique" value={summary.critical} tone="critical" />
+        <MetricCard label="Résolu" value={summary.resolved} tone="resolved" />
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid gap-3 md:grid-cols-5">
           <SelectFilter
-            label="Status"
+            label="Statut"
             onChange={(value) => updateFilter('status', value)}
             value={filters.status ?? ''}
           >
-            <option value="">All statuses</option>
+            <option value="">Tous les statuts</option>
             {statusOptions.map((status) => (
               <option key={status} value={status}>
                 {getStatusLabel(status)}
@@ -132,11 +132,11 @@ export function ReconciliationPage() {
             ))}
           </SelectFilter>
           <SelectFilter
-            label="Severity"
+            label="Gravité"
             onChange={(value) => updateFilter('severity', value)}
             value={filters.severity ?? ''}
           >
-            <option value="">All severities</option>
+            <option value="">Tous les niveaux</option>
             {severityOptions.map((severity) => (
               <option key={severity} value={severity}>
                 {getSeverityLabel(severity)}
@@ -144,11 +144,11 @@ export function ReconciliationPage() {
             ))}
           </SelectFilter>
           <SelectFilter
-            label="Workflow"
+            label="Activité"
             onChange={(value) => updateFilter('workflowType', value)}
             value={filters.workflowType ?? ''}
           >
-            <option value="">All workflows</option>
+            <option value="">Toutes les activités</option>
             {workflowOptions.map((workflow) => (
               <option key={workflow} value={workflow}>
                 {getWorkflowTypeLabel(workflow)}
@@ -156,15 +156,15 @@ export function ReconciliationPage() {
             ))}
           </SelectFilter>
           <TextFilter
-            label="From"
+            label="Du"
             onChange={(value) => updateFilter('from', value)}
             type="date"
             value={filters.from ?? ''}
           />
           <TextFilter
-            label="Search"
+            label="Rechercher"
             onChange={(value) => updateFilter('search', value)}
-            placeholder="Reference code"
+            placeholder="Code de référence"
             value={filters.search ?? ''}
           />
         </div>
@@ -172,25 +172,25 @@ export function ReconciliationPage() {
 
       <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
         {issuesQuery.isLoading ? (
-          <InlineState title="Loading reconciliation issues" />
+          <InlineState title="Chargement des écarts" />
         ) : issuesQuery.error ? (
-          <InlineState title="Unable to load reconciliation issues" />
+          <InlineState title="Impossible de charger les écarts" />
         ) : issues.length === 0 ? (
-          <InlineState title="No reconciliation issues found for the current filters." />
+          <InlineState title="Aucun écart ne correspond aux filtres." />
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
               <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Severity</th>
-                  <th className="px-4 py-3">Workflow</th>
-                  <th className="px-4 py-3">Issue</th>
-                  <th className="px-4 py-3">Reference</th>
-                  <th className="px-4 py-3">Expected</th>
-                  <th className="px-4 py-3">Actual</th>
-                  <th className="px-4 py-3">Difference</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Detected</th>
+                  <th className="px-4 py-3">Gravité</th>
+                  <th className="px-4 py-3">Activité</th>
+                  <th className="px-4 py-3">Anomalie</th>
+                  <th className="px-4 py-3">Référence</th>
+                  <th className="px-4 py-3">Valeur attendue</th>
+                  <th className="px-4 py-3">Valeur constatée</th>
+                  <th className="px-4 py-3">Écart</th>
+                  <th className="px-4 py-3">Statut</th>
+                  <th className="px-4 py-3">Détection</th>
                   <th className="px-4 py-3">Actions</th>
                 </tr>
               </thead>
@@ -282,10 +282,10 @@ function IssueRow({
             onClick={() => onResolve(issue)}
             type="button"
           >
-            Resolve
+            Résoudre
           </button>
         ) : (
-          <span className="text-xs text-slate-500">Resolved</span>
+          <span className="text-xs text-slate-500">Résolu</span>
         )}
       </td>
     </tr>
@@ -325,10 +325,10 @@ function ResolvePanel({
       onSubmit={handleSubmit}
     >
       <h2 className="text-lg font-semibold text-slate-950">
-        Resolve {issue.referenceCode ?? issue.id}
+        Résoudre {issue.referenceCode ?? issue.id}
       </h2>
       <label className="mt-4 block text-sm font-medium text-slate-700">
-        Resolution note
+        Note de résolution
         <textarea
           className="mt-1 min-h-24 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           onChange={(event) => setNote(event.target.value)}
@@ -342,14 +342,14 @@ function ResolvePanel({
           disabled={isSaving}
           type="submit"
         >
-          Save resolution
+          Enregistrer la résolution
         </button>
         <button
           className="rounded border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
           onClick={onCancel}
           type="button"
         >
-          Cancel
+          Annuler
         </button>
       </div>
     </form>

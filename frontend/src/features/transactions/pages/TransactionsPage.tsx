@@ -11,15 +11,15 @@ import type {
   TransactionCurrency,
   TransactionStatus,
 } from '../types.ts'
-import { getTransactionsEmptyStateContent } from '../viewModel.ts'
+import { getTransactionsEmptyStateContent, getTransactionStatusLabel } from '../viewModel.ts'
 
 const STATUS_FILTERS = [
-  { label: 'All', value: 'all' },
-  { label: 'Pending', value: 'pending' },
-  { label: 'Processing', value: 'processing' },
-  { label: 'Completed', value: 'completed' },
-  { label: 'Canceled', value: 'canceled' },
-  { label: 'Reversed', value: 'reversed' },
+  { label: 'Tous', value: 'all' },
+  { label: 'En attente', value: 'pending' },
+  { label: 'En cours', value: 'processing' },
+  { label: 'Effectuée', value: 'completed' },
+  { label: 'Annulée', value: 'canceled' },
+  { label: 'Contrepassée', value: 'reversed' },
 ] as const
 
 const STATUS_STYLES: Record<TransactionStatus, string> = {
@@ -55,7 +55,7 @@ export function TransactionsPage() {
   )
   const isCheckingAccess = Boolean(activeCompanyId) && isMeLoading
   const isPartnerView = activeMembership?.role === 'partner'
-  const activeCompanyName = activeMembership?.companyName ?? 'Current company'
+  const activeCompanyName = activeMembership?.companyName ?? 'Entreprise active'
   const canCreateTransaction = activeMembership?.role === 'partner'
   const canSearchTransactions =
     activeMembership?.role === 'manager' ||
@@ -85,7 +85,7 @@ export function TransactionsPage() {
             Transactions
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Review recent company transactions and filter them by status.
+            Consultez les transactions de l’entreprise et filtrez-les par statut.
           </p>
         </div>
 
@@ -95,7 +95,7 @@ export function TransactionsPage() {
               className="inline-flex h-10 items-center justify-center rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800"
               to="/app/transactions/new"
             >
-              New transaction
+              Nouvelle transaction
             </Link>
           ) : null}
 
@@ -104,12 +104,12 @@ export function TransactionsPage() {
               className="inline-flex h-10 items-center justify-center rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
               to="/app/transactions/search"
             >
-              Search by code
+              Rechercher par code
             </Link>
           ) : null}
 
           <label className="flex w-full flex-col gap-1 text-sm font-medium text-slate-700 sm:w-auto">
-            Status
+            Statut
             <select
               className="h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-500 focus:ring-2 focus:ring-slate-200 sm:min-w-40"
               onChange={(event) =>
@@ -131,33 +131,33 @@ export function TransactionsPage() {
             onClick={() => void refetch()}
             type="button"
           >
-            {isFetching ? 'Refreshing' : 'Refresh'}
+            {isFetching ? 'Actualisation…' : 'Actualiser'}
           </button>
         </div>
       </div>
 
       <div className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-4 py-3 text-sm text-slate-600">
-          Showing up to 10 transactions
+          10 transactions au maximum
           {typeof totalTransactions === 'number'
             ? ` of ${totalTransactions}`
             : ''}
         </div>
 
         {isCheckingAccess || isLoading ? (
-          <StateMessage title="Loading transactions">
-            Fetching the latest company transactions.
+          <StateMessage title="Chargement des transactions">
+            Recherche des dernières transactions.
           </StateMessage>
         ) : null}
 
         {!isCheckingAccess && !canListTransactions ? (
-          <StateMessage title="Transactions unavailable">
-            Select an active company membership to view transactions.
+          <StateMessage title="Transactions indisponibles">
+            Sélectionnez une entreprise pour consulter ses transactions.
           </StateMessage>
         ) : null}
 
         {!isCheckingAccess && canListTransactions && isError ? (
-          <StateMessage title="Unable to load transactions">
+          <StateMessage title="Impossible de charger les transactions">
             {getErrorMessage(error)}
           </StateMessage>
         ) : null}
@@ -193,12 +193,12 @@ export function TransactionsPage() {
                 <tr>
                   <th className="px-4 py-3">Code</th>
                   <th className="px-4 py-3">
-                    {isPartnerView ? 'Company' : 'Partner'}
+                    {isPartnerView ? 'Entreprise' : 'Partenaire'}
                   </th>
-                  <th className="px-4 py-3">Beneficiary</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Created at</th>
+                  <th className="px-4 py-3">Bénéficiaire</th>
+                  <th className="px-4 py-3">Montant</th>
+                  <th className="px-4 py-3">Statut</th>
+                  <th className="px-4 py-3">Créée le</th>
                   <th className="px-4 py-3">Action</th>
                 </tr>
               </thead>
@@ -214,7 +214,7 @@ export function TransactionsPage() {
                     <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                       {isPartnerView
                         ? activeCompanyName
-                        : transaction.partner?.name || 'Unknown partner'}
+                        : transaction.partner?.name || 'Partenaire inconnu'}
                     </td>
                     <td className="max-w-64 break-words px-4 py-3 text-slate-700">
                       {transaction.beneficiaryName}
@@ -232,7 +232,7 @@ export function TransactionsPage() {
                           STATUS_STYLES[transaction.status],
                         ].join(' ')}
                       >
-                        {transaction.status}
+                        {getTransactionStatusLabel(transaction.status)}
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">
@@ -245,7 +245,7 @@ export function TransactionsPage() {
                           transaction.transactionCode,
                         )}`}
                       >
-                        View
+                        Consulter
                       </Link>
                     </td>
                   </tr>
@@ -295,5 +295,5 @@ function formatDate(value: string) {
 function getErrorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
-    : 'Check your connection and try again.'
+    : 'Vérifiez votre connexion et réessayez.'
 }

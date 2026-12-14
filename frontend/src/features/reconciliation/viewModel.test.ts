@@ -12,11 +12,11 @@ import {
 
 describe('reconciliation view model', () => {
   it('formats labels for known issue dimensions', () => {
-    expect(getSeverityLabel('critical')).toBe('Critical')
-    expect(getStatusLabel('resolved')).toBe('Resolved')
-    expect(getWorkflowTypeLabel('remote_agent_payout')).toBe('Remote agent payout')
+    expect(getSeverityLabel('critical')).toBe('Critique')
+    expect(getStatusLabel('resolved')).toBe('Résolu')
+    expect(getWorkflowTypeLabel('remote_agent_payout')).toBe('Paiement par agent distant')
     expect(getIssueTypeLabel('paid_transaction_missing_receipt')).toBe(
-      'Paid transaction missing receipt',
+      'Transaction payée sans reçu',
     )
   })
 
@@ -44,7 +44,7 @@ describe('reconciliation view model', () => {
   })
 
   it('requires a resolution note', () => {
-    expect(validateResolutionNote('')).toBe('Resolution note is required.')
+    expect(validateResolutionNote('')).toBe('La note de résolution est obligatoire.')
     expect(validateResolutionNote('  matched manually  ')).toBeNull()
   })
 })

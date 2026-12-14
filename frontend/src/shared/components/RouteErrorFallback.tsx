@@ -8,19 +8,19 @@ export function RouteErrorFallback() {
     <main className="min-h-screen bg-slate-50 px-4 py-10 text-slate-950 sm:px-6">
       <div className="mx-auto max-w-lg rounded border border-slate-200 bg-white p-6 text-center shadow-sm">
         <p className="text-sm font-medium uppercase text-slate-500">
-          Application error
+          Erreur de l’application
         </p>
         <h1 className="mt-3 text-2xl font-semibold text-slate-950">
-          Something went wrong.
+          Une erreur est survenue.
         </h1>
         <p className="mt-3 text-sm text-slate-600">
-          You can return to the dashboard and try again.
+          Revenez au tableau de bord et réessayez.
         </p>
         <Link
           className="mt-6 inline-flex h-10 items-center justify-center rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800"
           to="/app/dashboard"
         >
-          Return to dashboard
+          Retour au tableau de bord
         </Link>
 
         {detail ? (

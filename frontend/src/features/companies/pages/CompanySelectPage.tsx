@@ -1,3 +1,4 @@
+import { formatRole } from '../../auth/formatRole.ts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
@@ -293,16 +294,16 @@ function InvitationList({
                 {getCompanyName(invitation.company)}
               </h2>
               <dl className="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
-                <InvitationDetail label="Role" value={invitation.role} />
+                <InvitationDetail label="Rôle" value={formatRole(invitation.role)} />
                 {invitation.currency ? (
                   <InvitationDetail
-                    label="Currency"
+                    label="Devise"
                     value={invitation.currency}
                   />
                 ) : null}
                 {invitation.role === 'partner' ? (
                   <InvitationDetail
-                    label="Starting balance"
+                    label="Solde initial"
                     value={formatAmount(
                       invitation.startingBalance ?? 0,
                       invitation.currency,
@@ -310,7 +311,7 @@ function InvitationList({
                   />
                 ) : null}
                 <InvitationDetail
-                  label="Expires"
+                  label="Expiration"
                   value={formatDate(invitation.expiresAt)}
                 />
               </dl>
@@ -400,16 +401,6 @@ function formatDate(value: string) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date)
-}
-
-function formatRole(value: string) {
-  return (
-    {
-      manager: 'Gestionnaire',
-      employee: 'Employé',
-      partner: 'Partenaire',
-    }[value] ?? value
-  )
 }
 
 function formatStatus(value: string) {

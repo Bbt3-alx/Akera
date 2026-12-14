@@ -41,32 +41,32 @@ export function TransactionPinPage() {
 
   if (isCheckingAccess) {
     return (
-      <StateMessage title="Checking access">
-        Confirming your selected company membership.
+      <StateMessage title="Vérification des accès">
+        Vérification de vos droits dans l’entreprise.
       </StateMessage>
     )
   }
 
   if (meQuery.isError) {
     return (
-      <StateMessage title="Unable to confirm access">
-        {getErrorMessage(meQuery.error) ?? 'Refresh the page and try again.'}
+      <StateMessage title="Impossible de vérifier vos droits">
+        {getErrorMessage(meQuery.error) ?? 'Actualisez la page et réessayez.'}
       </StateMessage>
     )
   }
 
   if (!activeCompanyId) {
     return (
-      <StateMessage title="No company selected">
-        Select a company before configuring a transaction PIN.
+      <StateMessage title="Aucune entreprise sélectionnée">
+        Sélectionnez une entreprise pour configurer votre PIN.
       </StateMessage>
     )
   }
 
   if (!activeMembership || !canUseSelfService) {
     return (
-      <StateMessage title="Transaction PIN unavailable">
-        Your active company membership cannot configure a transaction PIN.
+      <StateMessage title="PIN de transaction indisponible">
+        Votre rôle ne permet pas de configurer un PIN.
       </StateMessage>
     )
   }
@@ -75,10 +75,10 @@ export function TransactionPinPage() {
     <section className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-950">
-          Transaction PIN
+          PIN de transaction
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-600">
-          Configure the PIN required before reversing completed transactions.
+          Configurez le PIN qui protège vos opérations sensibles.
         </p>
       </div>
 
@@ -89,15 +89,15 @@ export function TransactionPinPage() {
       ) : null}
 
       {transactionPinStatusQuery.isLoading ? (
-        <StateMessage title="Loading transaction PIN status">
-          Checking whether your PIN is configured.
+        <StateMessage title="Chargement du statut du PIN">
+          Vérification de la configuration du PIN.
         </StateMessage>
       ) : null}
 
       {transactionPinStatusQuery.isError ? (
-        <StateMessage title="Unable to load transaction PIN status">
+        <StateMessage title="Impossible de vérifier le statut du PIN">
           {getErrorMessage(transactionPinStatusQuery.error) ??
-            'Check your connection and try again.'}
+            'Vérifiez votre connexion et réessayez.'}
         </StateMessage>
       ) : null}
 
@@ -144,7 +144,7 @@ function SetupTransactionPinForm({ onSuccess }: TransactionPinFormProps) {
         transactionPin: values.transactionPin,
         currentPassword: values.currentPassword,
       })
-      onSuccess('Transaction PIN configured.')
+      onSuccess('PIN de transaction configuré.')
     } catch {
       return
     } finally {
@@ -158,30 +158,30 @@ function SetupTransactionPinForm({ onSuccess }: TransactionPinFormProps) {
 
   return (
     <TransactionPinFormCard
-      description="Create a 6-digit PIN for sensitive transaction actions."
-      title="Set transaction PIN"
+      description="Créez un PIN à six chiffres pour autoriser les opérations sensibles."
+      title="Configurer le PIN de transaction"
     >
       <form className="mt-6 space-y-4" onSubmit={onSubmit}>
         <PinField
           error={errors.transactionPin?.message}
-          label="Transaction PIN"
+          label="PIN de transaction"
           registration={register('transactionPin')}
         />
         <PinField
           error={errors.confirmTransactionPin?.message}
-          label="Confirm transaction PIN"
+          label="Confirmer le PIN"
           registration={register('confirmTransactionPin')}
         />
         <PasswordField
           error={errors.currentPassword?.message}
-          label="Current password"
+          label="Mot de passe actuel"
           registration={register('currentPassword')}
         />
 
         <FormErrorMessage errorMessage={errorMessage} />
 
         <SubmitButton disabled={isSaving}>
-          {isSaving ? 'Configuring PIN' : 'Configure PIN'}
+          {isSaving ? 'Configuration…' : 'Configurer le PIN'}
         </SubmitButton>
       </form>
     </TransactionPinFormCard>
@@ -217,7 +217,7 @@ function ChangeTransactionPinForm({ onSuccess }: TransactionPinFormProps) {
         newTransactionPin: values.newTransactionPin,
         currentPassword: values.currentPassword,
       })
-      onSuccess('Transaction PIN changed.')
+      onSuccess('PIN de transaction modifié.')
     } catch {
       return
     } finally {
@@ -232,35 +232,35 @@ function ChangeTransactionPinForm({ onSuccess }: TransactionPinFormProps) {
 
   return (
     <TransactionPinFormCard
-      description="Change the PIN used to authorize transaction reversals."
-      title="Change transaction PIN"
+      description="Modifiez le PIN qui protège vos opérations sensibles."
+      title="Modifier le PIN de transaction"
     >
       <form className="mt-6 space-y-4" onSubmit={onSubmit}>
         <PinField
           error={errors.currentTransactionPin?.message}
-          label="Current transaction PIN"
+          label="PIN actuel"
           registration={register('currentTransactionPin')}
         />
         <PinField
           error={errors.newTransactionPin?.message}
-          label="New transaction PIN"
+          label="Nouveau PIN"
           registration={register('newTransactionPin')}
         />
         <PinField
           error={errors.confirmNewTransactionPin?.message}
-          label="Confirm new transaction PIN"
+          label="Confirmer le nouveau PIN"
           registration={register('confirmNewTransactionPin')}
         />
         <PasswordField
           error={errors.currentPassword?.message}
-          label="Current password"
+          label="Mot de passe actuel"
           registration={register('currentPassword')}
         />
 
         <FormErrorMessage errorMessage={errorMessage} />
 
         <SubmitButton disabled={isSaving}>
-          {isSaving ? 'Changing PIN' : 'Change PIN'}
+          {isSaving ? 'Modification…' : 'Modifier le PIN'}
         </SubmitButton>
       </form>
     </TransactionPinFormCard>
@@ -404,5 +404,5 @@ function getErrorMessage(error: unknown): string | null {
     return error.message
   }
 
-  return 'Please try again.'
+  return 'Veuillez réessayer.'
 }

@@ -46,8 +46,8 @@ export function buildNavigationSections({
 
   if (isMixed) {
     return [
-      { label: 'Transfers', items: transferItems },
-      { label: 'Gold Trading', items: goldItems },
+      { label: 'Transferts', items: transferItems },
+      { label: 'Négoce d’or', items: goldItems },
       { label: 'Administration', items: administrationItems },
     ].filter((section) => section.items.length > 0)
   }
@@ -82,7 +82,7 @@ function getTransferItems(
     : hasCompanyModule(enabledModules, 'transfers') && !hasRemoteAgentPayout
 
   if (hasAnyTransferModule(enabledModules)) {
-    items.push({ label: 'Dashboard', to: '/app/dashboard' })
+    items.push({ label: 'Tableau de bord', to: '/app/dashboard' })
   }
 
   if (hasCompanyModule(enabledModules, 'transfers') && hasLegacyTransferWorkflow) {
@@ -94,21 +94,19 @@ function getTransferItems(
     hasCorrespondentCollectionWorkflow
   ) {
     items.push({
-      label: hasLegacyTransferWorkflow
-        ? 'Correspondent transactions'
-        : 'Transactions',
+      label: 'Correspondants',
       to: '/app/correspondent-collections',
     })
   }
 
   if (hasRemoteAgentPayout) {
-    items.push({ label: 'Paiements agents', to: '/app/remote-agent-payout' })
-    items.push({ label: 'Opérations', to: '/app/operations' })
+    items.push({ label: 'Agents distants', to: '/app/remote-agent-payout' })
+    items.push({ label: 'Historique des agents', to: '/app/operations' })
   }
 
   if (hasCompanyModule(enabledModules, 'account_operations')) {
     items.push({
-      label: 'Account Operations / Withdrawals',
+      label: 'Mouvements de compte',
       to: '/app/account-operations',
     })
   }
@@ -124,25 +122,25 @@ function getGoldItems(
 
   if (hasAnyGoldModule(enabledModules)) {
     items.push({
-      label: 'Gold Dashboard',
+      label: 'Tableau de bord or',
       to: isMixed ? '/app/gold/dashboard' : '/app/dashboard',
     })
   }
 
   if (hasCompanyModule(enabledModules, 'gold_buy_operations')) {
-    items.push({ label: 'Buy Operations', to: '/app/gold/buy-operations' })
+    items.push({ label: 'Achats d’or', to: '/app/gold/buy-operations' })
   }
 
   if (hasCompanyModule(enabledModules, 'gold_sell_operations')) {
-    items.push({ label: 'Sell Operations', to: '/app/gold/sell-operations' })
+    items.push({ label: 'Ventes d’or', to: '/app/gold/sell-operations' })
   }
 
   if (hasCompanyModule(enabledModules, 'gold_shipping')) {
-    items.push({ label: 'Shipping', to: '/app/gold/shipping' })
+    items.push({ label: 'Expéditions d’or', to: '/app/gold/shipping' })
   }
 
   if (hasCompanyModule(enabledModules, 'gold_trading')) {
-    items.push({ label: 'Gold Payments', to: '/app/gold/payments' })
+    items.push({ label: 'Règlements sur l’or', to: '/app/gold/payments' })
   }
 
   return items
@@ -156,7 +154,7 @@ function getAdministrationItems({
   const items: NavigationItem[] = [
     {
       count: pendingInvitationCount,
-      label: 'Invitations',
+      label: 'Invitations reçues',
       to: '/app/invitations',
     },
   ]
@@ -165,22 +163,22 @@ function getAdministrationItems({
     return items
   }
 
-  items.push({ label: 'Company invites', to: '/app/company/invitations' })
+  items.push({ label: 'Invitations envoyées', to: '/app/company/invitations' })
 
   if (hasCompanyModule(enabledModules, 'exchange_rate')) {
-    items.push({ label: 'Exchange Rate', to: '/app/company/exchange-rate' })
+    items.push({ label: 'Taux de change', to: '/app/company/exchange-rate' })
   }
 
   if (hasCompanyModule(enabledModules, 'company_cash')) {
-    items.push({ label: 'Company Cash', to: '/app/company/cash' })
+    items.push({ label: 'Caisse de l’entreprise', to: '/app/company/cash' })
   }
 
-  items.push({ label: 'Reconciliation', to: '/app/reconciliation' })
+  items.push({ label: 'Rapprochement', to: '/app/reconciliation' })
 
-  items.push({ label: 'Audit timeline', to: '/app/audit-timeline' })
+  items.push({ label: 'Journal d’audit', to: '/app/audit-timeline' })
 
   items.push({
-    label: 'Transaction PIN',
+    label: 'PIN de transaction',
     to: '/app/security/transaction-pin',
   })
 

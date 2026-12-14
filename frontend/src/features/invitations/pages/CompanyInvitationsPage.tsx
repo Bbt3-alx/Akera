@@ -1,3 +1,4 @@
+import { formatRole } from '../../auth/formatRole.ts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { ReactNode } from 'react'
 import {
@@ -24,24 +25,24 @@ const CURRENCIES = ['FCFA', 'GNF'] as const
 const INVITATION_ROLES = ['partner', 'employee'] as const
 
 const employeeInvitationSchema = z.object({
-  email: z.string().trim().email('Enter a valid email address'),
+  email: z.string().trim().email('Saisissez une adresse e-mail valide.'),
   role: z.literal('employee'),
   currency: z.enum(CURRENCIES).optional(),
   startingBalance: z
-    .number({ error: 'Starting balance must be a number' })
-    .min(0, 'Starting balance must be greater than or equal to 0')
+    .number({ error: 'Saisissez un solde initial valide.' })
+    .min(0, 'Le solde initial doit être positif ou nul.')
     .optional(),
 })
 
 const partnerInvitationSchema = z.object({
-  email: z.string().trim().email('Enter a valid email address'),
+  email: z.string().trim().email('Saisissez une adresse e-mail valide.'),
   role: z.literal('partner'),
   currency: z.enum(CURRENCIES, {
-    error: 'Currency is required for partner invitations',
+    error: 'Sélectionnez une devise pour inviter un partenaire.',
   }),
   startingBalance: z
-    .number({ error: 'Starting balance must be a number' })
-    .min(0, 'Starting balance must be greater than or equal to 0')
+    .number({ error: 'Saisissez un solde initial valide.' })
+    .min(0, 'Le solde initial doit être positif ou nul.')
     .optional(),
 })
 
@@ -109,32 +110,32 @@ export function CompanyInvitationsPage() {
 
   if (isCheckingAccess) {
     return (
-      <StateMessage title="Checking access">
-        Confirming your selected company membership.
+      <StateMessage title="Vérification des accès">
+        Vérification de vos droits dans l’entreprise.
       </StateMessage>
     )
   }
 
   if (meQuery.isError) {
     return (
-      <StateMessage title="Unable to confirm access">
-        {getErrorMessage(meQuery.error) ?? 'Refresh the page and try again.'}
+      <StateMessage title="Impossible de vérifier vos droits">
+        {getErrorMessage(meQuery.error) ?? 'Actualisez la page et réessayez.'}
       </StateMessage>
     )
   }
 
   if (!activeCompanyId) {
     return (
-      <StateMessage title="No company selected">
-        Select a company before managing invitations.
+      <StateMessage title="Aucune entreprise sélectionnée">
+        Sélectionnez une entreprise pour gérer les invitations.
       </StateMessage>
     )
   }
 
   if (!isManager) {
     return (
-      <StateMessage title="Only managers can manage invitations.">
-        Your active company role cannot create or revoke invitations.
+      <StateMessage title="Seuls les gestionnaires peuvent gérer les invitations.">
+        Votre rôle ne permet pas d’envoyer ou de révoquer une invitation.
       </StateMessage>
     )
   }
@@ -143,10 +144,10 @@ export function CompanyInvitationsPage() {
     <section className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-950">
-          Company invitations
+          Invitations envoyées
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-600">
-          Invite partners and employees into the active company workspace.
+          Invitez des partenaires et des employés à rejoindre votre entreprise.
         </p>
       </div>
 
@@ -157,7 +158,7 @@ export function CompanyInvitationsPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <FormField
             error={errors.email?.message}
-            label="Email"
+            label="Adresse e-mail"
             registration={register('email')}
             type="email"
           />
@@ -167,7 +168,7 @@ export function CompanyInvitationsPage() {
               className="block text-sm font-medium text-slate-700"
               htmlFor="role"
             >
-              Role
+              Rôle
             </label>
             <select
               className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
@@ -176,7 +177,7 @@ export function CompanyInvitationsPage() {
             >
               {INVITATION_ROLES.map((role) => (
                 <option key={role} value={role}>
-                  {role}
+                  {formatRole(role)}
                 </option>
               ))}
             </select>
@@ -194,7 +195,7 @@ export function CompanyInvitationsPage() {
                   className="block text-sm font-medium text-slate-700"
                   htmlFor="currency"
                 >
-                  Currency
+                  Devise
                 </label>
                 <select
                   className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
@@ -216,7 +217,7 @@ export function CompanyInvitationsPage() {
 
               <FormField
                 error={errors.startingBalance?.message}
-                label="Starting balance"
+                label="Solde initial"
                 registration={register('startingBalance', {
                   setValueAs: toOptionalNumber,
                 })}
@@ -237,14 +238,14 @@ export function CompanyInvitationsPage() {
           disabled={isCreating}
           type="submit"
         >
-          {isCreating ? 'Sending invitation' : 'Send invitation'}
+          {isCreating ? 'Envoi…' : 'Envoyer l’invitation'}
         </button>
       </form>
 
       <div className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-950">
-            Pending invitations
+            Invitations en attente
           </h2>
         </div>
 
@@ -255,24 +256,23 @@ export function CompanyInvitationsPage() {
         ) : null}
 
         {invitationsQuery.isLoading ? (
-          <TableState title="Loading invitations">
-            Fetching pending invitations for this company.
+          <TableState title="Chargement des invitations">
+            Recherche des invitations envoyées.
           </TableState>
         ) : null}
 
         {invitationsQuery.isError ? (
-          <TableState title="Unable to load invitations">
+          <TableState title="Impossible de charger les invitations">
             {getErrorMessage(invitationsQuery.error) ??
-              'Check your connection and try again.'}
+              'Vérifiez votre connexion et réessayez.'}
           </TableState>
         ) : null}
 
         {!invitationsQuery.isLoading &&
         !invitationsQuery.isError &&
         pendingInvitations.length === 0 ? (
-          <TableState title="No pending invitations">
-            Created invitations will appear here until they are accepted,
-            rejected, revoked, or expired.
+          <TableState title="Aucune invitation en attente">
+            Les invitations restent ici jusqu’à leur acceptation, leur refus, leur révocation ou leur expiration.
           </TableState>
         ) : null}
 
@@ -283,11 +283,11 @@ export function CompanyInvitationsPage() {
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Currency</th>
-                  <th className="px-4 py-3">Starting balance</th>
-                  <th className="px-4 py-3">Expires</th>
+                  <th className="px-4 py-3">Adresse e-mail</th>
+                  <th className="px-4 py-3">Rôle</th>
+                  <th className="px-4 py-3">Devise</th>
+                  <th className="px-4 py-3">Solde initial</th>
+                  <th className="px-4 py-3">Expiration</th>
                   <th className="px-4 py-3">Action</th>
                 </tr>
               </thead>
@@ -303,7 +303,7 @@ export function CompanyInvitationsPage() {
                         {invitation.email}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 capitalize text-slate-700">
-                        {invitation.role}
+                        {formatRole(invitation.role)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                         {invitation.currency ?? '-'}
@@ -328,7 +328,7 @@ export function CompanyInvitationsPage() {
                           }
                           type="button"
                         >
-                          {isRevoking ? 'Revoking' : 'Revoke'}
+                          {isRevoking ? 'Révocation…' : 'Révoquer'}
                         </button>
                       </td>
                     </tr>
@@ -457,5 +457,5 @@ function getErrorMessage(error: unknown): string | null {
     return error.message
   }
 
-  return 'Please try again.'
+  return 'Veuillez réessayer.'
 }

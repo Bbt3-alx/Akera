@@ -22,23 +22,23 @@ const methodOptions = ['cash', 'bank', 'mobile_money', 'other'] as const
 
 const companyCashDepositSchema = z.object({
   amount: z
-    .number({ error: 'Amount is required' })
-    .refine(Number.isFinite, 'Amount must be a finite number')
-    .positive('Amount must be greater than 0'),
-  method: z.enum(methodOptions, { error: 'Method is required' }),
+    .number({ error: 'Saisissez un montant.' })
+    .refine(Number.isFinite, 'Saisissez un montant valide.')
+    .positive('Le montant doit être supérieur à zéro.'),
+  method: z.enum(methodOptions, { error: 'Sélectionnez un mode de dépôt.' }),
   reference: z
     .string()
     .trim()
-    .max(100, 'Reference must be 100 characters or fewer')
+    .max(100, 'La référence ne doit pas dépasser 100 caractères.')
     .optional(),
   note: z
     .string()
     .trim()
-    .max(300, 'Note must be 300 characters or fewer')
+    .max(300, 'La note ne doit pas dépasser 300 caractères.')
     .optional(),
   transactionPin: z
     .string()
-    .regex(PIN_PATTERN, 'Transaction PIN must contain exactly 6 digits'),
+    .regex(PIN_PATTERN, 'Le PIN de transaction doit comporter 6 chiffres.'),
 })
 
 type CompanyCashDepositFormValues = z.infer<typeof companyCashDepositSchema>
@@ -57,32 +57,32 @@ export function CompanyCashPage() {
 
   if (isCheckingAccess) {
     return (
-      <StateMessage title="Checking access">
-        Confirming your selected company membership.
+      <StateMessage title="Vérification des accès">
+        Vérification de vos droits dans l’entreprise.
       </StateMessage>
     )
   }
 
   if (meQuery.isError) {
     return (
-      <StateMessage title="Unable to confirm access">
-        {getErrorMessage(meQuery.error) ?? 'Refresh the page and try again.'}
+      <StateMessage title="Impossible de vérifier vos droits">
+        {getErrorMessage(meQuery.error) ?? 'Actualisez la page et réessayez.'}
       </StateMessage>
     )
   }
 
   if (!activeCompanyId) {
     return (
-      <StateMessage title="No company selected">
-        Select a company before managing company cash.
+      <StateMessage title="Aucune entreprise sélectionnée">
+        Sélectionnez une entreprise pour gérer sa caisse.
       </StateMessage>
     )
   }
 
   if (!isManager) {
     return (
-      <StateMessage title="Only managers can manage company cash.">
-        Your active company role cannot record deposits.
+      <StateMessage title="Seuls les gestionnaires peuvent gérer la caisse.">
+        Votre rôle ne permet pas d’enregistrer des dépôts.
       </StateMessage>
     )
   }
@@ -91,23 +91,23 @@ export function CompanyCashPage() {
     <section className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-950">
-          Company cash
+          Caisse de l’entreprise
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-600">
-          Record manager deposits used to fund company transaction payments.
+          Enregistrez les dépôts qui alimentent la caisse de paiement.
         </p>
       </div>
 
       {companyCashQuery.isLoading ? (
-        <StateMessage title="Loading company cash">
-          Fetching the current company balance.
+        <StateMessage title="Chargement de la caisse">
+          Consultation du solde de caisse.
         </StateMessage>
       ) : null}
 
       {companyCashQuery.isError ? (
-        <StateMessage title="Unable to load company cash">
+        <StateMessage title="Impossible de charger la caisse">
           {getErrorMessage(companyCashQuery.error) ??
-            'Check your connection and try again.'}
+            'Vérifiez votre connexion et réessayez.'}
         </StateMessage>
       ) : null}
 
@@ -134,7 +134,7 @@ type CashSummaryProps = {
 function CashSummary({ balance, currency }: CashSummaryProps) {
   return (
     <div className="rounded border border-slate-200 bg-white p-4 shadow-sm">
-      <p className="text-sm font-medium text-slate-500">Company cash</p>
+      <p className="text-sm font-medium text-slate-500">Caisse de l’entreprise</p>
       <p className="mt-2 text-2xl font-semibold text-slate-950">
         {formatAmount(balance, currency)}
       </p>
@@ -215,7 +215,7 @@ function DepositForm({ companyCurrency }: DepositFormProps) {
         idempotencyKey: submitKey,
       })
 
-      setSuccessMessage('Deposit recorded.')
+      setSuccessMessage('Dépôt enregistré.')
       setLastResult(result)
       setIdempotencyKey(createIdempotencyKey('cash'))
       setLastSubmittedSignature(null)
@@ -241,24 +241,23 @@ function DepositForm({ companyCurrency }: DepositFormProps) {
       className="max-w-xl rounded border border-slate-200 bg-white p-4 shadow-sm"
       onSubmit={onSubmit}
     >
-      <h2 className="text-lg font-semibold text-slate-950">Record deposit</h2>
+      <h2 className="text-lg font-semibold text-slate-950">Enregistrer un dépôt</h2>
       <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-        Deposit currency:{' '}
+        Devise du dépôt{' '}
         <span className="font-medium text-slate-950">
-          {companyCurrency ?? 'Loading currency...'}
+          {companyCurrency ?? 'Chargement de la devise…'}
         </span>
       </p>
       {!isCurrencyReady ? (
         <p className="mt-2 text-sm text-slate-600">
-          Deposit currency is still loading. Deposits are disabled until the
-          company cash currency is available.
+          Attendez le chargement de la devise de la caisse pour enregistrer un dépôt.
         </p>
       ) : null}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <FormField
           error={errors.amount?.message}
-          label="Amount"
+          label="Montant"
           registration={register('amount', {
             setValueAs: toOptionalNumber,
           })}
@@ -266,13 +265,13 @@ function DepositForm({ companyCurrency }: DepositFormProps) {
         />
         <SelectField
           error={errors.method?.message}
-          label="Method"
+          label="Mode de dépôt"
           options={methodOptions}
           registration={register('method')}
         />
         <FormField
           error={errors.reference?.message}
-          label="Reference"
+          label="Référence"
           registration={register('reference')}
         />
       </div>
@@ -287,7 +286,7 @@ function DepositForm({ companyCurrency }: DepositFormProps) {
           autoComplete="off"
           error={errors.transactionPin?.message}
           inputMode="numeric"
-          label="Transaction PIN"
+          label="PIN de transaction"
           registration={register('transactionPin')}
           type="password"
         />
@@ -303,7 +302,7 @@ function DepositForm({ companyCurrency }: DepositFormProps) {
                 className="font-medium underline decoration-red-400 underline-offset-2 hover:text-red-900"
                 to="/app/security/transaction-pin"
               >
-                Set transaction PIN
+                Configurer le PIN de transaction
               </Link>
             </>
           ) : null}
@@ -316,14 +315,14 @@ function DepositForm({ companyCurrency }: DepositFormProps) {
           {successBalance ? (
             <dl className="mt-2 space-y-1">
               <BalanceDetail
-                label="Previous balance"
+                label="Solde précédent"
                 value={formatAmount(
                   successBalance.previous,
                   successBalance.currency,
                 )}
               />
               <BalanceDetail
-                label="Current balance"
+                label="Solde actuel"
                 value={formatAmount(
                   successBalance.current,
                   successBalance.currency,
@@ -340,10 +339,10 @@ function DepositForm({ companyCurrency }: DepositFormProps) {
         type="submit"
       >
         {!isCurrencyReady
-          ? 'Loading currency'
+          ? 'Chargement de la devise'
           : isSaving
-            ? 'Recording deposit'
-            : 'Record deposit'}
+            ? 'Enregistrement…'
+            : 'Enregistrer un dépôt'}
       </button>
     </form>
   )
@@ -507,7 +506,7 @@ function formatAmount(
   currency: CompanyCashCurrency | null | undefined,
 ) {
   if (!currency) {
-    return 'Not available'
+    return 'Indisponible'
   }
 
   return `${new Intl.NumberFormat(undefined, {
@@ -516,10 +515,14 @@ function formatAmount(
 }
 
 function formatOptionLabel(value: string) {
-  return value
-    .split('_')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ')
+  return (
+    {
+      cash: 'Espèces',
+      bank: 'Banque',
+      mobile_money: 'Mobile money',
+      other: 'Autre',
+    }[value] ?? value
+  )
 }
 
 function getDepositBalance(result: CompanyCashDepositResponse | null) {
@@ -543,15 +546,15 @@ function getDepositErrorMessage(error: unknown): string | null {
 
   if (error instanceof AppApiError) {
     if (error.errorCode === 'PIN_NOT_CONFIGURED') {
-      return 'Transaction PIN is not configured.'
+      return 'Le PIN de transaction n’est pas configuré.'
     }
 
     if (error.errorCode === 'INVALID_PIN') {
-      return 'Invalid transaction PIN.'
+      return 'PIN de transaction invalide.'
     }
   }
 
-  return getErrorMessage(error) ?? 'Deposit failed. Try again.'
+  return getErrorMessage(error) ?? 'Échec du dépôt. Réessayez.'
 }
 
 function getErrorMessage(error: unknown): string | null {
@@ -563,5 +566,5 @@ function getErrorMessage(error: unknown): string | null {
     return error.message
   }
 
-  return 'Please try again.'
+  return 'Veuillez réessayer.'
 }

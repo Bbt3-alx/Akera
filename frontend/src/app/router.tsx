@@ -228,8 +228,8 @@ export const router = createBrowserRouter([
         element: (
           <ModuleGate moduleName="account_operations">
             <ModulePlaceholderPage
-              description="Withdrawal and account operation screens will be added next."
-              title="Account Operations"
+              description="Les mouvements de compte et les retraits sur compte ne sont pas encore disponibles."
+              title="Mouvements de compte"
             />
           </ModuleGate>
         ),
@@ -286,7 +286,7 @@ export const router = createBrowserRouter([
         path: 'gold/dashboard',
         element: (
           <ModuleGate moduleName="gold_trading">
-            <ModulePlaceholderPage title="Gold trading dashboard coming next" />
+            <ModulePlaceholderPage title="Tableau de bord or" />
           </ModuleGate>
         ),
       },
@@ -295,8 +295,8 @@ export const router = createBrowserRouter([
         element: (
           <ModuleGate moduleName="gold_buy_operations">
             <ModulePlaceholderPage
-              description="Gold buy operation screens will be added in a later phase."
-              title="Buy Operations"
+              description="La saisie des achats d’or n’est pas encore disponible."
+              title="Achats d’or"
             />
           </ModuleGate>
         ),
@@ -306,8 +306,8 @@ export const router = createBrowserRouter([
         element: (
           <ModuleGate moduleName="gold_sell_operations">
             <ModulePlaceholderPage
-              description="Gold sell operation screens will be added in a later phase."
-              title="Sell Operations"
+              description="La saisie des ventes d’or n’est pas encore disponible."
+              title="Ventes d’or"
             />
           </ModuleGate>
         ),
@@ -317,8 +317,8 @@ export const router = createBrowserRouter([
         element: (
           <ModuleGate moduleName="gold_shipping">
             <ModulePlaceholderPage
-              description="Gold shipping screens will be added in a later phase."
-              title="Shipping"
+              description="Le suivi des expéditions d’or n’est pas encore disponible."
+              title="Expéditions d’or"
             />
           </ModuleGate>
         ),
@@ -328,8 +328,8 @@ export const router = createBrowserRouter([
         element: (
           <ModuleGate moduleName="gold_trading">
             <ModulePlaceholderPage
-              description="Gold payment screens will be added in a later phase."
-              title="Gold Payments"
+              description="Le suivi des règlements n’est pas encore disponible."
+              title="Règlements sur l’or"
             />
           </ModuleGate>
         ),

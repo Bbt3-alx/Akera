@@ -1,3 +1,4 @@
+import { getTransactionStatusLabel } from '../viewModel.ts'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -40,15 +41,15 @@ export function TransactionSearchPage() {
   )
   const activeRole = activeMembership?.role
   const isPartnerView = activeRole === 'partner'
-  const activeCompanyName = activeMembership?.companyName ?? 'Current company'
+  const activeCompanyName = activeMembership?.companyName ?? 'Entreprise active'
   const isCheckingAccess = Boolean(activeCompanyId) && meQuery.isLoading
   const canSearchTransactions = isTransactionSearchRole(activeRole)
   const canSubmit =
     canSearchTransactions && transactionCode.trim().length > 0 && !isFetching
   const searchDescription =
     activeRole === 'partner'
-      ? 'Enter one of your transaction codes to look up its current record.'
-      : 'Enter a transaction code to look up its current company record.'
+      ? 'Saisissez le code de l’une de vos transactions.'
+      : 'Saisissez le code de la transaction à consulter.'
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -77,7 +78,7 @@ export function TransactionSearchPage() {
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-slate-950">
-            Search transaction
+            Rechercher une transaction
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
             {searchDescription}
@@ -88,19 +89,19 @@ export function TransactionSearchPage() {
           className="inline-flex h-10 items-center rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
           to="/app/transactions"
         >
-          Back to list
+          Retour à la liste
         </Link>
       </div>
 
       {isCheckingAccess ? (
-        <StateMessage title="Checking access">
-          Confirming your selected company membership.
+        <StateMessage title="Vérification des accès">
+          Vérification de vos droits dans l’entreprise.
         </StateMessage>
       ) : null}
 
       {!isCheckingAccess && !canSearchTransactions ? (
-        <StateMessage title="Search unavailable">
-          Select an active company membership to search transactions.
+        <StateMessage title="Recherche indisponible">
+          Sélectionnez une entreprise pour rechercher une transaction.
         </StateMessage>
       ) : null}
 
@@ -111,7 +112,7 @@ export function TransactionSearchPage() {
         >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="flex flex-1 flex-col gap-1 text-sm font-medium text-slate-700">
-              Transaction code
+              Code de transaction
               <input
                 className="h-10 rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
                 disabled={isCheckingAccess || !canSearchTransactions}
@@ -127,26 +128,26 @@ export function TransactionSearchPage() {
               disabled={!canSubmit}
               type="submit"
             >
-              {isFetching ? 'Searching' : 'Search'}
+              {isFetching ? 'Recherche…' : 'Rechercher'}
             </button>
           </div>
         </form>
       ) : null}
 
       {canSearchTransactions && !submittedCode ? (
-        <StateMessage title="No search yet">
-          Submit a transaction code to view its details.
+        <StateMessage title="Recherche par code">
+          Saisissez le code d’une transaction pour afficher ses détails.
         </StateMessage>
       ) : null}
 
       {submittedCode && isFetching && !data ? (
-        <StateMessage title="Searching transaction">
-          Looking up {submittedCode}.
+        <StateMessage title="Recherche en cours">
+          Recherche du code {submittedCode}.
         </StateMessage>
       ) : null}
 
       {submittedCode && isError ? (
-        <StateMessage title="Unable to find transaction">
+        <StateMessage title="Transaction introuvable">
           {getErrorMessage(error)}
         </StateMessage>
       ) : null}
@@ -157,7 +158,7 @@ export function TransactionSearchPage() {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase text-slate-500">
-                  Result
+                  Résultat
                 </p>
                 <h2 className="mt-1 text-lg font-semibold text-slate-950">
                   <TransactionCodeDisplay code={data.transactionCode} />
@@ -172,7 +173,7 @@ export function TransactionSearchPage() {
                       data.transactionCode,
                     )}`}
                   >
-                    View details
+                    Voir les détails
                   </Link>
                 </div>
                 <div className="flex flex-col gap-2 sm:items-end">
@@ -186,30 +187,30 @@ export function TransactionSearchPage() {
 
           <dl className="grid gap-px bg-slate-100 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <DetailItem
-              label={isPartnerView ? 'Company' : 'Partner'}
+              label={isPartnerView ? 'Entreprise' : 'Partenaire'}
               value={
                 isPartnerView ? activeCompanyName : getPartnerName(data.partner)
               }
             />
-            <DetailItem label="Beneficiary" value={data.beneficiaryName} />
+            <DetailItem label="Bénéficiaire" value={data.beneficiaryName} />
             <DetailItem
-              label="Transaction code"
+              label="Code de transaction"
               value={data.transactionCode}
             />
             <DetailItem
-              label="Input amount"
+              label="Montant saisi"
               value={formatAmount(data.inputAmount, data.inputCurrency)}
             />
             <DetailItem
-              label="Partner amount"
+              label="Montant du partenaire"
               value={formatAmount(data.partnerAmount, data.partnerCurrency)}
             />
             <DetailItem
-              label="Company amount"
+              label="Montant de l’entreprise"
               value={formatAmount(data.companyAmount, data.companyCurrency)}
             />
-            <DetailItem label="Created" value={formatDate(data.createdAt)} />
-            <DetailItem label="Status" value={data.status} />
+            <DetailItem label="Création" value={formatDate(data.createdAt)} />
+            <DetailItem label="Statut" value={getTransactionStatusLabel(data.status)} />
             {data.description ? (
               <DetailItem
                 className="sm:col-span-2 lg:col-span-3"
@@ -261,7 +262,7 @@ function StatusBadge({ status }: { status: TransactionStatus }) {
         STATUS_STYLES[status],
       ].join(' ')}
     >
-      {status}
+      {getTransactionStatusLabel(status)}
     </span>
   )
 }
@@ -288,7 +289,7 @@ function formatDate(value: string) {
 function getErrorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
-    : 'Check the transaction code and try again.'
+    : 'Vérifiez le code de transaction et réessayez.'
 }
 
 function isTransactionSearchRole(role: AuthRole | undefined) {
@@ -296,5 +297,5 @@ function isTransactionSearchRole(role: AuthRole | undefined) {
 }
 
 function getPartnerName(partner?: { name: string } | null) {
-  return partner?.name || 'Unknown partner'
+  return partner?.name || 'Partenaire inconnu'
 }

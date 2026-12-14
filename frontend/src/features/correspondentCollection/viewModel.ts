@@ -58,13 +58,13 @@ export const CORRESPONDENT_AMOUNT_INTEGER_MESSAGE =
 export const CORRESPONDENT_GNF_ONLY_MESSAGE =
   'Choisissez la devise saisie pour calculer le montant correspondant.'
 export const CORRESPONDENT_RATE_MISSING_MESSAGE =
-  'Aucun taux configuré. Contactez le manager avant de créer une transaction.'
+  'Aucun taux configuré. Contactez le gestionnaire avant de créer une transaction.'
 
 export const CORRESPONDENT_MANAGER_TABS = [
   { label: 'Vue d’ensemble', value: 'overview' },
   { label: 'Payer par code', value: 'pay-by-code' },
   { label: 'Transactions', value: 'transactions' },
-  { label: 'Faire un retrait', value: 'create-withdrawal' },
+  { label: 'Demander un retrait', value: 'create-withdrawal' },
   { label: 'Retraits', value: 'withdrawals' },
   { label: 'Modifications', value: 'modification-requests' },
 ] as const satisfies readonly CorrespondentTabDefinition<CorrespondentManagerTab>[]
@@ -80,12 +80,12 @@ export const CORRESPONDENT_MANAGER_DEFAULT_TAB = 'overview'
 export const CORRESPONDENT_PARTNER_DEFAULT_TAB = 'create-transaction'
 
 export const CORRESPONDENT_UI_TEXT = {
-  navLabel: 'Transactions',
-  pageTitle: 'Transactions correspondantes',
-  transactionCode: 'Code transaction',
+  navLabel: 'Correspondants',
+  pageTitle: 'Transactions et retraits',
+  transactionCode: 'Code de transaction',
   createTransaction: 'Créer une transaction',
   myTransactions: 'Mes transactions',
-  makeWithdrawal: 'Faire un retrait',
+  makeWithdrawal: 'Demander un retrait',
   myWithdrawals: 'Mes retraits',
   confirmWithdrawal: 'Confirmer le retrait',
   transactionCreated:
@@ -93,9 +93,9 @@ export const CORRESPONDENT_UI_TEXT = {
   pendingExplanation:
     'Fonds reçus par le correspondant, bénéficiaire pas encore payé.',
   paidByCode:
-    'Bénéficiaire payé. Le solde du correspondant n’a pas été modifié à nouveau.',
+    'Paiement confirmé. Le solde du correspondant reste inchangé.',
   withdrawalConfirmed:
-    'Retrait confirmé. Votre solde détenu pour l’entreprise a été diminué.',
+    'Retrait confirmé. Le montant a été déduit des fonds que vous détenez pour l’entreprise.',
 } as const
 
 const TRANSACTION_STATUS_LABELS: Record<CorrespondentTransactionStatus, string> = {
@@ -107,9 +107,9 @@ const TRANSACTION_STATUS_LABELS: Record<CorrespondentTransactionStatus, string> 
 
 const TRANSACTION_STATUS_MESSAGES: Record<CorrespondentTransactionStatus, string> = {
   pending: 'Fonds reçus par le correspondant, bénéficiaire pas encore payé.',
-  paid: 'Bénéficiaire payé. Le solde du correspondant n’a pas été modifié à nouveau.',
+  paid: 'Paiement confirmé. Le solde du correspondant reste inchangé.',
   confirmed:
-    'Bénéficiaire payé. Le solde du correspondant n’a pas été modifié à nouveau.',
+    'Paiement confirmé. Le solde du correspondant reste inchangé.',
   canceled: 'Transaction annulée. L’effet sur le solde correspondant a été reversé.',
 }
 
@@ -142,7 +142,7 @@ const CORRESPONDENT_ERROR_MESSAGES: Record<string, string> = {
   INVALID_CORRESPONDENT_MEMBERSHIP: 'Sélectionnez un correspondant actif.',
   INSUFFICIENT_CORRESPONDENT_AVAILABLE_BALANCE:
     'Solde disponible du correspondant insuffisant.',
-  CORRESPONDENT_COLLECTION_NOT_FOUND: 'Code transaction introuvable.',
+  CORRESPONDENT_COLLECTION_NOT_FOUND: 'Code de transaction introuvable.',
   CORRESPONDENT_DELIVERY_NOT_FOUND: 'Retrait introuvable.',
   CORRESPONDENT_COLLECTION_ALREADY_PAID: 'Transaction déjà payée.',
   CORRESPONDENT_COLLECTION_PAID: 'Transaction déjà payée.',

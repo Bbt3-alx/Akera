@@ -227,7 +227,7 @@ export function RemoteAgentPayoutPage() {
   if (isCheckingAccess) {
     return (
       <StateMessage title="Vérification de l'accès">
-        Confirmation du contexte société actif.
+        Vérification de vos droits dans l’entreprise.
       </StateMessage>
     )
   }
@@ -242,16 +242,16 @@ export function RemoteAgentPayoutPage() {
 
   if (!activeCompanyId || !activeMembership) {
     return (
-      <StateMessage title="Aucune société active">
-        Sélectionnez une société active avant d'utiliser les paiements agents.
+      <StateMessage title="Aucune entreprise sélectionnée">
+        Sélectionnez une entreprise pour accéder aux agents distants.
       </StateMessage>
     )
   }
 
   if (!isManager && !isEmployee) {
     return (
-      <StateMessage title="Paiements agents indisponibles">
-        Ce module est réservé aux managers et employés autorisés.
+      <StateMessage title="Module des agents distants indisponible">
+        Ce module est réservé aux gestionnaires et aux employés autorisés.
       </StateMessage>
     )
   }
@@ -320,7 +320,7 @@ function PageHeader() {
   return (
     <div>
       <h1 className="text-2xl font-semibold text-slate-950">
-        Paiements agents
+        Agents distants
       </h1>
       <p className="mt-2 max-w-3xl text-sm text-slate-600">
         Gérez les groupes d'agents, les dépôts de caisse et le paiement sécurisé
@@ -399,7 +399,7 @@ function ManagerView({
         tabs={[
           { label: 'Vue d’ensemble', value: 'overview' },
           { label: 'Groupes d’agents', value: 'groups' },
-          { label: 'Créer un paiement', value: 'create-payout' },
+          { label: 'Créer un ordre de paiement', value: 'create-payout' },
           { label: 'Paiements', value: 'payouts' },
           { label: 'Activité', value: 'activity' },
         ]}
@@ -574,7 +574,7 @@ function OverviewSection({ isLoading, overview }: OverviewSectionProps) {
         value={String(overview.pendingPayoutCount)}
       />
       <MetricCard
-        label="Paiements payés"
+        label="Paiements effectués"
         value={String(overview.paidPayoutCount)}
       />
       <MetricCard
@@ -670,7 +670,7 @@ function ManagerGroupsSection({
                           onClick={() => setSelectedGroupId(group.id)}
                           type="button"
                         >
-                          Voir / modifier
+                          Gérer le groupe
                         </button>
                       </td>
                     </tr>
@@ -762,7 +762,7 @@ function GroupDetailPanel({ group }: { group: RemoteAgentGroup | null }) {
 
   if (!group) {
     return (
-      <Panel title="Détail groupe">
+      <Panel title="Détails du groupe">
         <InlineState title="Aucun groupe sélectionné">
           Sélectionnez un groupe pour voir ses membres.
         </InlineState>
@@ -1049,7 +1049,7 @@ function AddMemberForm({
             className="mt-1 h-10 w-full rounded border border-slate-300 px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
             id="eligible-agent-search"
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Nom ou email"
+            placeholder="Nom ou adresse e-mail"
             type="search"
             value={search}
           />
@@ -1415,7 +1415,7 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
   }
 
   return (
-    <Panel title="Créer un paiement">
+    <Panel title="Créer un ordre de paiement">
       <form className="max-w-2xl space-y-4" onSubmit={onSubmit}>
         <SelectField
           error={errors.assignedAgentGroupId?.message}
@@ -1430,22 +1430,22 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
         <FormField
           error={errors.amount?.message}
           inputMode="numeric"
-          label="Montant FCFA"
+          label="Montant en FCFA"
           registration={register('amount')}
         />
         <FormField
           error={errors.beneficiaryName?.message}
-          label="Nom bénéficiaire"
+          label="Nom du bénéficiaire"
           registration={register('beneficiaryName')}
         />
         <FormField
           error={errors.beneficiaryPhone?.message}
-          label="Téléphone bénéficiaire (optionnel)"
+          label="Téléphone du bénéficiaire (facultatif)"
           registration={register('beneficiaryPhone')}
         />
         <TextAreaField
           error={errors.note?.message}
-          label="Note (optionnel)"
+          label="Note (facultative)"
           registration={register('note')}
         />
         <FormField
@@ -1460,7 +1460,7 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
         {secureResult ? (
           <div className="rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
             <p className="font-semibold">
-              Référence paiement : {secureResult.payoutCode}
+              Référence du paiement : {secureResult.payoutCode}
             </p>
             <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-emerald-700">
               Code bénéficiaire
@@ -1544,7 +1544,7 @@ function PayoutsSection({
     >
       {isLoading ? (
         <InlineState title="Chargement">
-          Chargement des paiements agents.
+          Chargement des paiements des agents.
         </InlineState>
       ) : null}
 
@@ -1615,7 +1615,7 @@ function PayoutsSection({
           <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
               <tr>
-                <th className="px-4 py-3">Référence paiement</th>
+                <th className="px-4 py-3">Référence du paiement</th>
                 <th className="px-4 py-3">Bénéficiaire</th>
                 <th className="px-4 py-3">Montant</th>
                 <th className="px-4 py-3">Groupe</th>
@@ -1721,12 +1721,11 @@ function RemoteAgentActivitySection({
       title="Activité"
     >
       <p className="mb-4 text-sm text-slate-600">
-        Historique des dépôts, créations, paiements et annulations liés aux
-        groupes agents.
+        Retrouvez les dépôts, les ordres de paiement, les paiements et les annulations par groupe.
       </p>
       {isLoading ? (
         <InlineState title="Chargement">
-          Chargement de l’activité des groupes agents.
+          Chargement de l’activité des groupes d’agents.
         </InlineState>
       ) : null}
       {error ? (
@@ -1894,11 +1893,11 @@ function AgentDashboardSummary({
           value={String(activeGroupCount)}
         />
         <MetricCard
-          label="Permissions dépôt"
+          label="Droits de dépôt"
           value={String(capabilities.depositGroups.length)}
         />
         <MetricCard
-          label="Permissions paiement"
+          label="Droits de paiement"
           value={String(capabilities.payableGroups.length)}
         />
         <MetricCard
@@ -2133,7 +2132,7 @@ function RecordDepositForm({ groups }: { groups: RemoteAgentGroup[] }) {
         <FormField
           error={errors.amount?.message}
           inputMode="numeric"
-          label="Montant FCFA"
+          label="Montant en FCFA"
           registration={register('amount')}
         />
         <SelectField
@@ -2144,12 +2143,12 @@ function RecordDepositForm({ groups }: { groups: RemoteAgentGroup[] }) {
         />
         <FormField
           error={errors.reference?.message}
-          label="Référence (optionnel)"
+          label="Référence (facultative)"
           registration={register('reference')}
         />
         <TextAreaField
           error={errors.note?.message}
-          label="Note (optionnel)"
+          label="Note (facultative)"
           registration={register('note')}
         />
         <FormField
@@ -2329,7 +2328,7 @@ function PayBeneficiaryForm({
                 value={formatMoney(lookupResult.amount, lookupResult.currency)}
               />
               <Detail
-                label="Référence paiement"
+                label="Référence du paiement"
                 value={lookupResult.payoutCode}
               />
               <Detail

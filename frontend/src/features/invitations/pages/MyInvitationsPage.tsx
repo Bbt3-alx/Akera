@@ -1,3 +1,4 @@
+import { formatRole } from '../../auth/formatRole.ts'
 import { useState, type ReactNode } from 'react'
 
 import {
@@ -28,7 +29,7 @@ export function MyInvitationsPage() {
     try {
       await acceptInvitationMutation.mutateAsync(invitation.id)
       setSuccessMessage(
-        'Invitation accepted. You can now switch to this company.',
+        'Invitation acceptée. Vous pouvez maintenant accéder à cette entreprise.',
       )
     } catch {
       return
@@ -40,7 +41,7 @@ export function MyInvitationsPage() {
 
     try {
       await rejectInvitationMutation.mutateAsync(invitation.id)
-      setSuccessMessage('Invitation rejected.')
+      setSuccessMessage('Invitation refusée.')
     } catch {
       return
     }
@@ -50,10 +51,10 @@ export function MyInvitationsPage() {
     <section className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-950">
-          Invitations
+          Invitations reçues
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-600">
-          Review company invitations sent to your account.
+          Consultez les invitations à rejoindre une entreprise.
         </p>
       </div>
 
@@ -70,23 +71,23 @@ export function MyInvitationsPage() {
       ) : null}
 
       {myInvitationsQuery.isLoading ? (
-        <StateMessage title="Loading invitations">
-          Fetching pending invitations for your email.
+        <StateMessage title="Chargement des invitations">
+          Recherche des invitations reçues.
         </StateMessage>
       ) : null}
 
       {myInvitationsQuery.isError ? (
-        <StateMessage title="Unable to load invitations">
+        <StateMessage title="Impossible de charger les invitations">
           {getErrorMessage(myInvitationsQuery.error) ??
-            'Check your connection and try again.'}
+            'Vérifiez votre connexion et réessayez.'}
         </StateMessage>
       ) : null}
 
       {!myInvitationsQuery.isLoading &&
       !myInvitationsQuery.isError &&
       pendingInvitations.length === 0 ? (
-        <StateMessage title="No pending invitations">
-          New company invitations will appear here.
+        <StateMessage title="Aucune invitation en attente">
+          Les nouvelles invitations apparaîtront ici.
         </StateMessage>
       ) : null}
 
@@ -114,16 +115,16 @@ export function MyInvitationsPage() {
                   {getCompanyName(invitation.company)}
                 </h2>
                 <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-                  <InvitationDetail label="Role" value={invitation.role} />
+                  <InvitationDetail label="Rôle" value={formatRole(invitation.role)} />
                   {invitation.currency ? (
                     <InvitationDetail
-                      label="Currency"
+                      label="Devise"
                       value={invitation.currency}
                     />
                   ) : null}
                   {invitation.role === 'partner' ? (
                     <InvitationDetail
-                      label="Starting balance"
+                      label="Solde initial"
                       value={formatAmount(
                         invitation.startingBalance ?? 0,
                         invitation.currency,
@@ -131,7 +132,7 @@ export function MyInvitationsPage() {
                     />
                   ) : null}
                   <InvitationDetail
-                    label="Expires"
+                    label="Expiration"
                     value={formatDate(invitation.expiresAt)}
                   />
                 </dl>
@@ -143,7 +144,7 @@ export function MyInvitationsPage() {
                     onClick={() => void handleAcceptInvitation(invitation)}
                     type="button"
                   >
-                    {isAccepting ? 'Accepting' : 'Accept'}
+                    {isAccepting ? 'Acceptation…' : 'Accepter'}
                   </button>
                   <button
                     className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
@@ -151,7 +152,7 @@ export function MyInvitationsPage() {
                     onClick={() => void handleRejectInvitation(invitation)}
                     type="button"
                   >
-                    {isRejecting ? 'Rejecting' : 'Reject'}
+                    {isRejecting ? 'Refus…' : 'Refuser'}
                   </button>
                 </div>
               </article>
@@ -192,7 +193,7 @@ function StateMessage({ children, title }: StateMessageProps) {
 }
 
 function getCompanyName(company: InvitationCompany): string {
-  return typeof company === 'string' ? 'Company invitation' : company.name
+  return typeof company === 'string' ? 'Invitation à rejoindre l’entreprise' : company.name
 }
 
 function formatAmount(amount: number, currency?: string) {
@@ -225,5 +226,5 @@ function getErrorMessage(error: unknown): string | null {
     return error.message
   }
 
-  return 'Please try again.'
+  return 'Veuillez réessayer.'
 }

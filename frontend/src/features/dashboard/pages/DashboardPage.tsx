@@ -1,3 +1,5 @@
+import { formatRole } from '../../auth/formatRole.ts'
+import { getTransactionStatusLabel } from '../../transactions/viewModel.ts'
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -108,8 +110,8 @@ export function DashboardPage() {
 
   if (!activeCompanyId) {
     return (
-      <StateMessage title="No company selected">
-        Select a company to view dashboard metrics.
+      <StateMessage title="Aucune entreprise sélectionnée">
+        Sélectionnez une entreprise pour consulter ses indicateurs.
       </StateMessage>
     )
   }
@@ -141,23 +143,23 @@ function TransferDashboard() {
 
   if (!activeCompanyId) {
     return (
-      <StateMessage title="No company selected">
-        Select a company to view dashboard metrics.
+      <StateMessage title="Aucune entreprise sélectionnée">
+        Sélectionnez une entreprise pour consulter ses indicateurs.
       </StateMessage>
     )
   }
 
   if (dashboardQuery.isLoading) {
     return (
-      <StateMessage title="Loading dashboard">
-        Fetching your company dashboard.
+      <StateMessage title="Chargement du tableau de bord">
+        Chargement des indicateurs de l’entreprise.
       </StateMessage>
     )
   }
 
   if (dashboardQuery.isError) {
     return (
-      <StateMessage title="Unable to load dashboard">
+      <StateMessage title="Impossible de charger le tableau de bord">
         {getDashboardErrorMessage(dashboardQuery.error)}
       </StateMessage>
     )
@@ -165,8 +167,8 @@ function TransferDashboard() {
 
   if (!dashboard) {
     return (
-      <StateMessage title="Dashboard unavailable">
-        No dashboard data was returned for this company.
+      <StateMessage title="Tableau de bord indisponible">
+        Aucune donnée disponible pour cette entreprise.
       </StateMessage>
     )
   }
@@ -176,12 +178,12 @@ function TransferDashboard() {
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <p className="text-sm font-medium capitalize text-slate-500">
-            {dashboard.viewer.role}
+            {formatRole(dashboard.viewer.role)}
           </p>
           <h1 className="mt-2 text-2xl font-semibold text-slate-950">
             {isPartner
-              ? 'My transactions with this company'
-              : 'Company dashboard'}
+              ? 'Mes transactions avec cette entreprise'
+              : 'Tableau de bord de l’entreprise'}
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
             {isPartner
@@ -197,21 +199,21 @@ function TransferDashboard() {
             onClick={() => void dashboardQuery.refetch()}
             type="button"
           >
-            {dashboardQuery.isFetching ? 'Refreshing' : 'Refresh'}
+            {dashboardQuery.isFetching ? 'Actualisation…' : 'Actualiser'}
           </button>
           {isPartner ? (
             <Link
               className="inline-flex h-10 items-center justify-center rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800"
               to="/app/transactions/new"
             >
-              New transaction
+              Nouvelle transaction
             </Link>
           ) : (
             <Link
               className="inline-flex h-10 items-center justify-center rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800"
               to="/app/transactions"
             >
-              View transactions
+              Voir les transactions
             </Link>
           )}
         </div>
@@ -301,15 +303,15 @@ function CorrespondentDashboard({
 
   if (!isManager && !isPartner) {
     return (
-      <StateMessage title="Dashboard correspondants indisponible">
-        Ce dashboard est réservé aux managers et correspondants actifs.
+      <StateMessage title="Tableau de bord des correspondants indisponible">
+        Ce tableau de bord est réservé aux gestionnaires et aux correspondants actifs.
       </StateMessage>
     )
   }
 
   if (isLoading) {
     return (
-      <StateMessage title="Chargement du dashboard correspondants">
+      <StateMessage title="Chargement du tableau de bord des correspondants">
         Calcul des transactions, retraits et soldes correspondants.
       </StateMessage>
     )
@@ -317,7 +319,7 @@ function CorrespondentDashboard({
 
   if (error) {
     return (
-      <StateMessage title="Dashboard correspondants indisponible">
+      <StateMessage title="Tableau de bord des correspondants indisponible">
         {getDashboardErrorMessage(error, getCorrespondentErrorMessage(error))}
       </StateMessage>
     )
@@ -327,10 +329,10 @@ function CorrespondentDashboard({
     <section className="space-y-6">
       <div>
         <p className="text-sm font-medium capitalize text-slate-500">
-          {activeMembership.role}
+          {formatRole(activeMembership.role)}
         </p>
         <h1 className="mt-2 text-2xl font-semibold text-slate-950">
-          Dashboard correspondants
+          Tableau de bord des correspondants
         </h1>
         <p className="mt-2 max-w-3xl text-sm text-slate-600">
           Suivez les transactions, retraits et soldes du module Correspondants.
@@ -411,7 +413,7 @@ function CorrespondentManagerDashboard({
         ))
       ) : (
         <MetricCard
-          label="Fonds détenus par correspondants"
+          label="Fonds détenus par les correspondants"
           value="0 GNF"
         />
       )}
@@ -450,15 +452,15 @@ function CorrespondentQuickActions({
             to: '/app/correspondent-collections?tab=pay-by-code',
           },
           {
-            label: 'Faire un retrait',
+            label: 'Demander un retrait',
             to: '/app/correspondent-collections?tab=create-withdrawal',
           },
           {
-            label: 'Voir transactions',
+            label: 'Voir les transactions',
             to: '/app/correspondent-collections?tab=transactions',
           },
           {
-            label: 'Voir retraits',
+            label: 'Voir les retraits',
             to: '/app/correspondent-collections?tab=withdrawals',
           },
         ]
@@ -555,15 +557,15 @@ function RemoteAgentDashboard({
 
   if (!isManager && !isEmployee) {
     return (
-      <StateMessage title="Remote agent dashboard unavailable">
-        This dashboard is reserved for managers and authorized employees.
+      <StateMessage title="Tableau de bord des agents indisponible">
+        Ce tableau de bord est réservé aux gestionnaires et aux employés autorisés.
       </StateMessage>
     )
   }
 
   if (isLoading) {
     return (
-      <StateMessage title="Chargement du dashboard agents">
+      <StateMessage title="Chargement du tableau de bord des agents">
         Calcul des caisses, permissions et opérations récentes.
       </StateMessage>
     )
@@ -571,7 +573,7 @@ function RemoteAgentDashboard({
 
   if (error) {
     return (
-      <StateMessage title="Dashboard agents indisponible">
+      <StateMessage title="Tableau de bord des agents indisponible">
         {getDashboardErrorMessage(
           error,
           getRemoteAgentPayoutErrorMessage(error),
@@ -585,14 +587,13 @@ function RemoteAgentDashboard({
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           <p className="text-sm font-medium capitalize text-slate-500">
-            {activeMembership.role}
+            {formatRole(activeMembership.role)}
           </p>
           <h1 className="mt-2 text-2xl font-semibold text-slate-950">
-            Dashboard paiements agents
+            Tableau de bord des agents distants
           </h1>
           <p className="mt-2 max-w-3xl text-sm text-slate-600">
-            Suivez les caisses de groupes, les dépôts et les paiements agents
-            autorisés pour cette société.
+            Suivez les soldes des groupes, les dépôts et les paiements des agents distants.
           </p>
         </div>
         <button
@@ -654,7 +655,7 @@ function RemoteManagerDashboard({
           value={formatNumber(metrics.pendingPayoutCount)}
         />
         <MetricCard
-          label="Paiements payés aujourd’hui"
+          label="Paiements effectués aujourd’hui"
           value={formatAmount(metrics.paidTodayAmount, 'FCFA')}
         />
         <MetricCard
@@ -714,11 +715,11 @@ function RemoteAgentEmployeeDashboard({
           }
         />
         <MetricCard
-          label="Montant déposé aujourd’hui par moi"
+          label="Mes dépôts du jour"
           value={formatAmount(metrics.myDepositsTodayAmount, 'FCFA')}
         />
         <MetricCard
-          label="Montant payé aujourd’hui par moi"
+          label="Mes paiements du jour"
           value={formatAmount(metrics.myPaidTodayAmount, 'FCFA')}
         />
         <MetricCard
@@ -927,9 +928,8 @@ function RemoteQuickActions({
 
 function GoldDashboard() {
   return (
-    <StateMessage title="Gold trading dashboard coming next">
-      Gold trading analytics will be added after the gold workflow pages are
-      wired into the new module shell.
+    <StateMessage title="Tableau de bord or">
+      Les indicateurs du négoce d’or ne sont pas encore disponibles.
     </StateMessage>
   )
 }
@@ -938,25 +938,24 @@ function MixedDashboard() {
   return (
     <section className="space-y-6">
       <div className="rounded border border-slate-200 bg-white p-4 shadow-sm">
-        <p className="text-sm font-medium text-slate-500">Mixed company</p>
+        <p className="text-sm font-medium text-slate-500">Entreprise multiactivité</p>
         <h1 className="mt-2 text-2xl font-semibold text-slate-950">
-          Company dashboard
+          Tableau de bord de l’entreprise
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-600">
-          Review transfer operations now, with gold trading analytics grouped
-          below as the next module area.
+          Consultez les indicateurs de vos activités.
         </p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
         <DashboardModuleCard
-          description="Existing transfer and Correspondants metrics."
-          title="Transfers"
+          description="Suivi des transferts et des correspondants."
+          title="Transferts"
           to="/app/dashboard"
         />
         <DashboardModuleCard
-          description="Gold trading dashboard coming next"
-          title="Gold Trading"
+          description="Tableau de bord or"
+          title="Négoce d’or"
           to="/app/gold/dashboard"
         />
       </div>
@@ -991,13 +990,13 @@ function MetricGrid({ dashboard }: { dashboard: CompanyDashboard }) {
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       {dashboard.cash.visible ? (
         <MetricCard
-          label="Company cash"
+          label="Caisse de l’entreprise"
           value={formatAmount(dashboard.cash.balance, dashboard.cash.currency)}
         />
       ) : null}
       {dashboard.partnerBalance?.visible ? (
         <MetricCard
-          label="Your balance with this company"
+          label="Votre solde dans cette entreprise"
           value={formatAmount(
             dashboard.partnerBalance.balance,
             dashboard.partnerBalance.currency,
@@ -1012,23 +1011,23 @@ function MetricGrid({ dashboard }: { dashboard: CompanyDashboard }) {
               className="text-xs font-medium text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-700"
               to="/app/company/exchange-rate"
             >
-              Configure rate
+              Configurer le taux
             </Link>
           ) : null
         }
-        label="Exchange rate"
+        label="Taux de change"
         value={
           dashboard.exchangeRate.configured
             ? `5000 FCFA = ${formatExchangeRate(dashboard.exchangeRate.rate)} GNF`
-            : 'Exchange rate not configured'
+            : 'Taux de change non configuré'
         }
       />
       <MetricCard
-        label="Pending transactions"
+        label="Transactions en attente"
         value={formatNumber(dashboard.transactions.counts.pending)}
       />
       <MetricCard
-        label="Completed today"
+        label="Transactions effectuées aujourd’hui"
         value={formatAmount(
           dashboard.transactions.totals.todayCompletedCompanyAmount,
           dashboard.company.baseCurrency,
@@ -1036,7 +1035,7 @@ function MetricGrid({ dashboard }: { dashboard: CompanyDashboard }) {
       />
       {dashboard.invitations.visible ? (
         <MetricCard
-          label="Pending invitations"
+          label="Invitations en attente"
           value={formatNumber(dashboard.invitations.pendingCount)}
         />
       ) : null}
@@ -1081,7 +1080,7 @@ function TransactionSummary({
     <div className="rounded border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-slate-200 px-4 py-3">
         <h2 className="text-sm font-semibold text-slate-950">
-          Transaction status summary
+          Transactions par statut
         </h2>
       </div>
 
@@ -1089,7 +1088,7 @@ function TransactionSummary({
         {STATUS_ORDER.map((status) => (
           <div className="bg-white p-4" key={status}>
             <p className="text-xs font-medium uppercase text-slate-500">
-              {status}
+              {getTransactionStatusLabel(status)}
             </p>
             <p className="mt-2 text-2xl font-semibold text-slate-950">
               {formatNumber(counts[status])}
@@ -1100,15 +1099,15 @@ function TransactionSummary({
 
       <dl className="grid gap-px bg-slate-100 text-sm sm:grid-cols-3">
         <SummaryDetail
-          label="Completed amount"
+          label="Montant réglé"
           value={formatAmount(totals.completedCompanyAmount, currency)}
         />
         <SummaryDetail
-          label="Pending amount"
+          label="Montant en attente"
           value={formatAmount(totals.pendingCompanyAmount, currency)}
         />
         <SummaryDetail
-          label="Completed today"
+          label="Transactions effectuées aujourd’hui"
           value={formatAmount(totals.todayCompletedCompanyAmount, currency)}
         />
       </dl>
@@ -1139,17 +1138,17 @@ function RecentTransactions({ dashboard }: { dashboard: CompanyDashboard }) {
       <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-slate-950">
-            Recent transactions
+            Transactions récentes
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Latest 5 records from the dashboard snapshot.
+            Les cinq dernières transactions.
           </p>
         </div>
         <Link
           className="shrink-0 text-sm font-medium text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-950 hover:decoration-slate-700"
           to="/app/transactions"
         >
-          View all
+          Tout voir
         </Link>
       </div>
 
@@ -1157,15 +1156,15 @@ function RecentTransactions({ dashboard }: { dashboard: CompanyDashboard }) {
         <div className="px-4 py-12 text-center">
           <h3 className="text-sm font-semibold text-slate-950">
             {isPartner
-              ? 'You have not created any transactions with this company yet.'
-              : 'No company transactions yet.'}
+              ? 'Vous n’avez pas encore créé de transaction avec cette entreprise.'
+              : 'Aucune transaction enregistrée.'}
           </h3>
           {isPartner ? (
             <Link
               className="mt-4 inline-flex h-10 items-center rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800"
               to="/app/transactions/new"
             >
-              Create transaction
+              Créer une transaction
             </Link>
           ) : null}
         </div>
@@ -1211,9 +1210,9 @@ function RecentTransactionItem({
           <p className="mt-2 break-words text-sm text-slate-600">
             {isPartner ? (
               <>
-                Beneficiary: {transaction.beneficiaryName}
+                Bénéficiaire {transaction.beneficiaryName}
                 {' - '}
-                Company amount:{' '}
+                Montant entreprise{' '}
                 {formatAmount(
                   transaction.companyAmount,
                   transaction.companyCurrency,
@@ -1221,9 +1220,9 @@ function RecentTransactionItem({
               </>
             ) : (
               <>
-                {getPartnerDisplay(transaction) || 'Unknown partner'}
+                {getPartnerDisplay(transaction) || 'Partenaire inconnu'}
                 {' - '}
-                Beneficiary: {transaction.beneficiaryName}
+                Bénéficiaire {transaction.beneficiaryName}
               </>
             )}
           </p>
@@ -1250,7 +1249,7 @@ function StatusBadge({ status }: { status: string }) {
         STATUS_STYLES[status] ?? 'bg-slate-100 text-slate-700 ring-slate-200',
       ].join(' ')}
     >
-      {status}
+      {getTransactionStatusLabel(status)}
     </span>
   )
 }
@@ -1262,22 +1261,22 @@ function ContextualActions({ dashboard }: { dashboard: CompanyDashboard }) {
   return (
     <div className="rounded border border-slate-200 bg-white p-4 shadow-sm">
       <h2 className="text-sm font-semibold text-slate-950">
-        Contextual actions
+        Actions rapides
       </h2>
       <div className="mt-4 grid gap-2">
         {isPartner ? (
-          <ActionLink to="/app/transactions/new">Create transaction</ActionLink>
+          <ActionLink to="/app/transactions/new">Créer une transaction</ActionLink>
         ) : (
-          <ActionLink to="/app/transactions">Review transactions</ActionLink>
+          <ActionLink to="/app/transactions">Consulter les transactions</ActionLink>
         )}
         {isManager ? (
           <>
             <ActionLink to="/app/company/exchange-rate">
-              Manage exchange rate
+              Configurer le taux de change
             </ActionLink>
-            <ActionLink to="/app/company/cash">Record company cash</ActionLink>
+            <ActionLink to="/app/company/cash">Approvisionner la caisse</ActionLink>
             <ActionLink to="/app/company/invitations">
-              Manage invitations
+              Gérer les invitations
             </ActionLink>
           </>
         ) : null}
@@ -1314,21 +1313,21 @@ function TrialBalanceSummary({
   return (
     <div className="rounded border border-slate-200 bg-white p-4 shadow-sm">
       <h2 className="text-sm font-semibold text-slate-950">
-        Trial balance summary
+        Balance générale
       </h2>
       {error ? (
         <p className="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Trial balance is temporarily unavailable.
+          La balance générale est temporairement indisponible.
         </p>
       ) : null}
       {!trialBalance ? (
         <p className="mt-3 text-sm text-slate-600">
-          No trial balance available.
+          Aucune balance disponible.
         </p>
       ) : null}
       {trialBalance && rows.length === 0 ? (
         <p className="mt-3 text-sm text-slate-600">
-          No account balances were returned.
+          Aucun solde de compte disponible.
         </p>
       ) : null}
       {rows.length > 0 ? (
@@ -1353,7 +1352,7 @@ function TrialBalanceSummary({
       ) : null}
       {rows.length > 8 ? (
         <p className="mt-3 text-xs text-slate-500">
-          Showing 8 of {rows.length} balances.
+          8 soldes affichés sur {rows.length} .
         </p>
       ) : null}
     </div>
@@ -1377,7 +1376,7 @@ function getTrialBalanceRows(
     if (!isRecord(accounts)) {
       return [
         {
-          accountCode: 'Summary',
+          accountCode: 'Résumé',
           balance: formatUnknownBalance(accounts),
           currency,
         },
@@ -1423,7 +1422,7 @@ function formatAmount(
   currency: DashboardCurrency | null | undefined,
 ) {
   if (typeof amount !== 'number' || !Number.isFinite(amount) || !currency) {
-    return 'Not available'
+    return 'Indisponible'
   }
 
   return `${formatNumber(amount)} ${currency}`

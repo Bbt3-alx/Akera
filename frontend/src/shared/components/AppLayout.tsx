@@ -31,7 +31,7 @@ export function AppLayout() {
   const activeCompanyName =
     data?.memberships.find(
       (membership) => membership.companyId === activeCompanyId,
-    )?.companyName ?? 'No company selected'
+    )?.companyName ?? 'Aucune entreprise sélectionnée'
   const activeMembership = data?.memberships.find(
     (membership) =>
       membership.companyId === activeCompanyId &&
@@ -95,7 +95,7 @@ export function AppLayout() {
                 onClick={handleLogout}
                 type="button"
               >
-                Logout
+                Se déconnecter
               </button>
             </div>
           </div>

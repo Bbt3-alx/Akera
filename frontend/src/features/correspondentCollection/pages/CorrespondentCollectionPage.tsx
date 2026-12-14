@@ -430,7 +430,7 @@ function CreateTransactionSection({
         <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
         <FieldSlot column="primary" desktopClassName="md:col-start-1 md:row-start-1">
           <TextField
-            label="Nom bénéficiaire"
+            label="Nom du bénéficiaire"
             onChange={(value) => setForm((current) => ({ ...current, beneficiaryName: value }))}
             required
             value={form.beneficiaryName}
@@ -438,7 +438,7 @@ function CreateTransactionSection({
         </FieldSlot>
         <FieldSlot column="secondary" desktopClassName="md:col-start-2 md:row-start-2">
           <TextField
-            label="Téléphone bénéficiaire"
+            label="Téléphone du bénéficiaire"
             onChange={(value) => setForm((current) => ({ ...current, beneficiaryPhone: value }))}
             value={form.beneficiaryPhone}
           />
@@ -454,7 +454,7 @@ function CreateTransactionSection({
         </FieldSlot>
         <FieldSlot column="secondary" desktopClassName="md:col-start-2 md:row-start-1">
           <SegmentedChoice
-            label="Montant saisi comme"
+            label="Nature du montant"
             onChange={(value) =>
               setForm((current) => ({
                 ...current,
@@ -939,7 +939,7 @@ function PayTransactionForm({
 
   return (
     <form className="grid gap-3 rounded border border-slate-100 bg-slate-50 p-3" onSubmit={onSubmit}>
-      <p className="text-sm font-semibold text-slate-900">Paiement transaction</p>
+      <p className="text-sm font-semibold text-slate-900">Paiement de la transaction</p>
       <PinField onChange={enterPin} value={transactionPin} />
       <SubmitButton disabled={!confirmationVersion || payById.isPending || !transactionPin}>
         Payer
@@ -983,7 +983,7 @@ function CancelTransactionForm({
 
   return (
     <form className="grid gap-3 rounded border border-slate-100 bg-slate-50 p-3" onSubmit={onSubmit}>
-      <p className="text-sm font-semibold text-slate-900">Annulation transaction</p>
+      <p className="text-sm font-semibold text-slate-900">Annulation de la transaction</p>
       <TextField label="Motif" onChange={setReason} value={reason} />
       <PinField onChange={setTransactionPin} value={transactionPin} />
       <SubmitButton disabled={cancelTransaction.isPending || !transactionPin}>
@@ -1045,7 +1045,7 @@ function RequestTransactionModificationForm({
       <SubmitButton
         disabled={requestModification.isPending || !parsedAmount.amount || !reason.trim()}
       >
-        Demander
+        Envoyer la demande
       </SubmitButton>
       <FormFeedback error={requestModification.error} success={success} />
     </form>
@@ -1167,7 +1167,7 @@ function CreateWithdrawalSection({
           value={form.beneficiaryName}
         />
         <TextField
-          label="Téléphone bénéficiaire"
+          label="Téléphone du bénéficiaire"
           onChange={(value) => setForm((current) => ({ ...current, beneficiaryPhone: value }))}
           value={form.beneficiaryPhone}
         />
@@ -1442,7 +1442,7 @@ function RequestWithdrawalModificationForm({
       <SubmitButton
         disabled={requestModification.isPending || !parsedAmount.amount || !reason.trim()}
       >
-        Demander
+        Envoyer la demande
       </SubmitButton>
       <FormFeedback error={requestModification.error} success={success} />
     </form>
@@ -1547,7 +1547,7 @@ function ModificationDecisionForm({
 
   return (
     <div className="mt-4 grid gap-3 rounded border border-slate-100 bg-slate-50 p-3 md:grid-cols-3">
-      <TextField label="Note décision" onChange={setReason} value={reason} />
+      <TextField label="Motif de la décision" onChange={setReason} value={reason} />
       <PinField onChange={setTransactionPin} value={transactionPin} />
       <div className="flex flex-col gap-2 sm:flex-row md:self-end">
         <button
@@ -1585,11 +1585,11 @@ export function WithdrawalSuccessCard({
   return (
     <section className="rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
       <p className="font-semibold">
-        Retrait créé. Le solde sera vérifié et débité uniquement à la confirmation.
+        Demande de retrait enregistrée. Le solde sera vérifié de nouveau et débité à la confirmation.
       </p>
       <dl className="mt-3 grid gap-2 md:grid-cols-2">
         <Detail
-          label="Référence retrait"
+          label="Référence du retrait"
           value={withdrawal.deliveryCode ?? withdrawal.referenceCode ?? 'Sans référence'}
         />
         <Detail
