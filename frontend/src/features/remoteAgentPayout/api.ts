@@ -179,9 +179,12 @@ export async function recordRemoteAgentGroupDeposit(
   >(
     `/remote-agent-payouts/groups/${encodeURIComponent(groupId)}/deposits`,
     payload,
+    { timeout: 30000 },
   )
 
-  return unwrapApiResponse(response)
+  const deposit = unwrapApiResponse(response)
+  if (!deposit?.operationCode && !deposit?.id) throw new Error('Confirmation de dépôt incomplète')
+  return deposit
 }
 
 export async function listRemoteAgentPayouts(
@@ -223,9 +226,11 @@ export async function createRemoteAgentPayout(
     CreatePayoutApiResponse,
     CreatePayoutApiResponse,
     RemoteAgentPayoutCreatePayload
-  >('/remote-agent-payouts', payload)
+  >('/remote-agent-payouts', payload, { timeout: 30000 })
 
-  return normalizeRemoteAgentCreatePayoutResponse(response)
+  const result = normalizeRemoteAgentCreatePayoutResponse(response)
+  if (!result.payout?.payoutCode) throw new Error('Confirmation d’ordre incomplète')
+  return result
 }
 
 export async function lookupRemoteAgentPayout(

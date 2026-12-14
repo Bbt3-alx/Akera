@@ -229,6 +229,8 @@ export function useRecordRemoteAgentGroupDeposit() {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
   return useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: ({ groupId, payload }: GroupMutationVariables<RemoteAgentDepositPayload>) =>
       recordRemoteAgentGroupDeposit(groupId, payload),
     onSuccess: async () => invalidateRemoteAgentState(queryClient, activeCompanyId),
@@ -240,6 +242,8 @@ export function useCreateRemoteAgentPayout() {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
   return useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: (payload: RemoteAgentPayoutCreatePayload) =>
       createRemoteAgentPayout(payload),
     onSuccess: async () => invalidateRemoteAgentState(queryClient, activeCompanyId),

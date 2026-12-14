@@ -1,5 +1,7 @@
 import { ArrowDownToLine, ArrowUpRight, Banknote, CheckCircle2, Clock3, History, LayoutGrid, LockKeyhole, Search, Users, Wallet } from 'lucide-react'
 import './agents.css'
+import { useAgentSubmission } from './useAgentSubmission.tsx'
+import { isDefiniteRejection } from '../submission.ts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import {
@@ -247,8 +249,9 @@ export function RemoteAgentPayoutPage() {
     )
   }
 
+  const submissionScope = `${activeCompanyId}.${activeMembership.membershipId}`
   return (
-    <section className="ra space-y-6" key={activeMembership.membershipId}>
+    <section className="ra space-y-6" key={submissionScope}>
       <header className="ra-heading">
         <div>
           <h1>Agents distants</h1>
@@ -275,6 +278,7 @@ export function RemoteAgentPayoutPage() {
 
       {isManager ? (
         <ManagerView
+          submissionScope={submissionScope}
           activeTab={managerTab}
           groups={managerGroups}
           groupsError={managerGroupsQuery.error}
@@ -290,6 +294,7 @@ export function RemoteAgentPayoutPage() {
 
       {isEmployee ? (
         <AgentView
+          submissionScope={submissionScope}
           activeMembershipId={activeMembership.membershipId}
           activeTab={agentTab}
           capabilities={capabilities}
@@ -331,6 +336,7 @@ function TransactionPinRequiredCard({
 }
 
 type ManagerViewProps = {
+  submissionScope: string
   activeTab: RemoteAgentManagerSection
   groups: RemoteAgentGroup[]
   groupsError: unknown
@@ -344,6 +350,7 @@ type ManagerViewProps = {
 }
 
 function ManagerView({
+  submissionScope,
   activeTab,
   groups,
   groupsError,
@@ -389,7 +396,7 @@ function ManagerView({
       {activeTab === 'create-payout' ? (
         isGroupsLoading ? <StateMessage title="Chargement">Chargement des caisses…</StateMessage>
           : groupsError ? <AgentGroupsUnavailable error={groupsError} />
-          : <CreatePayoutSection groups={groups} />
+          : <CreatePayoutSection submissionScope={submissionScope} groups={groups} />
       ) : null}
 
       {activeTab === 'payouts' ? (
@@ -412,6 +419,7 @@ function ManagerView({
 }
 
 type AgentViewProps = {
+  submissionScope: string
   activeMembershipId: string
   activeTab: RemoteAgentEmployeeSection
   capabilities: ReturnType<typeof getAgentCapabilities>
@@ -423,6 +431,7 @@ type AgentViewProps = {
 }
 
 function AgentView({
+  submissionScope,
   activeMembershipId,
   activeTab,
   capabilities,
@@ -464,6 +473,7 @@ function AgentView({
 
       {activeTab === 'record-deposit' ? (
         <RecordDepositSection
+          submissionScope={submissionScope}
           capabilities={capabilities}
           groupFetchError={groupFetchError}
           groups={groups}
@@ -1311,8 +1321,13 @@ function CashContext({ groups, selectedId, deposit = false }: {
   )
 }
 
-function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
+function CreatePayoutSection({ groups, submissionScope }: {
+  groups: RemoteAgentGroup[]
+  submissionScope: string
+}) {
+  const submission = useAgentSubmission(submissionScope, 'remote-payout')
   const createPayout = useCreateRemoteAgentPayout()
+  const [recovered, setRecovered] = useState<RemoteAgentPayout | null>(null)
   const [secureResult, setSecureResult] = useState<ReturnType<
     typeof buildCreatePayoutResult
   > | null>(null)
@@ -1359,6 +1374,7 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
 
   const onSubmit = handleSubmit(async (values) => {
     setSecureResult(null)
+    setRecovered(null)
     setCopied(false)
     setCopyFailed(false)
     createPayout.reset()
@@ -1370,18 +1386,20 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
         return
       }
 
-      const response = await createPayout.mutateAsync({
+      const details = {
         assignedAgentGroupId: values.assignedAgentGroupId,
         amount: parsedAmount.amount,
-        currency: 'FCFA',
+        currency: 'FCFA' as const,
         beneficiaryName: values.beneficiaryName.trim(),
         beneficiaryPhone: toOptionalString(values.beneficiaryPhone),
         note: toOptionalString(values.note),
-        transactionPin: values.transactionPin,
-        idempotencyKey: createIdempotencyKey('remote-payout'),
-      })
-
-      setSecureResult(buildCreatePayoutResult(response))
+      }
+      const response = await submission.run(details, idempotencyKey =>
+        createPayout.mutateAsync({ ...details, transactionPin: values.transactionPin, idempotencyKey }),
+      )
+      if (!response) return
+      if (response.beneficiaryCode) setSecureResult(buildCreatePayoutResult(response))
+      else setRecovered(response.payout)
       reset({
         assignedAgentGroupId: getAutoSelectedRemoteAgentGroupId({
           groups: activeGroups,
@@ -1393,8 +1411,6 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
         note: '',
         transactionPin: '',
       })
-    } catch {
-      return
     } finally {
       setValue('transactionPin', '')
     }
@@ -1462,7 +1478,19 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
           registration={register('transactionPin')}
           type="password"
         />
-        <MutationMessage error={createPayout.error} />
+        {submission.notice(isSaving)}
+        {isDefiniteRejection(createPayout.error) && <MutationMessage error={createPayout.error} />}
+        {recovered && (
+          <div role="status" className="ra-retry bg-amber-50">
+            <p><strong>Ordre retrouvé · {recovered.payoutCode}</strong> <StatusBadge status={recovered.status} /></p>
+            <p>{recovered.beneficiaryName} · {formatMoney(recovered.amount)}</p>
+            <p>Le code bénéficiaire est affiché uniquement à la création.</p>
+            {recovered.status === 'pending' && (
+              <p>Si le code a été perdu, vérifiez cet ordre et annulez-le avant d’en créer un autre.</p>
+            )}
+            <Link to="/app/remote-agent-payout?tab=payouts">Consulter les ordres</Link>
+          </div>
+        )}
         {secureResult ? (
           <div role="status" className="ra-code rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
             <p className="font-semibold">
@@ -1499,7 +1527,7 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
           </div>
         ) : null}
         <PrimaryButton disabled={isSaving || activeGroups.length === 0}>
-          {isSaving ? 'Création…' : 'Créer l’ordre'}
+          {isSaving ? 'Envoi…' : submission.retrying ? 'Reprendre l’ordre' : 'Créer l’ordre'}
         </PrimaryButton>
       </form>
     </Panel>
@@ -1880,11 +1908,13 @@ function AgentGroupsSection({
 }
 
 function RecordDepositSection({
+  submissionScope,
   capabilities,
   groupFetchError,
   groups,
   isGroupsLoading,
 }: {
+  submissionScope: string
   capabilities: ReturnType<typeof getAgentCapabilities>
   groupFetchError: unknown
   groups: RemoteAgentGroup[]
@@ -1918,10 +1948,14 @@ function RecordDepositSection({
     )
   }
 
-  return <RecordDepositForm groups={capabilities.depositGroups} />
+  return <RecordDepositForm submissionScope={submissionScope} groups={capabilities.depositGroups} />
 }
 
-function RecordDepositForm({ groups }: { groups: RemoteAgentGroup[] }) {
+function RecordDepositForm({ groups, submissionScope }: {
+  groups: RemoteAgentGroup[]
+  submissionScope: string
+}) {
+  const submission = useAgentSubmission(submissionScope, 'agent-deposit')
   const recordDeposit = useRecordRemoteAgentGroupDeposit()
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const {
@@ -1974,18 +2008,21 @@ function RecordDepositForm({ groups }: { groups: RemoteAgentGroup[] }) {
         return
       }
 
-      const deposit = await recordDeposit.mutateAsync({
-        groupId: values.groupId,
-        payload: {
-          amount: parsedAmount.amount,
-          currency: 'FCFA',
-          method: values.method,
-          reference: toOptionalString(values.reference),
-          note: toOptionalString(values.note),
-          transactionPin: values.transactionPin,
-          idempotencyKey: createIdempotencyKey('agent-deposit'),
-        },
-      })
+      const details = {
+        amount: parsedAmount.amount,
+        currency: 'FCFA' as const,
+        method: values.method,
+        reference: toOptionalString(values.reference),
+        note: toOptionalString(values.note),
+      }
+      const groupId = values.groupId
+      const deposit = await submission.run({ groupId, ...details }, idempotencyKey =>
+        recordDeposit.mutateAsync({
+          groupId,
+          payload: { ...details, transactionPin: values.transactionPin, idempotencyKey },
+        }),
+      )
+      if (!deposit) return
 
       setSuccessMessage(
         `Dépôt enregistré${deposit.operationCode ? ` (${deposit.operationCode})` : ''}.`,
@@ -2001,8 +2038,6 @@ function RecordDepositForm({ groups }: { groups: RemoteAgentGroup[] }) {
         note: '',
         transactionPin: '',
       })
-    } catch {
-      return
     } finally {
       setValue('transactionPin', '')
     }
@@ -2052,9 +2087,10 @@ function RecordDepositForm({ groups }: { groups: RemoteAgentGroup[] }) {
           registration={register('transactionPin')}
           type="password"
         />
-        <MutationMessage error={recordDeposit.error} success={successMessage} />
+        {submission.notice(isSaving)}
+        <MutationMessage error={isDefiniteRejection(recordDeposit.error) ? recordDeposit.error : null} success={successMessage} />
         <PrimaryButton disabled={isSaving}>
-          {isSaving ? 'Enregistrement' : 'Enregistrer le dépôt'}
+          {isSaving ? 'Envoi…' : submission.retrying ? 'Reprendre le dépôt' : 'Enregistrer le dépôt'}
         </PrimaryButton>
       </form>
     </Panel>

@@ -216,3 +216,15 @@
   .ra-history :is(th,td) { white-space: normal }
   .ra .ra-orders { grid-template-columns: minmax(0,1fr) }
 }
+
+.ra-retry {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ra-retry > div { display: flex; flex-wrap: wrap; gap: 8px 20px }
+.ra-retry :is(a, button) { justify-self: start; text-decoration: underline; font-weight: 600; min-height: 36px; display: inline-flex; align-items: center }
