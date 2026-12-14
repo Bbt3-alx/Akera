@@ -1,3 +1,4 @@
+import { AgentMetrics } from '../../remoteAgentPayout/pages/AgentMetrics.tsx'
 import { ManagerOverview } from './ManagerOverview.tsx'
 import { formatRole } from '../../auth/formatRole.ts'
 import { getTransactionStatusLabel } from '../../transactions/viewModel.ts'
@@ -552,18 +553,11 @@ function RemoteAgentDashboard({
   }
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+    <section className="ra space-y-6">
+      <header className="ra-heading">
         <div>
-          <p className="text-sm font-medium capitalize text-slate-500">
-            {formatRole(activeMembership.role)}
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold text-slate-950">
-            Tableau de bord des agents distants
-          </h1>
-          <p className="mt-2 max-w-3xl text-sm text-slate-600">
-            Suivez les soldes des groupes, les dépôts et les paiements des agents distants.
-          </p>
+          <h1>Tableau de bord</h1>
+          <p>{activeMembership.companyName} · {isManager ? 'Gestionnaire' : 'Agent distant'}</p>
         </div>
         <button
           className="h-10 rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
@@ -585,8 +579,9 @@ function RemoteAgentDashboard({
         >
           {operationsQuery.isFetching ? 'Actualisation' : 'Actualiser'}
         </button>
-      </div>
+      </header>
 
+      <AgentMetrics model={model} />
       {isManager ? (
         <RemoteManagerDashboard
           groups={model.activeGroups}
@@ -610,33 +605,8 @@ function RemoteManagerDashboard({
   groups: RemoteAgentGroup[]
   model: ReturnType<typeof buildRemoteAgentDashboardModel>
 }) {
-  const metrics = model.managerMetrics
-
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <MetricCard
-          label="Solde total des caisses"
-          value={formatAmount(metrics.totalBalance, 'FCFA')}
-        />
-        <MetricCard
-          label="Paiements en attente"
-          value={formatNumber(metrics.pendingPayoutCount)}
-        />
-        <MetricCard
-          label="Paiements effectués aujourd’hui"
-          value={formatAmount(metrics.paidTodayAmount, 'FCFA')}
-        />
-        <MetricCard
-          label="Dépôts du jour"
-          value={formatAmount(metrics.depositsTodayAmount, 'FCFA')}
-        />
-        <MetricCard
-          label="Groupes actifs"
-          value={formatNumber(metrics.activeGroupCount)}
-        />
-      </div>
-
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           <RemoteGroupCashPanel groups={groups} title="Groupes actifs" />
@@ -662,41 +632,8 @@ function RemoteAgentEmployeeDashboard({
   groups: RemoteAgentGroup[]
   model: ReturnType<typeof buildRemoteAgentDashboardModel>
 }) {
-  const metrics = model.agentMetrics
-
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <MetricCard
-          label="PIN de transaction"
-          value={metrics.transactionPinConfigured ? 'Configuré' : 'À configurer'}
-        />
-        <MetricCard
-          label="Mes groupes actifs"
-          value={formatNumber(metrics.activeGroupCount)}
-        />
-        <MetricCard
-          label="Mes permissions"
-          value={
-            metrics.permissionLabels.length > 0
-              ? metrics.permissionLabels.join(', ')
-              : 'Aucune'
-          }
-        />
-        <MetricCard
-          label="Mes dépôts du jour"
-          value={formatAmount(metrics.myDepositsTodayAmount, 'FCFA')}
-        />
-        <MetricCard
-          label="Mes paiements du jour"
-          value={formatAmount(metrics.myPaidTodayAmount, 'FCFA')}
-        />
-        <MetricCard
-          label="Paiements effectués aujourd’hui"
-          value={formatNumber(metrics.myPaidTodayCount)}
-        />
-      </div>
-
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           <RemoteAgentGroupsPanel
@@ -882,7 +819,7 @@ function RemoteQuickActions({
   actions: Array<{ label: string; to: string }>
 }) {
   return (
-    <div className="rounded border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="ra-quick rounded border border-slate-200 bg-white p-4 shadow-sm">
       <h2 className="text-sm font-semibold text-slate-950">Actions rapides</h2>
       <div className="mt-4 grid gap-2">
         {actions.map((action) => (

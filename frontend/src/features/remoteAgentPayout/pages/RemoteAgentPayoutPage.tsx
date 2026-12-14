@@ -1,5 +1,7 @@
+import { ArrowDownToLine, ArrowUpRight, Banknote, CheckCircle2, Clock3, History, LayoutGrid, LockKeyhole, Search, Users, Wallet } from 'lucide-react'
+import './agents.css'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import {
   useForm,
   useWatch,
@@ -48,7 +50,7 @@ import {
   buildRemoteAgentOperationDisplayRow,
   buildRemoteAgentMemberPayload,
   buildCreatePayoutResult,
-  buildRemoteAgentModuleModel,
+  getActiveAgentGroups,
   canSubmitBeneficiaryPayment,
   FCFA_INTEGER_AMOUNT_MESSAGE,
   formatFcfaAmount,
@@ -178,31 +180,20 @@ export function RemoteAgentPayoutPage() {
     Boolean(activeCompanyId && activeMembership && (isManager || isEmployee)),
   )
   const managerGroupsQuery = useRemoteAgentGroups(
-    LIST_PARAMS,
+    undefined,
     Boolean(isManager),
+    true,
   )
   const myGroupsQuery = useMyRemoteAgentGroups(Boolean(isEmployee))
-  const payoutsQuery = useRemoteAgentPayouts(
-    LIST_PARAMS,
-    Boolean(isManager || isEmployee),
-  )
   const operationsQuery = useRemoteAgentOperations(
     LIST_PARAMS,
-    Boolean(isManager),
+    isManager && searchParams.get('tab') === 'activity',
   )
   const managerGroups = managerGroupsQuery.data?.data ?? EMPTY_GROUPS
   const agentGroups = myGroupsQuery.data?.data ?? EMPTY_GROUPS
-  const groups = isManager ? managerGroups : agentGroups
-  const payouts = payoutsQuery.data?.data ?? EMPTY_PAYOUTS
-  const model = useMemo(
-    () =>
-      buildRemoteAgentModuleModel({
-        activeMembershipId: activeMembership?.membershipId,
-        groups,
-        payouts,
-        role: activeMembership?.role,
-      }),
-    [activeMembership?.membershipId, activeMembership?.role, groups, payouts],
+  const visibleGroups = useMemo(
+    () => getActiveAgentGroups(agentGroups, activeMembership?.membershipId),
+    [activeMembership?.membershipId, agentGroups],
   )
   const capabilities = useMemo(
     () => getAgentCapabilities(agentGroups, activeMembership?.membershipId),
@@ -257,8 +248,14 @@ export function RemoteAgentPayoutPage() {
   }
 
   return (
-    <section className="space-y-6">
-      <PageHeader />
+    <section className="ra space-y-6" key={activeMembership.membershipId}>
+      <header className="ra-heading">
+        <div>
+          <h1>Agents distants</h1>
+          <p>{activeMembership.companyName} · {isManager ? 'Gestion des caisses et des ordres' : 'Espace agent'}</p>
+        </div>
+        <Link to="/app/operations"><History size={16} />Historique des agents</Link>
+      </header>
 
       {transactionPinStatusQuery.data?.configured === false ? (
         <TransactionPinRequiredCard
@@ -282,17 +279,12 @@ export function RemoteAgentPayoutPage() {
           groups={managerGroups}
           groupsError={managerGroupsQuery.error}
           isGroupsLoading={managerGroupsQuery.isLoading}
-          isPayoutsLoading={payoutsQuery.isLoading}
-          model={model}
           onRefreshGroups={() => void managerGroupsQuery.refetch()}
-          onRefreshPayouts={() => void payoutsQuery.refetch()}
           onRefreshOperations={() => void operationsQuery.refetch()}
           operations={operationsQuery.data?.data ?? []}
           operationsError={operationsQuery.error}
           isOperationsLoading={operationsQuery.isLoading}
           onTabChange={handleTabChange}
-          payouts={payouts}
-          payoutsError={payoutsQuery.error}
         />
       ) : null}
 
@@ -302,31 +294,13 @@ export function RemoteAgentPayoutPage() {
           activeTab={agentTab}
           capabilities={capabilities}
           groupFetchError={myGroupsQuery.error}
-          groups={model.activeAgentGroups}
+          groups={visibleGroups}
           isGroupsLoading={myGroupsQuery.isLoading}
-          isPayoutsLoading={payoutsQuery.isLoading}
           onRefreshGroups={() => void myGroupsQuery.refetch()}
-          onRefreshPayouts={() => void payoutsQuery.refetch()}
           onTabChange={handleTabChange}
-          payouts={payouts}
-          payoutsError={payoutsQuery.error}
         />
       ) : null}
     </section>
-  )
-}
-
-function PageHeader() {
-  return (
-    <div>
-      <h1 className="text-2xl font-semibold text-slate-950">
-        Agents distants
-      </h1>
-      <p className="mt-2 max-w-3xl text-sm text-slate-600">
-        Gérez les groupes d'agents, les dépôts de caisse et le paiement sécurisé
-        des bénéficiaires par code.
-      </p>
-    </div>
   )
 }
 
@@ -362,16 +336,11 @@ type ManagerViewProps = {
   groupsError: unknown
   isGroupsLoading: boolean
   isOperationsLoading: boolean
-  isPayoutsLoading: boolean
-  model: ReturnType<typeof buildRemoteAgentModuleModel>
   onRefreshGroups: () => void
   onRefreshOperations: () => void
-  onRefreshPayouts: () => void
   onTabChange: (tab: RemoteAgentManagerSection) => void
   operations: RemoteAgentOperation[]
   operationsError: unknown
-  payouts: RemoteAgentPayout[]
-  payoutsError: unknown
 }
 
 function ManagerView({
@@ -380,16 +349,11 @@ function ManagerView({
   groupsError,
   isGroupsLoading,
   isOperationsLoading,
-  isPayoutsLoading,
-  model,
   onRefreshGroups,
   onRefreshOperations,
-  onRefreshPayouts,
   onTabChange,
   operations,
   operationsError,
-  payouts,
-  payoutsError,
 }: ManagerViewProps) {
   return (
     <div className="space-y-4">
@@ -400,15 +364,16 @@ function ManagerView({
           { label: 'Vue d’ensemble', value: 'overview' },
           { label: 'Groupes d’agents', value: 'groups' },
           { label: 'Créer un ordre de paiement', value: 'create-payout' },
-          { label: 'Paiements', value: 'payouts' },
-          { label: 'Activité', value: 'activity' },
+          { label: 'Ordres', value: 'payouts' },
+          { label: 'Activité récente', value: 'activity' },
         ]}
       />
 
       {activeTab === 'overview' ? (
         <OverviewSection
-          isLoading={isGroupsLoading || isPayoutsLoading}
-          overview={model.overview}
+          error={groupsError}
+          isLoading={isGroupsLoading}
+          groups={groups}
         />
       ) : null}
 
@@ -422,17 +387,15 @@ function ManagerView({
       ) : null}
 
       {activeTab === 'create-payout' ? (
-        <CreatePayoutSection groups={groups} />
+        isGroupsLoading ? <StateMessage title="Chargement">Chargement des caisses…</StateMessage>
+          : groupsError ? <AgentGroupsUnavailable error={groupsError} />
+          : <CreatePayoutSection groups={groups} />
       ) : null}
 
       {activeTab === 'payouts' ? (
         <PayoutsSection
-          error={payoutsError}
           groups={groups}
-          isLoading={isPayoutsLoading}
           managerMode
-          onRefresh={onRefreshPayouts}
-          payouts={payouts}
         />
       ) : null}
 
@@ -455,12 +418,8 @@ type AgentViewProps = {
   groupFetchError: unknown
   groups: RemoteAgentGroup[]
   isGroupsLoading: boolean
-  isPayoutsLoading: boolean
   onRefreshGroups: () => void
-  onRefreshPayouts: () => void
   onTabChange: (tab: RemoteAgentEmployeeSection) => void
-  payouts: RemoteAgentPayout[]
-  payoutsError: unknown
 }
 
 function AgentView({
@@ -470,21 +429,11 @@ function AgentView({
   groupFetchError,
   groups,
   isGroupsLoading,
-  isPayoutsLoading,
   onRefreshGroups,
-  onRefreshPayouts,
   onTabChange,
-  payouts,
-  payoutsError,
 }: AgentViewProps) {
   return (
     <div className="space-y-4">
-      <AgentDashboardSummary
-        capabilities={capabilities}
-        groups={groups}
-        isLoading={isGroupsLoading || isPayoutsLoading}
-        payouts={payouts}
-      />
       <TabList
         activeTab={activeTab}
         onTabChange={(tab) => onTabChange(tab as RemoteAgentEmployeeSection)}
@@ -492,10 +441,17 @@ function AgentView({
           { label: 'Mes groupes', value: 'my-groups' },
           { label: 'Enregistrer un dépôt', value: 'record-deposit' },
           { label: 'Payer un bénéficiaire', value: 'pay-beneficiary' },
-          { label: 'Historique', value: 'history' },
+          { label: 'Mes paiements', value: 'history' },
         ]}
       />
 
+      {activeTab === 'my-groups' && !groupFetchError && !isGroupsLoading ? (
+        <div className="ra-metrics">
+          <MetricCard label="Mes groupes actifs" value={String(groups.length)} />
+          <MetricCard label="Groupes avec droit de dépôt" value={String(capabilities.depositGroups.length)} />
+          <MetricCard label="Groupes avec droit de paiement" value={String(capabilities.payableGroups.length)} />
+        </div>
+      ) : null}
       {activeTab === 'my-groups' ? (
         <AgentGroupsSection
           activeMembershipId={activeMembershipId}
@@ -526,63 +482,52 @@ function AgentView({
 
       {activeTab === 'history' ? (
         <PayoutsSection
-          error={payoutsError}
           groups={groups}
-          isLoading={isPayoutsLoading}
           managerMode={false}
-          onRefresh={onRefreshPayouts}
-          payouts={payouts}
         />
       ) : null}
     </div>
   )
 }
 
-type OverviewSectionProps = {
+function OverviewSection({ groups, isLoading, error }: {
+  groups: RemoteAgentGroup[]
   isLoading: boolean
-  overview: ReturnType<typeof buildRemoteAgentModuleModel>['overview']
-}
-
-function OverviewSection({ isLoading, overview }: OverviewSectionProps) {
-  if (isLoading) {
-    return (
-      <StateMessage title="Chargement">
-        Calcul des soldes des groupes d'agents.
-      </StateMessage>
-    )
+  error: unknown
+}) {
+  // Read the server totals without downloading every historical payment.
+  const pending = useRemoteAgentPayouts({ page: 1, limit: 1, status: 'pending' })
+  const paid = useRemoteAgentPayouts({ page: 1, limit: 1, status: 'paid' })
+  const canceled = useRemoteAgentPayouts({ page: 1, limit: 1, status: 'canceled' })
+  const active = getActiveRemoteAgentGroups(groups)
+  const activeCount = active.length
+  const balance = active.reduce((total, group) => total + group.balance, 0)
+  const failure = error ?? pending.error ?? paid.error ?? canceled.error
+  if (failure) return <StateMessage title="Synthèse indisponible">{getErrorMessage(failure)}</StateMessage>
+  if (isLoading || pending.isLoading || paid.isLoading || canceled.isLoading) {
+    return <StateMessage title="Chargement">Calcul des soldes et des ordres…</StateMessage>
   }
-
   return (
-    <div className="space-y-4">
-      {!overview.hasData ? (
-        <InlineState title="Aucune donnée pour le moment">
-          Aucune donnée pour le moment. Enregistrez un dépôt ou créez un
-          paiement pour alimenter ce tableau.
-        </InlineState>
-      ) : null}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-      <MetricCard
-        label="Caisse du groupe"
-        value={formatMoney(overview.totalBalance)}
-      />
-      <MetricCard
-        label="Groupes actifs"
-        value={String(overview.activeGroupCount)}
-      />
-      <MetricCard
-        label="Paiements en attente"
-        value={String(overview.pendingPayoutCount)}
-      />
-      <MetricCard
-        label="Paiements effectués"
-        value={String(overview.paidPayoutCount)}
-      />
-      <MetricCard
-        label="Paiements annulés"
-        value={String(overview.canceledPayoutCount)}
-      />
+    <>
+      <div className="ra-metrics">
+        <MetricCard label="Solde des caisses actives" value={formatMoney(balance)} icon={<Wallet />} />
+        <MetricCard label="Ordres en attente" value={String(pending.data?.pagination?.total ?? '—')} icon={<Clock3 />} />
+        <MetricCard label="Ordres payés" value={String(paid.data?.pagination?.total ?? '—')} icon={<CheckCircle2 />} />
       </div>
-    </div>
+      <Panel title="Caisses des groupes" action={<Link to="?tab=groups">Gérer les groupes</Link>}>
+        <div className="ra-split">
+          <p>{activeCount} {activeCount === 1 ? 'groupe actif' : 'groupes actifs'}</p>
+          <p>Ordres annulés · {canceled.data?.pagination?.total ?? '—'}</p>
+        </div>
+        {active.map(group => (
+          <div className="ra-balance" key={group.id}>
+            <Users size={18} /><strong>{group.name}</strong>
+            <span>{formatMoney(group.balance)}</span>
+          </div>
+        ))}
+        {active.length === 0 && <p>Créez ou activez un groupe pour émettre un ordre.</p>}
+      </Panel>
+    </>
   )
 }
 
@@ -604,7 +549,7 @@ function ManagerGroupsSection({
     groups.find((group) => group.id === selectedGroupId) ?? groups[0] ?? null
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,420px)]">
+    <div className="ra-groups">
       <div className="space-y-4">
         <Panel
           action={
@@ -639,7 +584,7 @@ function ManagerGroupsSection({
 
           {!isLoading && !error && groups.length > 0 ? (
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <table className="ra-group-table">
                 <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Groupe</th>
@@ -652,22 +597,26 @@ function ManagerGroupsSection({
                 <tbody className="divide-y divide-slate-100">
                   {groups.map((group) => (
                     <tr key={group.id} className="hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-950">
+                      <td data-label="Groupe" className="whitespace-nowrap px-4 py-3 font-medium text-slate-950">
                         {group.name}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                      <td data-label="Solde" className="whitespace-nowrap px-4 py-3 text-slate-700">
                         {formatMoney(group.balance, group.currency)}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3">
+                      <td data-label="Statut" className="whitespace-nowrap px-4 py-3">
                         <StatusBadge status={group.status} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                      <td data-label="Membres" className="whitespace-nowrap px-4 py-3 text-slate-700">
                         {group.members.length}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3">
+                      <td data-label="Action" className="whitespace-nowrap px-4 py-3">
                         <button
                           className="h-8 rounded border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
-                          onClick={() => setSelectedGroupId(group.id)}
+                          aria-pressed={selectedGroup?.id === group.id}
+                          onClick={() => {
+                            setSelectedGroupId(group.id)
+                            document.getElementById('agent-group-detail')?.focus()
+                          }}
                           type="button"
                         >
                           Gérer le groupe
@@ -684,7 +633,9 @@ function ManagerGroupsSection({
         <CreateGroupForm />
       </div>
 
-      <GroupDetailPanel group={selectedGroup} />
+      <div id="agent-group-detail" tabIndex={-1}>
+        <GroupDetailPanel key={selectedGroup?.id} group={selectedGroup} />
+      </div>
     </div>
   )
 }
@@ -779,7 +730,10 @@ function GroupDetailPanel({ group }: { group: RemoteAgentGroup | null }) {
         </dl>
       </Panel>
 
-      <UpdateGroupForm group={group} key={group.id} />
+      <details className="ra-edit">
+        <summary>Modifier le groupe</summary>
+        <UpdateGroupForm group={group} key={group.id} />
+      </details>
       {isAddingMember ? (
         <AddMemberForm
           groupId={group.id}
@@ -792,7 +746,10 @@ function GroupDetailPanel({ group }: { group: RemoteAgentGroup | null }) {
         action={
           <button
             className="h-8 rounded border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
-            onClick={() => setIsAddingMember((current) => !current)}
+            onClick={() => {
+              if (!isAddingMember) setEditingMember(null)
+              setIsAddingMember((current) => !current)
+            }}
             type="button"
           >
             {isAddingMember ? 'Fermer' : 'Ajouter un agent'}
@@ -825,7 +782,11 @@ function GroupDetailPanel({ group }: { group: RemoteAgentGroup | null }) {
                   </div>
                   <button
                     className="h-8 rounded border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:bg-white"
-                    onClick={() => setEditingMember(member)}
+                    onClick={() => {
+                      setIsAddingMember(false)
+                      setEditingMember(member)
+                      requestAnimationFrame(() => document.getElementById('edit-agent')?.focus())
+                    }}
                     type="button"
                   >
                     Modifier
@@ -847,12 +808,14 @@ function GroupDetailPanel({ group }: { group: RemoteAgentGroup | null }) {
       </Panel>
 
       {editingMember ? (
-        <UpdateMemberForm
-          groupId={group.id}
-          key={`${group.id}-${editingMember.membership}`}
-          member={editingMember}
-          onClose={() => setEditingMember(null)}
-        />
+        <div id="edit-agent" tabIndex={-1}>
+          <UpdateMemberForm
+            groupId={group.id}
+            key={`${group.id}-${editingMember.membership}`}
+            member={editingMember}
+            onClose={() => setEditingMember(null)}
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -1110,7 +1073,7 @@ function AddMemberForm({
           type="password"
         />
         {formError ? (
-          <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {formError}
           </p>
         ) : null}
@@ -1146,7 +1109,7 @@ function EligibleAgentSelector({
 
   if (error) {
     return (
-      <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+      <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
         {getErrorMessage(error)}
       </p>
     )
@@ -1214,9 +1177,7 @@ function EligibleAgentEmptyState() {
         </Link>
       </div>
       <p className="mt-3 text-slate-600">
-        L'invitation complète d'un nouvel agent sera ajoutée dans une prochaine
-        étape. Pour l'instant, créez d'abord l'employé dans l'entreprise, puis
-        ajoutez-le au groupe.
+        Invitez l’employé à rejoindre l’entreprise, puis ajoutez-le au groupe.
       </p>
     </div>
   )
@@ -1320,12 +1281,43 @@ function UpdateMemberForm({ groupId, member, onClose }: UpdateMemberFormProps) {
   )
 }
 
+function AmountPreview({ amount, balance }: { amount: string; balance?: number }) {
+  const value = parseFcfaAmountInput(amount).amount
+  if (!value) return null
+  const exceeds = balance !== undefined && value > balance
+  return (
+    <p className="ra-amount-preview" data-over={exceeds} role="status">
+      {formatMoney(value)}{exceeds && ' · Montant supérieur au solde affiché.'}
+    </p>
+  )
+}
+
+function CashContext({ groups, selectedId, deposit = false }: {
+  groups: RemoteAgentGroup[]
+  selectedId: string
+  deposit?: boolean
+}) {
+  const group = groups.find(item => item.id === selectedId)
+  return (
+    <div className="ra-context">
+      <div className="ra-metric">
+        <h2><span><Wallet /></span>{group?.name ?? 'Caisse du groupe'}</h2>
+        <strong>{group ? formatMoney(group.balance) : '—'}</strong>
+      </div>
+      <p>{deposit
+        ? 'Vérifiez le groupe et le montant du dépôt avant de créditer la caisse.'
+        : 'La création d’un ordre ne bloque pas les fonds. Le solde est vérifié à la création et au paiement.'}</p>
+    </div>
+  )
+}
+
 function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
   const createPayout = useCreateRemoteAgentPayout()
   const [secureResult, setSecureResult] = useState<ReturnType<
     typeof buildCreatePayoutResult
   > | null>(null)
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
   const {
     control,
     formState: { errors, isSubmitting },
@@ -1344,9 +1336,11 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
       transactionPin: '',
     },
   })
+  const orderAmount = useWatch({ control, name: 'amount' })
   const selectedGroupId =
     useWatch({ control, name: 'assignedAgentGroupId' }) ?? ''
   const activeGroups = useMemo(() => getActiveRemoteAgentGroups(groups), [groups])
+  const selectedGroup = activeGroups.find(group => group.id === selectedGroupId)
   const isSaving = isSubmitting || createPayout.isPending
 
   useEffect(() => {
@@ -1366,6 +1360,7 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
   const onSubmit = handleSubmit(async (values) => {
     setSecureResult(null)
     setCopied(false)
+    setCopyFailed(false)
     createPayout.reset()
 
     try {
@@ -1410,29 +1405,40 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
       return
     }
 
-    await navigator.clipboard?.writeText(secureResult.beneficiaryCode)
-    setCopied(true)
+    try {
+      await navigator.clipboard.writeText(secureResult.beneficiaryCode)
+      setCopied(true)
+      setCopyFailed(false)
+    } catch {
+      setCopied(false)
+      setCopyFailed(true)
+    }
   }
 
   return (
     <Panel title="Créer un ordre de paiement">
-      <form className="max-w-2xl space-y-4" onSubmit={onSubmit}>
+      <CashContext groups={activeGroups} selectedId={selectedGroupId} />
+      {activeGroups.length === 0 && <p>Créez ou activez un groupe avant de saisir un ordre.</p>}
+      <form className="ra-money-form" onSubmit={onSubmit}>
         <SelectField
           error={errors.assignedAgentGroupId?.message}
           label="Groupe d’agents"
           options={activeGroups.map((group) => ({
-            label: `${group.name} - ${formatMoney(group.balance)}`,
+            label: group.name,
             value: group.id,
           }))}
           placeholder="Sélectionner un groupe"
           registration={register('assignedAgentGroupId')}
         />
-        <FormField
-          error={errors.amount?.message}
-          inputMode="numeric"
-          label="Montant en FCFA"
-          registration={register('amount')}
-        />
+        <div>
+          <FormField
+            error={errors.amount?.message}
+            inputMode="numeric"
+            label="Montant en FCFA"
+            registration={register('amount')}
+          />
+          <AmountPreview amount={orderAmount} balance={selectedGroup?.balance} />
+        </div>
         <FormField
           error={errors.beneficiaryName?.message}
           label="Nom du bénéficiaire"
@@ -1458,7 +1464,7 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
         />
         <MutationMessage error={createPayout.error} />
         {secureResult ? (
-          <div className="rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          <div role="status" className="ra-code rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
             <p className="font-semibold">
               Référence du paiement : {secureResult.payoutCode}
             </p>
@@ -1484,6 +1490,7 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
                 J'ai partagé ce code
               </button>
             </div>
+            {copyFailed && <p role="alert">Copie indisponible. Sélectionnez le code pour le copier manuellement.</p>}
             <p className="mt-3 font-medium">
               Le solde du groupe sera vérifié à nouveau et débité lors du paiement.{' '}
               {secureResult.warning} Partagez-le avec le bénéficiaire de façon
@@ -1492,33 +1499,32 @@ function CreatePayoutSection({ groups }: { groups: RemoteAgentGroup[] }) {
           </div>
         ) : null}
         <PrimaryButton disabled={isSaving || activeGroups.length === 0}>
-          {isSaving ? 'Création' : 'Créer le paiement'}
+          {isSaving ? 'Création…' : 'Créer l’ordre'}
         </PrimaryButton>
       </form>
     </Panel>
   )
 }
 
-type PayoutsSectionProps = {
-  error: unknown
+function PayoutsSection({ groups, managerMode }: {
   groups: RemoteAgentGroup[]
-  isLoading: boolean
   managerMode: boolean
-  onRefresh: () => void
-  payouts: RemoteAgentPayout[]
-}
-
-function PayoutsSection({
-  error,
-  groups,
-  isLoading,
-  managerMode,
-  onRefresh,
-  payouts,
-}: PayoutsSectionProps) {
+}) {
+  const [page, setPage] = useState(1)
+  const [status, setStatus] = useState<RemotePayoutStatus | ''>('')
+  const { data, isLoading, error, refetch } = useRemoteAgentPayouts({
+    page, limit: 12, status: status || undefined,
+  })
+  const payouts = data?.data ?? EMPTY_PAYOUTS
+  const pages = data?.pagination?.pages ?? Math.ceil((data?.pagination?.total ?? 0) / 12)
+  const onRefresh = () => void refetch()
   const [cancelingPayoutCode, setCancelingPayoutCode] = useState<string | null>(
     null,
   )
+  function changePage(next: number) {
+    setCancelingPayoutCode(null)
+    setPage(next)
+  }
   const groupNames = useMemo(
     () => new Map(groups.map((group) => [group.id, group.name])),
     [groups],
@@ -1540,8 +1546,25 @@ function PayoutsSection({
           Actualiser
         </button>
       }
-      title={managerMode ? 'Paiements' : 'Historique'}
+      title={managerMode ? 'Ordres de paiement' : 'Mes paiements'}
     >
+      <div className="ra-split ra-filter">
+        <select aria-label="Statut des ordres" value={status}
+          onChange={event => {
+            setStatus(event.target.value as RemotePayoutStatus | '')
+            changePage(1)
+          }}>
+          <option value="">Tous les statuts</option>
+          <option value="pending">En attente</option>
+          <option value="paid">Payés</option>
+          <option value="canceled">Annulés</option>
+        </select>
+        {(page > 1 || pages > 1) && <div className="ra-pager">
+          <button type="button" disabled={page <= 1} onClick={() => changePage(page - 1)}>Précédent</button>
+          <span>{page <= pages ? `${page} / ${pages}` : `Page ${page}`}</span>
+          <button type="button" disabled={page >= pages} onClick={() => changePage(page + 1)}>Suivant</button>
+        </div>}
+      </div>
       {isLoading ? (
         <InlineState title="Chargement">
           Chargement des paiements des agents.
@@ -1557,14 +1580,13 @@ function PayoutsSection({
       ) : null}
 
       {!isLoading && !error && payouts.length === 0 ? (
-        <InlineState title="Aucun paiement">
-          Les paiements récents apparaîtront ici.
+        <InlineState title="Aucun ordre">
+          {page > 1 ? 'Revenez à la page précédente.' : 'Aucun ordre ne correspond à cette sélection.'}
         </InlineState>
       ) : null}
 
       {!isLoading && !error && payouts.length > 0 ? (
-        <>
-        <div className="grid gap-3 lg:hidden">
+        <div className="ra-orders">
           {payouts.map((payout) => (
             <article
               className="rounded border border-slate-200 bg-white p-4 text-sm shadow-sm"
@@ -1588,7 +1610,9 @@ function PayoutsSection({
                   label="Payé par"
                   value={getRemoteAgentPayoutPaidByLabel(payout, memberNames)}
                 />
-                <Detail label="Créé" value={formatDate(payout.createdAt)} />
+                <Detail label="Créé le" value={formatDate(payout.createdAt)} />
+                {payout.paidAt && <Detail label="Payé le" value={formatDate(payout.paidAt)} />}
+                {payout.canceledAt && <Detail label="Annulé le" value={formatDate(payout.canceledAt)} />}
               </dl>
               {managerMode && payout.status === 'pending' ? (
                 <div className="mt-3">
@@ -1611,83 +1635,6 @@ function PayoutsSection({
             </article>
           ))}
         </div>
-        <div className="hidden overflow-x-auto lg:block">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Référence du paiement</th>
-                <th className="px-4 py-3">Bénéficiaire</th>
-                <th className="px-4 py-3">Montant</th>
-                <th className="px-4 py-3">Groupe</th>
-                <th className="px-4 py-3">Statut</th>
-                <th className="px-4 py-3">Code</th>
-                <th className="px-4 py-3">Payé par</th>
-                <th className="px-4 py-3">Dates</th>
-                {managerMode ? <th className="px-4 py-3">Action</th> : null}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {payouts.map((payout) => (
-                <tr key={payout.id} className="align-top hover:bg-slate-50">
-                  <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-950">
-                    {payout.payoutCode}
-                  </td>
-                  <td className="px-4 py-3 text-slate-700">
-                    {payout.beneficiaryName}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                    {formatMoney(payout.amount, payout.currency)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                    {groupNames.get(payout.assignedAgentGroup) ??
-                      'Groupe non chargé'}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3">
-                    <StatusBadge status={payout.status} />
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                    ****{payout.beneficiaryCodeLast4}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                    {getRemoteAgentPayoutPaidByLabel(payout, memberNames)}
-                  </td>
-                  <td className="min-w-48 px-4 py-3 text-slate-600">
-                    <p>Créé : {formatDate(payout.createdAt)}</p>
-                    {payout.paidAt ? <p>Payé : {formatDate(payout.paidAt)}</p> : null}
-                    {payout.canceledAt ? (
-                      <p>Annulé : {formatDate(payout.canceledAt)}</p>
-                    ) : null}
-                  </td>
-                  {managerMode ? (
-                    <td className="min-w-56 px-4 py-3">
-                      {payout.status === 'pending' ? (
-                        cancelingPayoutCode === payout.payoutCode ? (
-                          <CancelPayoutForm
-                            onCancel={() => setCancelingPayoutCode(null)}
-                            payoutCode={payout.payoutCode}
-                          />
-                        ) : (
-                          <button
-                            className="h-8 rounded border border-red-300 px-3 text-xs font-medium text-red-700 transition hover:bg-red-50"
-                            onClick={() =>
-                              setCancelingPayoutCode(payout.payoutCode)
-                            }
-                            type="button"
-                          >
-                            Annuler
-                          </button>
-                        )
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        </>
       ) : null}
     </Panel>
   )
@@ -1721,7 +1668,7 @@ function RemoteAgentActivitySection({
       title="Activité"
     >
       <p className="mb-4 text-sm text-slate-600">
-        Retrouvez les dépôts, les ordres de paiement, les paiements et les annulations par groupe.
+        Les 50 dernières opérations. <Link to="/app/operations">Consulter tout l’historique</Link>
       </p>
       {isLoading ? (
         <InlineState title="Chargement">
@@ -1815,7 +1762,7 @@ function CancelPayoutForm({
   })
 
   return (
-    <form className="space-y-2" onSubmit={onSubmit}>
+    <form className="ra-cancel space-y-2" onSubmit={onSubmit}>
       <FormField
         error={errors.reason?.message}
         label="Motif"
@@ -1852,61 +1799,6 @@ type AgentGroupsSectionProps = {
   groups: RemoteAgentGroup[]
   isLoading: boolean
   onRefresh: () => void
-}
-
-function AgentDashboardSummary({
-  capabilities,
-  groups,
-  isLoading,
-  payouts,
-}: {
-  capabilities: ReturnType<typeof getAgentCapabilities>
-  groups: RemoteAgentGroup[]
-  isLoading: boolean
-  payouts: RemoteAgentPayout[]
-}) {
-  const activeGroupCount = groups.filter((group) => group.status === 'active')
-    .length
-  const hasAnyData = groups.length > 0 || payouts.length > 0
-
-  if (isLoading) {
-    return (
-      <Panel title="Tableau de bord agent">
-        <InlineState title="Chargement">
-          Chargement de vos groupes et paiements récents.
-        </InlineState>
-      </Panel>
-    )
-  }
-
-  return (
-    <Panel title="Tableau de bord agent">
-      {!hasAnyData ? (
-        <InlineState title="Aucune donnée pour le moment">
-          Aucune donnée pour le moment. Enregistrez un dépôt ou créez un
-          paiement pour alimenter ce tableau.
-        </InlineState>
-      ) : null}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricCard
-          label="Mes groupes actifs"
-          value={String(activeGroupCount)}
-        />
-        <MetricCard
-          label="Droits de dépôt"
-          value={String(capabilities.depositGroups.length)}
-        />
-        <MetricCard
-          label="Droits de paiement"
-          value={String(capabilities.payableGroups.length)}
-        />
-        <MetricCard
-          label="Paiements récents"
-          value={String(payouts.length)}
-        />
-      </div>
-    </Panel>
-  )
 }
 
 function AgentGroupsSection({
@@ -2118,7 +2010,8 @@ function RecordDepositForm({ groups }: { groups: RemoteAgentGroup[] }) {
 
   return (
     <Panel title="Enregistrer un dépôt">
-      <form className="max-w-2xl space-y-4" onSubmit={onSubmit}>
+      <CashContext groups={depositGroups} selectedId={selectedGroupId} deposit />
+      <form className="ra-money-form" onSubmit={onSubmit}>
         <SelectField
           error={errors.groupId?.message}
           label="Groupe"
@@ -2229,11 +2122,22 @@ function PayBeneficiaryForm({
     defaultValues: { transactionPin: '' },
   })
 
-  const onLookup = lookupForm.handleSubmit(async (values) => {
+  const lookingUp = lookupForm.formState.isSubmitting || lookupPayout.isPending
+  const paying = payForm.formState.isSubmitting || payPayout.isPending
+
+  function clearReview() {
     setLookupResult(null)
     setPaymentResult(null)
-    setBeneficiaryCode(values.beneficiaryCode.trim())
+    setBeneficiaryCode('')
+    payForm.reset({ transactionPin: '' })
     lookupPayout.reset()
+    payPayout.reset()
+  }
+
+  const onLookup = lookupForm.handleSubmit(async (values) => {
+    if (paying || lookingUp) return
+    clearReview()
+    setBeneficiaryCode(values.beneficiaryCode.trim())
 
     try {
       const payout = await lookupPayout.mutateAsync({
@@ -2250,6 +2154,8 @@ function PayBeneficiaryForm({
     const payoutToPay = lookupResult
 
     if (
+      paying || lookingUp ||
+      lookupForm.getValues('beneficiaryCode').trim() !== beneficiaryCode ||
       !canSubmitBeneficiaryPayment({
         beneficiaryCode,
         lookupPayout: payoutToPay,
@@ -2260,7 +2166,9 @@ function PayBeneficiaryForm({
       return
     }
 
-    if (!window.confirm('Confirmer le paiement du bénéficiaire ?')) {
+    const summary = formatMoney(payoutToPay.amount, payoutToPay.currency)
+    if (!window.confirm(`Confirmer le paiement de ${summary} à ${payoutToPay.beneficiaryName} ?`)) {
+      payForm.reset({ transactionPin: '' })
       return
     }
 
@@ -2289,89 +2197,69 @@ function PayBeneficiaryForm({
   })
 
   return (
-    <Panel title="Payer un bénéficiaire">
-      <div className="grid gap-6 lg:grid-cols-2">
+    <div className="ra-payment">
+      <Panel title="Rechercher un ordre">
         <form className="space-y-4" onSubmit={onLookup}>
-          <h2 className="text-base font-semibold text-slate-950">
-            Étape 1 : recherche
-          </h2>
-          <FormField
-            error={lookupForm.formState.errors.beneficiaryCode?.message}
-            label="Code bénéficiaire"
-            registration={lookupForm.register('beneficiaryCode')}
-          />
-          {lookupPayout.isError ? (
-            <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-              {getGenericLookupErrorMessage()}
-            </p>
-          ) : null}
-          <PrimaryButton
-            disabled={lookupForm.formState.isSubmitting || lookupPayout.isPending}
-          >
-            {lookupPayout.isPending ? 'Recherche' : 'Rechercher'}
-          </PrimaryButton>
-        </form>
-
-        <form className="space-y-4" onSubmit={onPay}>
-          <h2 className="text-base font-semibold text-slate-950">
-            Étape 2 : paiement
-          </h2>
-          <p className="text-sm text-slate-700">Attendez la confirmation du paiement avant de remettre les fonds.</p>
-          {lookupResult ? (
-            <div className="rounded border border-slate-200 bg-slate-50 p-3 text-sm">
-              <Detail
-                label="Bénéficiaire"
-                value={lookupResult.beneficiaryName}
-              />
-              <Detail
-                label="Montant"
-                value={formatMoney(lookupResult.amount, lookupResult.currency)}
-              />
-              <Detail
-                label="Référence du paiement"
-                value={lookupResult.payoutCode}
-              />
-              <Detail
-                label="Groupe"
-                value={
-                  groupNames.get(lookupResult.assignedAgentGroup) ??
-                  'Groupe autorisé'
-                }
-              />
-            </div>
-          ) : (
-            <InfoBox>
-              Recherchez un code valide avant de confirmer le paiement.
-            </InfoBox>
-          )}
+          <p className="ra-note">Saisissez le code communiqué par le bénéficiaire.</p>
           <FormField
             autoComplete="off"
-            error={payForm.formState.errors.transactionPin?.message}
-            inputMode="numeric"
-            label="PIN de transaction"
-            registration={payForm.register('transactionPin')}
-            type="password"
+            readOnly={lookingUp || paying}
+            error={lookupForm.formState.errors.beneficiaryCode?.message}
+            label="Code bénéficiaire"
+            registration={lookupForm.register('beneficiaryCode', { onChange: clearReview })}
           />
-          <MutationMessage
-            error={payPayout.error}
-            success={
-              paymentResult
-                ? `Paiement ${paymentResult.payoutCode} payé.`
-                : null
-            }
-          />
-          <PrimaryButton
-            disabled={
-              payForm.formState.isSubmitting ||
-              payPayout.isPending ||
-              !lookupResult
-            }
-          >
-            {payPayout.isPending ? 'Paiement' : 'Confirmer le paiement'}
+          {lookupPayout.isError && <p role="alert" className="text-red-700">{getGenericLookupErrorMessage()}</p>}
+          <PrimaryButton disabled={lookingUp || paying}>
+            <Search size={16} />{lookingUp ? 'Recherche…' : 'Rechercher'}
           </PrimaryButton>
         </form>
-      </div>
-    </Panel>
+      </Panel>
+
+      <Panel title={paymentResult ? 'Paiement effectué' : 'Payer un bénéficiaire'}>
+        {paymentResult ? (
+          <div role="status" className="ra-success">
+            <CheckCircle2 size={24} />
+            <strong>{formatMoney(paymentResult.amount)} · {paymentResult.beneficiaryName}</strong>
+            <p>Référence du paiement · {paymentResult.payoutCode}</p>
+          </div>
+        ) : lookupResult ? (
+          <form className="space-y-4" onSubmit={onPay}>
+            <div className="ra-metric">
+              <h2><span><Banknote /></span>Montant à payer</h2>
+              <strong>{formatMoney(lookupResult.amount, lookupResult.currency)}</strong>
+            </div>
+            <dl>
+              <Detail label="Bénéficiaire" value={lookupResult.beneficiaryName} />
+              <Detail label="Référence" value={lookupResult.payoutCode} />
+              <Detail label="Groupe" value={groupNames.get(lookupResult.assignedAgentGroup) ?? 'Groupe autorisé'} />
+            </dl>
+            <InfoBox>Attendez la confirmation du paiement avant de remettre les fonds.</InfoBox>
+            {lookupResult.status === 'pending' ? (
+              <>
+                <FormField
+                  autoComplete="off"
+                  error={payForm.formState.errors.transactionPin?.message}
+                  inputMode="numeric"
+                  label="PIN de transaction"
+                  registration={payForm.register('transactionPin')}
+                  type="password"
+                />
+                <MutationMessage error={payPayout.error} />
+                <PrimaryButton disabled={lookingUp || paying}>
+                  <LockKeyhole size={16} />{paying ? 'Paiement…' : 'Confirmer le paiement'}
+                </PrimaryButton>
+              </>
+            ) : <StatusBadge status={lookupResult.status} />}
+          </form>
+        ) : (
+          <div className="ra-empty">
+            <LockKeyhole size={24} />
+            <strong>En attente du code</strong>
+            <p>Vérifiez le montant, le groupe et le bénéficiaire avant de saisir votre PIN.</p>
+          </div>
+        )}
+      </Panel>
+    </div>
   )
 }
 
@@ -2391,23 +2279,21 @@ type TabListProps = {
 
 function TabList({ activeTab, onTabChange, tabs }: TabListProps) {
   return (
-    <div className="flex flex-wrap gap-2">
-      {tabs.map((tab) => (
-        <button
-          className={[
-            'rounded px-3 py-2 text-sm font-medium transition',
-            activeTab === tab.value
-              ? 'bg-slate-950 text-white'
-              : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
-          ].join(' ')}
-          key={tab.value}
-          onClick={() => onTabChange(tab.value)}
-          type="button"
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
+    <nav className="ra-tabs" aria-label="Actions des agents">
+      {tabs.map(({ value, label }) => {
+        const Icon = {
+          overview: LayoutGrid, groups: Users, 'my-groups': Users,
+          'create-payout': ArrowUpRight, 'record-deposit': ArrowDownToLine,
+          'pay-beneficiary': Banknote, payouts: Banknote, activity: History, history: History,
+        }[value] ?? Banknote
+        return (
+          <button key={value} aria-pressed={activeTab === value}
+            onClick={() => onTabChange(value)} type="button">
+            <Icon size={16} />{label}
+          </button>
+        )
+      })}
+    </nav>
   )
 }
 
@@ -2421,7 +2307,7 @@ function Panel({
   title: string
 }) {
   return (
-    <section className="rounded border border-slate-200 bg-white shadow-sm">
+    <section className="ra-panel rounded border border-slate-200 bg-white shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <h2 className="font-semibold text-slate-950">{title}</h2>
         {action}
@@ -2431,11 +2317,11 @@ function Panel({
   )
 }
 
-function MetricCard({ label, value }: { label: string; value: string }) {
+function MetricCard({ label, value, icon }: { label: string; value: string; icon?: ReactNode }) {
   return (
-    <div className="rounded border border-slate-200 bg-white p-4 shadow-sm">
-      <p className="text-sm font-medium text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-semibold text-slate-950">{value}</p>
+    <div className="ra-metric">
+      <h2>{icon && <span>{icon}</span>}{label}</h2>
+      <strong>{value}</strong>
     </div>
   )
 }
@@ -2450,6 +2336,7 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
 }
 
 function FormField({
+  readOnly,
   autoComplete,
   error,
   inputMode,
@@ -2457,6 +2344,7 @@ function FormField({
   registration,
   type = 'text',
 }: {
+  readOnly?: boolean
   autoComplete?: string
   error?: string
   inputMode?: 'decimal' | 'numeric'
@@ -2464,7 +2352,7 @@ function FormField({
   registration: UseFormRegisterReturn
   type?: 'number' | 'password' | 'text'
 }) {
-  const id = registration.name
+  const id = useId()
 
   return (
     <div>
@@ -2472,8 +2360,11 @@ function FormField({
         {label}
       </label>
       <input
+        readOnly={readOnly}
         autoComplete={autoComplete}
         className="mt-1 h-10 w-full rounded border border-slate-300 px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? id + '-error' : undefined}
         id={id}
         inputMode={inputMode}
         min={type === 'number' ? '0' : undefined}
@@ -2481,7 +2372,7 @@ function FormField({
         type={type}
         {...registration}
       />
-      {error ? <p className="mt-1 text-sm text-red-600">{error}</p> : null}
+      {error ? <p id={id + '-error'} className="mt-1 text-sm text-red-600">{error}</p> : null}
     </div>
   )
 }
@@ -2499,7 +2390,7 @@ function SelectField<T extends string>({
   placeholder?: string
   registration: UseFormRegisterReturn
 }) {
-  const id = registration.name
+  const id = useId()
 
   return (
     <div>
@@ -2508,6 +2399,8 @@ function SelectField<T extends string>({
       </label>
       <select
         className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? id + '-error' : undefined}
         id={id}
         {...registration}
       >
@@ -2524,7 +2417,7 @@ function SelectField<T extends string>({
           )
         })}
       </select>
-      {error ? <p className="mt-1 text-sm text-red-600">{error}</p> : null}
+      {error ? <p id={id + '-error'} className="mt-1 text-sm text-red-600">{error}</p> : null}
     </div>
   )
 }
@@ -2538,7 +2431,7 @@ function TextAreaField({
   label: string
   registration: UseFormRegisterReturn
 }) {
-  const id = registration.name
+  const id = useId()
 
   return (
     <div>
@@ -2547,10 +2440,12 @@ function TextAreaField({
       </label>
       <textarea
         className="mt-1 min-h-24 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? id + '-error' : undefined}
         id={id}
         {...registration}
       />
-      {error ? <p className="mt-1 text-sm text-red-600">{error}</p> : null}
+      {error ? <p id={id + '-error'} className="mt-1 text-sm text-red-600">{error}</p> : null}
     </div>
   )
 }
@@ -2598,7 +2493,7 @@ function PrimaryButton({
   return (
     <button
       className={[
-        'rounded bg-slate-950 font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60',
+        'ra-primary rounded bg-slate-950 font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60',
         size === 'sm' ? 'h-8 px-3 text-xs' : 'h-10 px-4 text-sm',
       ].join(' ')}
       disabled={disabled}
@@ -2633,7 +2528,7 @@ function StatusBadge({
   return (
     <span
       className={[
-        'inline-flex rounded px-2 py-1 text-xs font-medium ring-1 ring-inset',
+        'ra-badge inline-flex rounded px-2 py-1 text-xs font-medium ring-1 ring-inset',
         styles[status],
       ].join(' ')}
     >
@@ -2661,7 +2556,7 @@ function MutationMessage({
     const pinNotConfigured = isTransactionPinNotConfiguredError(error)
 
     return (
-      <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+      <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
         {pinNotConfigured
           ? 'Vous devez configurer votre PIN de transaction avant de continuer.'
           : getErrorMessage(error)}
@@ -2682,7 +2577,7 @@ function MutationMessage({
 
   if (success) {
     return (
-      <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+      <p role="status" className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
         {success}
       </p>
     )

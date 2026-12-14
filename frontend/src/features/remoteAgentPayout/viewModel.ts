@@ -178,10 +178,10 @@ export const REMOTE_AGENT_OPERATION_TYPE_LABELS: Record<
   RemoteAgentOperationType,
   string
 > = {
-  remote_agent_deposit: 'Dépôt agent',
-  remote_payout_created: 'Paiement créé',
-  remote_payout_paid: 'Paiement payé',
-  remote_payout_canceled: 'Paiement annulé',
+  remote_agent_deposit: 'Dépôt en caisse',
+  remote_payout_created: 'Ordre créé',
+  remote_payout_paid: 'Paiement effectué',
+  remote_payout_canceled: 'Ordre annulé',
 }
 
 export const REMOTE_AGENT_MANAGER_TABS = [
@@ -682,7 +682,7 @@ function sumGroups(groups: RemoteAgentGroup[]) {
   return groups.reduce((sum, group) => sum + group.balance, 0)
 }
 
-function getActiveAgentGroups(
+export function getActiveAgentGroups(
   groups: RemoteAgentGroup[],
   activeMembershipId?: string | null,
 ) {

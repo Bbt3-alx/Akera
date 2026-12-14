@@ -560,16 +560,16 @@ describe('remote agent payout view model', () => {
     ])
     expect(REMOTE_AGENT_OPERATION_COLUMNS).not.toContain('Agent')
     expect(getRemoteAgentOperationTypeLabel('remote_agent_deposit')).toBe(
-      'Dépôt agent',
+      'Dépôt en caisse',
     )
     expect(getRemoteAgentOperationTypeLabel('remote_payout_created')).toBe(
-      'Paiement créé',
+      'Ordre créé',
     )
     expect(getRemoteAgentOperationTypeLabel('remote_payout_paid')).toBe(
-      'Paiement payé',
+      'Paiement effectué',
     )
     expect(getRemoteAgentOperationTypeLabel('remote_payout_canceled')).toBe(
-      'Paiement annulé',
+      'Ordre annulé',
     )
   })
 
@@ -589,7 +589,7 @@ describe('remote agent payout view model', () => {
 
     expect(row).toEqual(
       expect.objectContaining({
-        typeLabel: 'Paiement payé',
+        typeLabel: 'Paiement effectué',
         referenceLabel: 'RAP-0001',
         groupLabel: 'Agents Bamako',
         actorLabel: 'Moussa Keita',

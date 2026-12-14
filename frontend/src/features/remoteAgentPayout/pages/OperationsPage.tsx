@@ -1,3 +1,4 @@
+import './agents.css'
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { useRemoteAgentOperations } from '../hooks.ts'
@@ -36,15 +37,15 @@ export function OperationsPage() {
   const operationsQuery = useRemoteAgentOperations(params)
   const operations = operationsQuery.data?.data ?? []
   const pagination = operationsQuery.data?.pagination
-  const totalPages = pagination?.pages ?? 1
+  const totalPages = pagination?.pages ?? Math.ceil((pagination?.total ?? 0) / 50)
 
   function resetToFirstPage() {
     setPage(1)
   }
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+    <section className="ra ra-history space-y-6">
+      <div className="ra-heading">
         <div>
           <h1 className="text-2xl font-semibold text-slate-950">Historique des agents</h1>
           <p className="mt-2 max-w-3xl text-sm text-slate-600">
@@ -80,6 +81,7 @@ export function OperationsPage() {
           <label className="text-sm font-medium text-slate-700">
             Type
             <select
+              aria-label="Type"
               className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
               onChange={(event) => {
                 setType(event.target.value as RemoteAgentOperationType | '')
@@ -99,6 +101,7 @@ export function OperationsPage() {
           <label className="text-sm font-medium text-slate-700">
             Statut
             <select
+              aria-label="Statut"
               className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
               onChange={(event) => {
                 setStatus(event.target.value)
@@ -131,8 +134,8 @@ export function OperationsPage() {
         {!operationsQuery.isLoading &&
         !operationsQuery.isError &&
         operations.length === 0 ? (
-          <InlineState title="Aucune opération pour le moment.">
-            Aucune opération pour le moment.
+          <InlineState title="Aucune opération trouvée">
+            Vérifiez vos filtres ou actualisez l’historique.
           </InlineState>
         ) : null}
 
@@ -157,28 +160,28 @@ export function OperationsPage() {
 
                     return (
                       <tr className="hover:bg-slate-50" key={operation.id}>
-                        <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                        <td data-label={REMOTE_AGENT_OPERATION_COLUMNS[0]} className="whitespace-nowrap px-4 py-3 text-slate-600">
                           {row.dateLabel}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-950">
+                        <td data-label={REMOTE_AGENT_OPERATION_COLUMNS[1]} className="whitespace-nowrap px-4 py-3 font-medium text-slate-950">
                           {row.typeLabel}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                        <td data-label={REMOTE_AGENT_OPERATION_COLUMNS[2]} className="whitespace-nowrap px-4 py-3 text-slate-700">
                           {row.referenceLabel}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                        <td data-label={REMOTE_AGENT_OPERATION_COLUMNS[3]} className="whitespace-nowrap px-4 py-3 text-slate-700">
                           {row.groupLabel}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                        <td data-label={REMOTE_AGENT_OPERATION_COLUMNS[4]} className="whitespace-nowrap px-4 py-3 text-slate-700">
                           {row.actorLabel}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                        <td data-label={REMOTE_AGENT_OPERATION_COLUMNS[5]} className="whitespace-nowrap px-4 py-3 text-slate-700">
                           {row.beneficiaryLabel}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-950">
+                        <td data-label={REMOTE_AGENT_OPERATION_COLUMNS[6]} className="whitespace-nowrap px-4 py-3 font-medium text-slate-950">
                           {row.amountLabel}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3">
+                        <td data-label={REMOTE_AGENT_OPERATION_COLUMNS[7]} className="whitespace-nowrap px-4 py-3">
                           <StatusBadge status={operation.status}>
                             {row.statusLabel}
                           </StatusBadge>
@@ -247,7 +250,7 @@ function StatusBadge({
   return (
     <span
       className={[
-        'inline-flex rounded px-2 py-1 text-xs font-medium ring-1 ring-inset',
+        'ra-badge inline-flex rounded px-2 py-1 text-xs font-medium ring-1 ring-inset',
         styles[status] ?? 'bg-slate-100 text-slate-700 ring-slate-200',
       ].join(' ')}
     >
