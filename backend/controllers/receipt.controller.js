@@ -1,7 +1,8 @@
 import Receipt from '../models/Receipt.js';
 import mongoose from 'mongoose';
 import { verifyReceiptReference } from '../services/receipt.service.js';
-import { canReadTransactionById } from '../services/transaction.service.js';
+import { findReadableTransactionReference } from '../services/transaction.service.js';
+import { ApiError } from '../middlewares/errorHandler.js';
 
 export const verifyReceipt = async (req, res) => {
   res.set("Cache-Control", "no-store");
@@ -17,21 +18,31 @@ export const downloadReceipt = async (req, res) => {
   const { companyId, role } = req.context;
   const receipt = await Receipt.findOne(
     { _id: req.params.id, company: companyId },
-    "transaction pdfPath",
+    "transaction snapshot.transactionCode pdfPath",
   ).lean();
 
-  const canDownload = await canReadTransactionById({
+  const transaction = await findReadableTransactionReference({
     id: receipt?.transaction,
     companyId,
     userId: req.user.id,
     role,
   });
 
-  if (!canDownload) {
+  if (!transaction) {
     return res.status(404).json({ success: false, message: "Not found" });
   }
 
   res.set("Cache-Control", "private, no-store");
+  // Legacy links omit the code. Never disclose a mismatch before checking access.
+  const expectedCode = req.query.transactionCode;
+  const snapshotCode = receipt.snapshot?.transactionCode;
+  if (
+    (expectedCode !== undefined && expectedCode !== transaction.transactionCode) ||
+    (snapshotCode !== undefined && snapshotCode !== transaction.transactionCode)
+  ) {
+    throw new ApiError(409, "Receipt does not match transaction", "RECEIPT_TRANSACTION_MISMATCH");
+  }
+
   if (receipt.pdfPath) {
     return res.download(receipt.pdfPath, {
       headers: { "Cache-Control": "private, no-store" },

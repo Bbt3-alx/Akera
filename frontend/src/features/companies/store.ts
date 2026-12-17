@@ -6,7 +6,7 @@ import {
   setStorageItem,
 } from '../../shared/lib/storage.ts'
 
-const ACTIVE_COMPANY_STORAGE_KEY = 'akera.activeCompanyId'
+export const ACTIVE_COMPANY_STORAGE_KEY = 'akera.activeCompanyId'
 
 type CompaniesState = {
   activeCompanyId: string | null

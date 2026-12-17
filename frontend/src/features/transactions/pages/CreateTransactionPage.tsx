@@ -130,7 +130,7 @@ export function CreateTransactionPage() {
             Nouvelle transaction
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Créez une transaction pour l’entreprise sélectionnée.
+            Créez une transaction pour <strong>{activeMembership?.companyName ?? 'l’entreprise sélectionnée'}</strong>.
           </p>
         </div>
 

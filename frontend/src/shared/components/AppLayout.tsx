@@ -13,8 +13,9 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useMe } from '../../features/auth/hooks.ts'
 import { useAuthStore } from '../../features/auth/store.ts'
 import { getEnabledModulesForMembership } from '../../features/companies/companyModules.ts'
+import { clearCompanyQueries } from '../../features/companies/hooks.ts'
 import { CompanySwitcher } from '../../features/companies/components/CompanySwitcher.tsx'
-import { useCompaniesStore } from '../../features/companies/store.ts'
+import { ACTIVE_COMPANY_STORAGE_KEY, useCompaniesStore } from '../../features/companies/store.ts'
 import { useMyInvitations } from '../../features/invitations/hooks.ts'
 import {
   buildNavigationSections,
@@ -64,13 +65,29 @@ export function AppLayout() {
   const menu = useRef<HTMLDialogElement>(null)
   const [dark, setDark] = useState(() => getStorageItem('akera.theme') === 'dark')
   const location = useLocation()
-  useEffect(() => { menu.current?.close() }, [location.key])
+  const draft = useRef<HTMLFormElement | null>(null)
+  useEffect(() => {
+    menu.current?.close()
+    draft.current = null
+  }, [location.key, activeCompanyId])
+
+  useEffect(() => {
+    function checkCompany(event?: StorageEvent) {
+      if (event?.key && event.key !== ACTIVE_COMPANY_STORAGE_KEY) return
+      if (getStorageItem(ACTIVE_COMPANY_STORAGE_KEY) === activeCompanyId) return
+      clearCompanyQueries(queryClient)
+      navigate('/select-company', { replace: true, state: { companyChanged: true } })
+    }
+    checkCompany()
+    window.addEventListener('storage', checkCompany)
+    return () => window.removeEventListener('storage', checkCompany)
+  }, [activeCompanyId, navigate, queryClient])
 
   const sidebar = (
     <>
       <div className="ak-company">
         <Building2 size={20} />
-        <CompanySwitcher />
+        <CompanySwitcher hasDraft={() => Boolean(draft.current?.isConnected)} />
       </div>
       <nav aria-label="Navigation principale">
         {navigationSections.map(({ label, items }) => (
@@ -106,8 +123,14 @@ export function AppLayout() {
         <div className="ak-brand">
           <svg width="31" height="32" viewBox="0 0 32 32" aria-hidden="true">
             <path fill="currentColor" d="M1 28 13 4h7L8 28zm11 0 5-10h8l5 10h-8l-2-4-2 4zM18 15l4-8 4 8z"/>
-          </svg>Akera
+          </svg><span>Akera</span>
         </div>
+        {activeMembership && (
+          <div className="ak-context" aria-label="Entreprise active">
+            <strong title={activeMembership.companyName}>{activeMembership.companyName}</strong>
+            <span>{formatRole(activeMembership.role)}</span>
+          </div>
+        )}
         <button className="ak-theme" aria-label={dark ? 'Mode clair' : 'Mode sombre'}
           onClick={() => {
             setStorageItem('akera.theme', dark ? 'light' : 'dark')
@@ -126,7 +149,18 @@ export function AppLayout() {
         {sidebar}
       </dialog>
       <div className="ak-body">
-        <main id="workspace" tabIndex={-1}><Outlet /></main>
+        <main
+          key={activeCompanyId}
+          id="workspace"
+          tabIndex={-1}
+          onChangeCapture={event => {
+            const form = (event.target as HTMLElement).closest('form')
+            if (form) draft.current = form
+          }}
+          onResetCapture={() => { draft.current = null }}
+        >
+          <Outlet />
+        </main>
       </div>
     </div>
   )

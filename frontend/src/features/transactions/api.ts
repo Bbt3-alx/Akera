@@ -87,11 +87,18 @@ export async function payTransaction(
   return normalizePayTransactionResponse(unwrapApiResponse(response))
 }
 
-export async function downloadReceipt(receiptId: string): Promise<Blob> {
+export async function downloadReceipt({
+  receiptId,
+  transactionCode,
+}: {
+  receiptId: string
+  transactionCode: string
+}): Promise<Blob> {
   return http.get<Blob, Blob>(
     `/transactions/receipt/${encodeURIComponent(receiptId)}`,
     {
       responseType: 'blob',
+      params: { transactionCode },
     },
   )
 }

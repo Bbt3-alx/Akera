@@ -5,9 +5,7 @@ import { Link, useParams } from 'react-router-dom'
 import { formatExchangeRate } from '../../exchangeRates/formatExchangeRate.ts'
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
-import { CancelTransactionButton } from '../components/CancelTransactionButton.tsx'
-import { PayTransactionButton } from '../components/PayTransactionButton.tsx'
-import { ReverseTransactionButton } from '../components/ReverseTransactionButton.tsx'
+import { TransactionActions } from '../components/TransactionActions.tsx'
 import { TransactionCodeDisplay } from '../components/TransactionCodeDisplay.tsx'
 import { useTransactionByCode } from '../hooks.ts'
 import type {
@@ -102,11 +100,7 @@ export function TransactionDetailsPage() {
               </div>
               <div className="flex w-full flex-col gap-3 sm:w-auto sm:items-end">
                 <StatusBadge status={data.status} />
-                <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
-                  <PayTransactionButton transaction={data} />
-                  <CancelTransactionButton transaction={data} />
-                  <ReverseTransactionButton transaction={data} />
-                </div>
+                <TransactionActions transaction={data} />
               </div>
             </div>
           </div>

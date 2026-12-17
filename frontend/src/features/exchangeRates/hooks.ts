@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
 import { useCompaniesStore } from '../companies/store.ts'
 import { invalidateCompanyDashboard } from '../dashboard/hooks.ts'
@@ -28,7 +29,7 @@ export function useUpdateExchangeRate() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: (payload: UpdateExchangeRatePayload) =>
       updateExchangeRate(payload),
     onSuccess: async () => {

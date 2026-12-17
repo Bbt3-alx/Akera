@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
 import { invalidateCompanyDashboard } from '../dashboard/hooks.ts'
 import { loadOverview } from '../../shared/api/overview.ts'
@@ -200,7 +201,7 @@ export function useCreateCorrespondentTransaction() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: (payload: CreateCorrespondentTransactionPayload) =>
       createCorrespondentTransaction(payload),
     onSuccess: async () => invalidateCorrespondentState(queryClient, activeCompanyId),
@@ -223,7 +224,7 @@ export function usePayCorrespondentTransactionByCode() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       code,
       payload,
@@ -238,7 +239,7 @@ export function usePayCorrespondentTransactionById() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       id,
       payload,
@@ -253,7 +254,7 @@ export function useCancelCorrespondentTransaction() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       code,
       payload,
@@ -267,7 +268,7 @@ export function useCancelCorrespondentTransactionById() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       id,
       payload,
@@ -281,7 +282,7 @@ export function useCreateCorrespondentWithdrawal() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: (payload: CreateCorrespondentWithdrawalPayload) =>
       createCorrespondentWithdrawal(payload),
     onSuccess: async () => invalidateCorrespondentState(queryClient, activeCompanyId),
@@ -292,7 +293,7 @@ export function useConfirmCorrespondentWithdrawal() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       code,
       payload,
@@ -307,7 +308,7 @@ export function useConfirmCorrespondentWithdrawalById() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       id,
       payload,
@@ -322,7 +323,7 @@ export function useCancelCorrespondentWithdrawal() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       code,
       payload,
@@ -336,7 +337,7 @@ export function useCancelCorrespondentWithdrawalById() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       id,
       payload,
@@ -350,7 +351,7 @@ export function useRequestCorrespondentTransactionModification() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       id,
       payload,
@@ -364,7 +365,7 @@ export function useRequestCorrespondentWithdrawalModification() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       id,
       payload,
@@ -378,7 +379,7 @@ export function useApproveCorrespondentModificationRequest() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       id,
       payload,
@@ -392,7 +393,7 @@ export function useRejectCorrespondentModificationRequest() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       id,
       payload,

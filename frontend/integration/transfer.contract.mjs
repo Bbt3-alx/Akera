@@ -116,12 +116,17 @@ it('uses the frontend client across login, company switches, transfer, payment a
   await signIn(manager)
   companies.setActiveCompanyId(first.id)
   const payment = await payTransaction(transfer.transactionCode)
-  expect(payment.transaction).toMatchObject({ id: transfer.id, status: 'completed' })
-  const receiptId = payment.receipt.id
+  expect(payment.transaction).toMatchObject({
+    id: transfer.id, transactionCode: transfer.transactionCode, company: first.id, status: 'completed',
+  })
+  expect(payment.receipt).toMatchObject({ transaction: transfer.id, company: first.id })
+  const receipt = { receiptId: payment.receipt.id, transactionCode: transfer.transactionCode }
   companies.setActiveCompanyId(second.id)
-  await expect(downloadReceipt(receiptId)).rejects.toMatchObject({ statusCode: 404 })
+  await expect(downloadReceipt(receipt)).rejects.toMatchObject({ statusCode: 404 })
   companies.setActiveCompanyId(first.id)
-  const pdf = await downloadReceipt(receiptId)
+  await expect(downloadReceipt({ ...receipt, transactionCode: 'AA-OTHER' }))
+    .rejects.toMatchObject({ statusCode: 409 })
+  const pdf = await downloadReceipt(receipt)
   expect(pdf.type).toBe('application/pdf')
   expect(await pdf.slice(0, 5).text()).toBe('%PDF-')
   expect(await pdf.slice(-16).text()).toContain('%%EOF')

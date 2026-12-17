@@ -20,8 +20,11 @@ app.use(errorHandler);
 const company = new Types.ObjectId();
 const owner = new Types.ObjectId();
 const otherUser = new Types.ObjectId();
-const transaction = { _id: new Types.ObjectId(), company, createdBy: owner };
-const receipt = { _id: new Types.ObjectId(), company, transaction: transaction._id };
+const transaction = { _id: new Types.ObjectId(), company, createdBy: owner, transactionCode: "TX-A" };
+const receipt = {
+  _id: new Types.ObjectId(), company, transaction: transaction._id,
+  snapshot: { transactionCode: "TX-A" },
+};
 const url = "/api/v1/transactions/receipt/" + receipt._id;
 const notFound = { success: false, message: "Not found" };
 const pdf = Buffer.from("%PDF-1.4\n%%EOF\n");
@@ -103,6 +106,17 @@ it("serves the stored bytes only after the transaction access check", async () =
 
 it("hides another partner's receipt in the same company", async () => {
   await download({ user: otherUser }).expect(404, notFound);
+  await download({ user: otherUser }).query({ transactionCode: "TX-B" }).expect(404, notFound);
+});
+
+it("checks the selected transaction before sending even a file-based receipt", async () => {
+  const result = await download().query({ transactionCode: "TX-A" }).expect(200);
+  expect(result.body).toEqual(pdf);
+  for (const transactionCode of ["TX-B", "", ["TX-A", "TX-B"]]) {
+    const mismatch = await download().query({ transactionCode }).expect(409);
+    expect(mismatch.body.errorCode).toBe("RECEIPT_TRANSACTION_MISMATCH");
+    expect(mismatch.headers["content-disposition"]).toBeUndefined();
+  }
 });
 
 it("hides receipts from a manager of another company", async () => {

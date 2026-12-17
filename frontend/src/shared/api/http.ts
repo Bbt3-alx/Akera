@@ -11,6 +11,7 @@ export const http = axios.create({
   baseURL: API_BASE_URL,
 })
 
+// Bind headers before yielding to a company or session change in the same tick.
 http.interceptors.request.use((config) => {
   const { accessToken } = useAuthStore.getState()
   const { activeCompanyId } = useCompaniesStore.getState()
@@ -24,7 +25,7 @@ http.interceptors.request.use((config) => {
   }
 
   return config
-})
+}, undefined, { synchronous: true })
 
 http.interceptors.response.use(
   (response) => {

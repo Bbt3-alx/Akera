@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
 import { useCompaniesStore } from '../companies/store.ts'
 import {
@@ -37,7 +38,7 @@ export function useScanReconciliation() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: (payload: ReconciliationScanPayload) =>
       scanReconciliation(payload),
     onSuccess: async () => {
@@ -52,7 +53,7 @@ export function useResolveReconciliationIssue() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: (payload: ResolveReconciliationIssuePayload) =>
       resolveReconciliationIssue(payload),
     onSuccess: async () => {

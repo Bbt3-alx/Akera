@@ -79,8 +79,8 @@ export async function getTransactionByIdForContext({
   });
 }
 
-export async function canReadTransactionById({ companyId, userId, role, id }) {
-  if (!companyId || !userId || !id) return false;
+export async function findReadableTransactionReference({ companyId, userId, role, id }) {
+  if (!companyId || !userId || !id) return null;
 
   const filter = buildTransactionReadFilter({
     companyId,
@@ -89,9 +89,9 @@ export async function canReadTransactionById({ companyId, userId, role, id }) {
     identifierFilter: { _id: id },
   });
 
-  if (!filter) return false;
+  if (!filter) return null;
 
-  return Boolean(await Transaction.exists(filter));
+  return Transaction.findOne(filter, "transactionCode").lean();
 }
 
 export async function getTrialBalanceForCompany({ companyId, role }) {

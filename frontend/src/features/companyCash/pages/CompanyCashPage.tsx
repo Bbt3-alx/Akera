@@ -118,6 +118,7 @@ export function CompanyCashPage() {
             currency={companyCashQuery.data?.currency ?? null}
           />
           <DepositForm
+            companyName={activeMembership.companyName}
             companyCurrency={companyCashQuery.data?.currency ?? null}
           />
         </>
@@ -143,10 +144,11 @@ function CashSummary({ balance, currency }: CashSummaryProps) {
 }
 
 type DepositFormProps = {
+  companyName: string
   companyCurrency: CompanyCashCurrency | null
 }
 
-function DepositForm({ companyCurrency }: DepositFormProps) {
+function DepositForm({ companyName, companyCurrency }: DepositFormProps) {
   const createDeposit = useCreateCompanyCashDeposit()
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [lastResult, setLastResult] =
@@ -243,7 +245,7 @@ function DepositForm({ companyCurrency }: DepositFormProps) {
     >
       <h2 className="text-lg font-semibold text-slate-950">Enregistrer un dépôt</h2>
       <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-        Devise du dépôt{' '}
+        <strong className="break-words">{companyName}</strong> · Devise du dépôt{' '}
         <span className="font-medium text-slate-950">
           {companyCurrency ?? 'Chargement de la devise…'}
         </span>
@@ -293,7 +295,7 @@ function DepositForm({ companyCurrency }: DepositFormProps) {
       </div>
 
       {depositError ? (
-        <p className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {depositError}
           {pinNotConfigured ? (
             <>

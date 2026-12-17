@@ -1,4 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AppApiError } from '../../shared/api/types.ts'
+import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
 import { transactionKeys } from '../transactions/hooks.ts'
 import { useCompaniesStore } from '../companies/store.ts'
@@ -32,9 +34,18 @@ export function useCreateCompanyCashDeposit() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
-    mutationFn: (payload: CreateCompanyCashDepositPayload) =>
-      createCompanyCashDeposit(payload),
+  return useCompanyMutation({
+    mutationFn: async (payload: CreateCompanyCashDepositPayload) => {
+      const result = await createCompanyCashDeposit(payload)
+      if (result.deposit.company !== activeCompanyId) {
+        throw new AppApiError({
+          statusCode: 409,
+          errorCode: 'DEPOSIT_COMPANY_MISMATCH',
+          message: 'Entreprise incohérente dans la réponse. Vérifiez la caisse avant tout nouvel envoi.',
+        })
+      }
+      return result
+    },
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({

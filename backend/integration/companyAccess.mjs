@@ -12,9 +12,11 @@ import { errorHandler } from "../middlewares/errorHandler.js";
 import AccountOperation from "../models/AccountOperation.js";
 import AuditLog from "../models/AuditLog.js";
 import Company from "../models/Company.js";
+import CompanyCashMovement from "../models/CompanyCashMovement.js";
 import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
 import CompanyMembership from "../models/CompanyMembership.js";
 import LedgerEntry from "../models/LedgerEntry.js";
+import Receipt from "../models/Receipt.js";
 import Transaction from "../models/Transaction.js";
 import User from "../models/User.js";
 import accountRoutes from "../routes/accountOperationRoute.js";
@@ -113,6 +115,70 @@ test("roles follow the active company, not a role or company supplied in the bod
   assert.equal((await Company.findById(a.id)).balance, 100);
   assert.equal((await Company.findById(b.id)).balance, 0);
   assert.equal(await LedgerEntry.countDocuments({ company: b.id }), 0);
+});
+
+test("a delayed deposit rechecks the selected company even for a manager of two companies", async () => {
+  const manager = await actor();
+  const a = await company(manager);
+  const b = await company(manager);
+  const membership = await join(manager, a, "manager");
+  await join(manager, b, "manager");
+  await manager.call(a.id, "get", "/cash").expect(200);
+
+  // Permission is withdrawn while the original request is still offline.
+  await CompanyMembership.updateOne({ _id: membership.id }, { status: "suspended" });
+  await manager.call(b.id, "get", "/cash").expect(200);
+  await manager.call(a.id, "post", "/cash/deposits").send(deposit).expect(403);
+  const scope = { company: { $in: [a.id, b.id] } };
+  assert.equal(await CompanyCashMovement.countDocuments(scope), 0);
+  assert.equal(await LedgerEntry.countDocuments(scope), 0);
+  assert.equal((await Company.findById(a.id)).balance, 0);
+  assert.equal((await Company.findById(b.id)).balance, 0);
+});
+
+test("receipt downloads must match the selected transfer, its company and the PDF snapshot", async () => {
+  const manager = await actor();
+  const partner = await actor();
+  const a = await company(manager);
+  const b = await company(manager);
+  await join(manager, a, "manager");
+  await join(manager, b, "manager");
+  const membership = await join(partner, a, "partner");
+  await CompanyExchangeRate.create({
+    company: a.id, rate: 85000, from: "FCFA", to: "GNF", setBy: manager.user,
+  });
+  await manager.call(a.id, "post", "/cash/deposits").send(deposit).expect(201);
+
+  async function transfer(name) {
+    const result = await partner.call(a.id, "post", "/transactions").send({
+      beneficiaryName: name, inputAmount: 100, inputCurrency: "FCFA", idempotencyKey: name,
+    }).expect(201);
+    return result.body.data.transaction;
+  }
+  const pending = await transfer("Recipient A");
+  const paid = await transfer("Recipient B");
+  const payment = await manager.call(a.id, "post", "/transactions/pay/" + paid.transactionCode)
+    .send({}).expect(200);
+  const receipt = payment.body.data.receipt;
+  assert.equal(receipt.transaction, paid.id);
+  assert.equal(receipt.company, a.id);
+
+  const download = (tenant, transactionCode) =>
+    manager.call(tenant.id, "get", "/transactions/receipt/" + receipt.id).query({ transactionCode });
+  await download(b, pending.transactionCode).expect(404);
+  const mismatch = await download(a, pending.transactionCode).expect(409);
+  assert.equal(mismatch.body.errorCode, "RECEIPT_TRANSACTION_MISMATCH");
+  await download(a, paid.transactionCode).expect(200).expect("Content-Type", /application\/pdf/);
+
+  // An inconsistent stored snapshot must not be served even with the matching transaction ID.
+  await Receipt.updateOne({ _id: receipt.id }, { $set: { "snapshot.transactionCode": pending.transactionCode } });
+  await download(a, paid.transactionCode).expect(409);
+  await download(a, pending.transactionCode).expect(409);
+  assert.equal((await Company.findById(a.id)).balance, 0);
+  assert.equal((await CompanyMembership.findById(membership.id)).balance, 300);
+  assert.equal(await LedgerEntry.countDocuments({ transaction: paid.id }), 6);
+  assert.equal(await LedgerEntry.countDocuments({ transaction: pending.id }), 2);
+  assert.equal(await Receipt.countDocuments({ company: a.id }), 1);
 });
 
 test("a manager cannot pay or cancel a transaction belonging to a different company", async () => {

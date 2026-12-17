@@ -17,12 +17,13 @@ type AuthState = {
   hydrateAccessToken: () => void
 }
 
+export function storedAccessToken() {
+  return getStorageItem(ACCESS_TOKEN_STORAGE_KEY) ??
+    (hasSessionStorage() ? window.sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY) : null)
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
-  accessToken:
-    getStorageItem(ACCESS_TOKEN_STORAGE_KEY) ??
-    (hasSessionStorage()
-      ? window.sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
-      : null),
+  accessToken: storedAccessToken(),
   setAccessToken: (token, persistent = true) => {
     if (persistent) {
       setStorageItem(ACCESS_TOKEN_STORAGE_KEY, token)
@@ -45,12 +46,6 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ accessToken: null })
   },
   hydrateAccessToken: () => {
-    set({
-      accessToken:
-        getStorageItem(ACCESS_TOKEN_STORAGE_KEY) ??
-        (hasSessionStorage()
-          ? window.sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
-          : null),
-    })
+    set({ accessToken: storedAccessToken() })
   },
 }))

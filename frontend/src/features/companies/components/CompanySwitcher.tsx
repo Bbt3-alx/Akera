@@ -3,9 +3,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { useMe } from '../../auth/hooks.ts'
+import { clearCompanyQueries } from '../hooks.ts'
 import { useCompaniesStore } from '../store.ts'
 
-export function CompanySwitcher() {
+export function CompanySwitcher({ hasDraft }: { hasDraft: () => boolean }) {
   const selectId = useId()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -24,10 +25,20 @@ export function CompanySwitcher() {
       return
     }
 
+    const target = memberships.find(item => item.companyId === companyId)
+    if (!target || !activeMembership) return
+
+    const pending = queryClient.isMutating() > 0
+    if (pending || hasDraft()) {
+      const warning = pending
+        ? 'Une opération déjà envoyée restera liée à ' + activeMembership.companyName +
+          '. Vérifiez son résultat avant de réessayer.'
+        : 'La saisie en cours pour ' + activeMembership.companyName + ' sera effacée.'
+      if (!window.confirm(warning + ' Passer à ' + target.companyName + ' ?')) return
+    }
+
+    clearCompanyQueries(queryClient)
     setActiveCompanyId(companyId)
-    void queryClient.invalidateQueries({
-      predicate: (query) => query.queryKey[0] !== 'auth',
-    })
     navigate('/app')
   }
 

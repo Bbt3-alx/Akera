@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
 import { invalidateCompanyDashboard } from '../dashboard/hooks.ts'
 import { loadOverview } from '../../shared/api/overview.ts'
@@ -181,7 +182,7 @@ export function useCreateRemoteAgentGroup() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: (payload: RemoteAgentGroupCreatePayload) =>
       createRemoteAgentGroup(payload),
     onSuccess: async () => invalidateRemoteAgentState(queryClient, activeCompanyId),
@@ -192,7 +193,7 @@ export function useUpdateRemoteAgentGroup() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({ groupId, payload }: GroupMutationVariables<RemoteAgentGroupUpdatePayload>) =>
       updateRemoteAgentGroup(groupId, payload),
     onSuccess: async () => invalidateRemoteAgentState(queryClient, activeCompanyId),
@@ -203,7 +204,7 @@ export function useAddRemoteAgentGroupMember() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       groupId,
       payload,
@@ -217,7 +218,7 @@ export function useUpdateRemoteAgentGroupMember() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({ groupId, membershipId, payload }: MemberMutationVariables) =>
       updateRemoteAgentGroupMember(groupId, membershipId, payload),
     onSuccess: async () => invalidateRemoteAgentState(queryClient, activeCompanyId),
@@ -228,9 +229,7 @@ export function useRecordRemoteAgentGroupDeposit() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
-    networkMode: 'always',
-    retry: false,
+  return useCompanyMutation({
     mutationFn: ({ groupId, payload }: GroupMutationVariables<RemoteAgentDepositPayload>) =>
       recordRemoteAgentGroupDeposit(groupId, payload),
     onSuccess: async () => invalidateRemoteAgentState(queryClient, activeCompanyId),
@@ -241,9 +240,7 @@ export function useCreateRemoteAgentPayout() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
-    networkMode: 'always',
-    retry: false,
+  return useCompanyMutation({
     mutationFn: (payload: RemoteAgentPayoutCreatePayload) =>
       createRemoteAgentPayout(payload),
     onSuccess: async () => invalidateRemoteAgentState(queryClient, activeCompanyId),
@@ -251,7 +248,7 @@ export function useCreateRemoteAgentPayout() {
 }
 
 export function useLookupRemoteAgentPayout() {
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: (payload: RemoteAgentPayoutLookupPayload) =>
       lookupRemoteAgentPayout(payload),
   })
@@ -261,7 +258,7 @@ export function usePayRemoteAgentPayout() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       payoutCode,
       payload,
@@ -275,7 +272,7 @@ export function useCancelRemoteAgentPayout() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: ({
       payoutCode,
       payload,

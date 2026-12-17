@@ -1,10 +1,11 @@
 import {
-  useMutation,
+  useIsMutating,
   useQuery,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
 
+import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 import { useMe } from '../auth/hooks.ts'
 import type { AuthRole } from '../auth/types.ts'
 import { useCompaniesStore } from '../companies/store.ts'
@@ -23,21 +24,18 @@ import type {
   CancelTransactionPayload,
   CreateTransactionPayload,
   ListTransactionsParams,
+  PayTransactionResponse,
   ReverseTransactionPayload,
+  Transaction,
 } from './types.ts'
 
 type ActiveCompanyId = string | null | undefined
 type CompanyTransactionReadRole = Extract<AuthRole, 'manager' | 'employee'>
 
-type CancelTransactionVariables = {
-  transactionCode: string
-  payload?: CancelTransactionPayload
-}
-
-type ReverseTransactionVariables = {
-  transactionCode: string
-  payload: ReverseTransactionPayload
-}
+export type TransactionAction =
+  | { kind: 'pay' }
+  | { kind: 'cancel'; payload?: CancelTransactionPayload }
+  | { kind: 'reverse'; payload: ReverseTransactionPayload }
 
 export const transactionKeys = {
   all: (activeCompanyId: ActiveCompanyId) =>
@@ -79,6 +77,13 @@ export function useTransactionByCode(transactionCode?: string) {
   return useQuery({
     queryKey: transactionKeys.detail(activeCompanyId, transactionCode ?? ''),
     queryFn: () => getTransactionByCode(transactionCode ?? ''),
+    // Validate both fresh responses and cached entries before exposing them to either page.
+    select: record => {
+      if (record.company !== activeCompanyId || record.transactionCode !== transactionCode) {
+        throw new Error('La transaction ne correspond pas au code ou à l’entreprise sélectionnée.')
+      }
+      return record
+    },
     enabled,
   })
 }
@@ -87,7 +92,7 @@ export function useCreateTransaction() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: (payload: CreateTransactionPayload) => createTransaction(payload),
     onSuccess: async () => {
       await Promise.all([
@@ -98,68 +103,66 @@ export function useCreateTransaction() {
   })
 }
 
-export function usePayTransaction() {
+export function useTransactionAction(transaction: Transaction) {
   const queryClient = useQueryClient()
-  const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
-
-  return useMutation({
-    mutationFn: payTransaction,
-    onSuccess: async (response, transactionCode) => {
+  const { company, transactionCode } = transaction
+  const mutationKey = transactionKeys.detail(company, transactionCode)
+  const pending = useIsMutating({ mutationKey }) > 0
+  const mutation = useCompanyMutation({
+    mutationKey,
+    mutationFn: (action: TransactionAction) => performAction(transaction, action),
+    onSuccess: async () => {
       await Promise.all([
-        invalidateTransactionListAndDetail(
-          queryClient,
-          activeCompanyId,
-          response.transaction.transactionCode || transactionCode,
-        ),
-        invalidateCompanyDashboard(queryClient, activeCompanyId),
+        invalidateTransactionListAndDetail(queryClient, company, transactionCode),
+        invalidateCompanyDashboard(queryClient, company),
       ])
     },
   })
+
+  function submit(action: TransactionAction) {
+    // Read synchronously, including after remount or before the next React render.
+    if (queryClient.isMutating({ mutationKey })) return
+    if (useCompaniesStore.getState().activeCompanyId !== company) return
+    mutation.mutate(action)
+  }
+
+  return { mutation, pending, submit }
+}
+
+async function performAction(
+  target: Transaction,
+  action: TransactionAction,
+): Promise<PayTransactionResponse> {
+  const { transactionCode } = target
+  let response: PayTransactionResponse
+  switch (action.kind) {
+    case 'pay':
+      response = await payTransaction(transactionCode)
+      break
+    case 'cancel':
+      response = { transaction: await cancelTransaction(transactionCode, action.payload) }
+      break
+    case 'reverse':
+      response = { transaction: await reverseTransaction(transactionCode, action.payload) }
+      break
+  }
+
+  const { transaction } = response
+  const expectedStatus = { pay: 'completed', cancel: 'canceled', reverse: 'reversed' }[action.kind]
+  if (
+    transaction.company !== target.company ||
+    transaction.transactionCode !== transactionCode ||
+    (transaction.id ?? transaction._id) !== (target.id ?? target._id) ||
+    transaction.status !== expectedStatus
+  ) {
+    throw new Error('Réponse incohérente. Vérifiez la transaction avant de poursuivre.')
+  }
+  return response
 }
 
 export function useDownloadReceipt() {
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: downloadReceipt,
-  })
-}
-
-export function useCancelTransaction() {
-  const queryClient = useQueryClient()
-  const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
-
-  return useMutation({
-    mutationFn: ({ transactionCode, payload }: CancelTransactionVariables) =>
-      cancelTransaction(transactionCode, payload),
-    onSuccess: async (transaction, { transactionCode }) => {
-      await Promise.all([
-        invalidateTransactionListAndDetail(
-          queryClient,
-          activeCompanyId,
-          transaction.transactionCode || transactionCode,
-        ),
-        invalidateCompanyDashboard(queryClient, activeCompanyId),
-      ])
-    },
-  })
-}
-
-export function useReverseTransaction() {
-  const queryClient = useQueryClient()
-  const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
-
-  return useMutation({
-    mutationFn: ({ transactionCode, payload }: ReverseTransactionVariables) =>
-      reverseTransaction(transactionCode, payload),
-    onSuccess: async (transaction, { transactionCode }) => {
-      await Promise.all([
-        invalidateTransactionListAndDetail(
-          queryClient,
-          activeCompanyId,
-          transaction.transactionCode || transactionCode,
-        ),
-        invalidateCompanyDashboard(queryClient, activeCompanyId),
-      ])
-    },
   })
 }
 

@@ -1,7 +1,7 @@
 import { formatRole } from '../../auth/formatRole.ts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, type ReactNode } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 import { AUTH_ME_QUERY_KEY, useMe } from '../../auth/hooks.ts'
 import { useAuthStore } from '../../auth/store.ts'
@@ -19,6 +19,7 @@ import { useCompaniesStore } from '../store.ts'
 
 export function CompanySelectPage() {
   const navigate = useNavigate()
+  const companyChanged = useLocation().state?.companyChanged === true
   const queryClient = useQueryClient()
   const accessToken = useAuthStore((state) => state.accessToken)
   const clearAccessToken = useAuthStore((state) => state.clearAccessToken)
@@ -54,7 +55,7 @@ export function CompanySelectPage() {
 
   useEffect(() => {
     if (
-      onlyCompanyId &&
+      !companyChanged && onlyCompanyId &&
       !myInvitationsQuery.isLoading &&
       !hasPendingInvitations
     ) {
@@ -62,6 +63,7 @@ export function CompanySelectPage() {
       navigate('/app', { replace: true })
     }
   }, [
+    companyChanged,
     hasPendingInvitations,
     myInvitationsQuery.isLoading,
     navigate,
@@ -173,13 +175,19 @@ export function CompanySelectPage() {
     )
   }
 
-  if (memberships.length === 1 && !hasPendingInvitations) {
+  if (!companyChanged && memberships.length === 1 && !hasPendingInvitations) {
     return <CompanySelectShell>Redirection…</CompanySelectShell>
   }
 
   return (
     <CompanySelectShell>
       <div className="w-full">
+        {companyChanged && (
+          <p role="alert" className="mb-4 rounded bg-amber-50 p-3 text-sm text-amber-900">
+            L’entreprise a changé dans un autre onglet. Sélectionnez votre entreprise
+            et vérifiez les opérations déjà envoyées avant de valider à nouveau.
+          </p>
+        )}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="text-3xl font-bold">Sélecteur d’entreprise</h1>
           <Link

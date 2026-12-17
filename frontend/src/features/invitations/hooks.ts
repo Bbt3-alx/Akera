@@ -4,6 +4,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
+import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
 import { AUTH_ME_QUERY_KEY } from '../auth/hooks.ts'
 import { useAuthStore } from '../auth/store.ts'
@@ -75,7 +76,7 @@ export function useCreateInvitation() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: (payload: CreateInvitationPayload) => createInvitation(payload),
     onSuccess: async () => {
       await Promise.all([
@@ -121,7 +122,7 @@ export function useRevokeInvitation() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useMutation({
+  return useCompanyMutation({
     mutationFn: revokeInvitation,
     onSuccess: async () => {
       await Promise.all([

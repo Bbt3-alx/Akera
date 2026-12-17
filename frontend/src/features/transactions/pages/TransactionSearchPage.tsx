@@ -6,9 +6,7 @@ import { Link } from 'react-router-dom'
 import { useMe } from '../../auth/hooks.ts'
 import type { AuthRole } from '../../auth/types.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
-import { CancelTransactionButton } from '../components/CancelTransactionButton.tsx'
-import { PayTransactionButton } from '../components/PayTransactionButton.tsx'
-import { ReverseTransactionButton } from '../components/ReverseTransactionButton.tsx'
+import { TransactionActions } from '../components/TransactionActions.tsx'
 import { TransactionCodeDisplay } from '../components/TransactionCodeDisplay.tsx'
 import { useTransactionByCode } from '../hooks.ts'
 import type {
@@ -116,7 +114,10 @@ export function TransactionSearchPage() {
               <input
                 className="h-10 rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
                 disabled={isCheckingAccess || !canSearchTransactions}
-                onChange={(event) => setTransactionCode(event.target.value)}
+                onChange={(event) => {
+                  setSubmittedCode(undefined)
+                  setTransactionCode(event.target.value)
+                }}
                 placeholder="AKR-000001"
                 type="text"
                 value={transactionCode}
@@ -152,7 +153,7 @@ export function TransactionSearchPage() {
         </StateMessage>
       ) : null}
 
-      {data && !isError ? (
+      {submittedCode && canSearchTransactions && data && !isError ? (
         <div className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 px-4 py-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -176,11 +177,7 @@ export function TransactionSearchPage() {
                     Voir les détails
                   </Link>
                 </div>
-                <div className="flex flex-col gap-2 sm:items-end">
-                  <PayTransactionButton transaction={data} />
-                  <CancelTransactionButton transaction={data} />
-                  <ReverseTransactionButton transaction={data} />
-                </div>
+                <TransactionActions transaction={data} />
               </div>
             </div>
           </div>
