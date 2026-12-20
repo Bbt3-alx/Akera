@@ -84,6 +84,8 @@ const verifyToken = async (req, res, next) => {
 
   req.authSession = session;
   req.user = { id: payload.sub, email: user.email };
+  const limitVerifiedRead = req.app?.locals?.limitVerifiedRead;
+  if (limitVerifiedRead) return limitVerifiedRead(req, res, next);
   next();
 };
 

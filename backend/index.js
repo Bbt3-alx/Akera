@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import rateLimit from "express-rate-limit";
+import { createRequestBudgets } from "./middlewares/requestBudgets.js";
 import helmet from "helmet";
 import dotenv from "dotenv";
 import { connectDB } from "./config/connectDB.js";
@@ -53,6 +54,9 @@ app.use(activityLogger);
 
 // Security Middleware
 app.use(helmet());
+const { edge, limitVerifiedRead } = createRequestBudgets(RATE_LIMIT_OPTIONS);
+app.locals.limitVerifiedRead = limitVerifiedRead;
+app.use(edge);
 app.use(rateLimit(RATE_LIMIT_OPTIONS));
 
 // Body Parsers
