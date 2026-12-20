@@ -1,0 +1,155 @@
+{
+  "base-dev": {
+    "id": "base-dev",
+    "reussis": 10,
+    "controles": 13,
+    "requetes": 112,
+    "limites": 12,
+    "simulations429": 0,
+    "releves": 2,
+    "ecritures": 4,
+    "volumes": {
+      "préparation": 2,
+      "01 ouverture froide": 10,
+      "02 saisie": 0,
+      "03 transactions": 0,
+      "04 retour chaud": 0,
+      "05 retour navigateur": 0,
+      "06 deuxième onglet": 10,
+      "07 autre compte": 10,
+      "08 onglet masqué et retour réseau": 0,
+      "09 accès distincts": 2,
+      "10 consommation préalable": 62,
+      "11 nouvelle ouverture": 16
+    },
+    "relancesMs": [
+      1088,
+      1100
+    ]
+  },
+  "base-build": {
+    "id": "base-build",
+    "reussis": 10,
+    "controles": 13,
+    "requetes": 108,
+    "limites": 8,
+    "simulations429": 0,
+    "releves": 2,
+    "ecritures": 4,
+    "volumes": {
+      "préparation": 2,
+      "01 ouverture froide": 8,
+      "02 saisie": 0,
+      "03 transactions": 0,
+      "04 retour chaud": 0,
+      "05 retour navigateur": 0,
+      "06 deuxième onglet": 8,
+      "07 autre compte": 8,
+      "08 onglet masqué et retour réseau": 0,
+      "09 accès distincts": 2,
+      "10 consommation préalable": 68,
+      "11 nouvelle ouverture": 12
+    },
+    "relancesMs": [
+      1103,
+      1111
+    ]
+  },
+  "dev": {
+    "id": "dev-a108b8d91317422087731ad84339050e",
+    "reussis": 13,
+    "controles": 13,
+    "requetes": 100,
+    "limites": 0,
+    "simulations429": 0,
+    "releves": 2,
+    "ecritures": 4,
+    "volumes": {
+      "préparation": 2,
+      "01 ouverture froide": 4,
+      "02 saisie": 0,
+      "03 transactions": 1,
+      "04 retour chaud": 0,
+      "05 retour navigateur": 0,
+      "06 deuxième onglet": 4,
+      "07 autre compte": 4,
+      "08 onglet masqué et retour réseau": 0,
+      "09 accès distincts": 2,
+      "10 consommation préalable": 79,
+      "11 nouvelle ouverture": 4
+    },
+    "derniereLectureParCompte": {
+      "P1": 14,
+      "P2": 83
+    }
+  },
+  "build": {
+    "id": "build-e2f72a80f33549269939eac3a71db473",
+    "reussis": 13,
+    "controles": 13,
+    "requetes": 100,
+    "limites": 0,
+    "simulations429": 0,
+    "releves": 2,
+    "ecritures": 4,
+    "volumes": {
+      "préparation": 2,
+      "01 ouverture froide": 4,
+      "02 saisie": 0,
+      "03 transactions": 1,
+      "04 retour chaud": 0,
+      "05 retour navigateur": 0,
+      "06 deuxième onglet": 4,
+      "07 autre compte": 4,
+      "08 onglet masqué et retour réseau": 0,
+      "09 accès distincts": 2,
+      "10 consommation préalable": 79,
+      "11 nouvelle ouverture": 4
+    },
+    "derniereLectureParCompte": {
+      "P1": 14,
+      "P2": 83
+    }
+  },
+  "court": {
+    "id": "court-bc5f92e1b4554082bba4a840a5034696",
+    "reussis": 17,
+    "controles": 17,
+    "requetes": 17,
+    "limites": 1,
+    "simulations429": 0,
+    "releves": 3,
+    "ecritures": 6,
+    "volumes": {
+      "préparation": 1,
+      "01 taux en cache": 4,
+      "02 saturation volontaire": 8,
+      "03 limitation réelle": 1,
+      "04 reprise manuelle": 1,
+      "05 confirmation volontaire": 2
+    },
+    "delaiServeur": 16,
+    "attenteMs": 16767,
+    "ordre": "TX-59157427"
+  },
+  "variantes": {
+    "id": "variantes-0faa28a603bb4b60a9ce22b974b895b5",
+    "reussis": 21,
+    "controles": 21,
+    "requetes": 20,
+    "limites": 0,
+    "simulations429": 6,
+    "releves": 2,
+    "ecritures": 4,
+    "volumes": {
+      "préparation": 1,
+      "En-tête absent": 4,
+      "En-tête invalide": 4,
+      "En-tête date": 5,
+      "Liste inactive": 4,
+      "Écriture 429 simulée": 1,
+      "Lecture 404": 1,
+      "Déconnexion refusée": 0
+    }
+  }
+}
