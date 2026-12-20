@@ -44,11 +44,15 @@ export const invitationKeys = {
 export function useCompanyInvitations(
   status?: InvitationStatus,
   enabled = true,
+  viewerMembershipId?: string,
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
   return useReadQuery({
-    queryKey: invitationKeys.companyList(activeCompanyId, status),
+    queryKey: [
+      ...invitationKeys.companyList(activeCompanyId, status),
+      ...(viewerMembershipId ? [viewerMembershipId] : []),
+    ],
     queryFn: () => listCompanyInvitations(status),
     enabled: Boolean(activeCompanyId && enabled),
     refetchOnWindowFocus: 'always',

@@ -1,6 +1,6 @@
 import { formatRole } from '../../auth/formatRole.ts'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import {
   useForm,
   useWatch,
@@ -9,6 +9,8 @@ import {
 import { z } from 'zod'
 
 import { AppApiError } from '../../../shared/api/types.ts'
+import { ReadFailure } from '../../../shared/components/ReadFailure.tsx'
+import { partnerName } from '../../../shared/financial/partnerIdentity.ts'
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
 import {
@@ -70,7 +72,9 @@ export function CompanyInvitationsPage() {
       membership.status === 'active',
   )
   const isManager = activeMembership?.role === 'manager'
-  const invitationsQuery = useCompanyInvitations(undefined, isManager)
+  const invitationsQuery = useCompanyInvitations(
+    undefined, isManager && !meQuery.isError, activeMembership?.membershipId,
+  )
   const createInvitationMutation = useCreateInvitation()
   const revokeInvitationMutation = useRevokeInvitation()
   const {
@@ -85,7 +89,9 @@ export function CompanyInvitationsPage() {
   })
   const selectedRole = useWatch({ control, name: 'role' })
   const isCheckingAccess = Boolean(activeCompanyId) && meQuery.isLoading
-  const invitations = invitationsQuery.data ?? []
+  const invitations = (invitationsQuery.data ?? []).filter(({ company }) =>
+    (typeof company === 'string' ? company : company?.id) === activeCompanyId,
+  )
   // Keep the server's pending status for revocation. The inbox excludes
   // expired records even if the invitation has not been closed yet.
   const [now, setNow] = useState(Date.now)
@@ -157,6 +163,24 @@ export function CompanyInvitationsPage() {
       <StateMessage title="Seuls les gestionnaires peuvent gérer les invitations.">
         Votre rôle ne permet pas d’envoyer ou de révoquer une invitation.
       </StateMessage>
+    )
+  }
+
+  const readFailure = invitationsQuery.isError && (
+    <ReadFailure
+      label="Invitations indisponibles"
+      error={invitationsQuery.error}
+      busy={invitationsQuery.isFetching}
+      retry={() => invitationsQuery.refetch()}
+      fallback={invitationReadError(invitationsQuery.error)}
+    />
+  )
+  if (invitationsQuery.error instanceof AppApiError && [401, 403].includes(invitationsQuery.error.statusCode)) {
+    return (
+      <section className="space-y-4">
+        <h1 className="text-2xl font-semibold text-slate-950">Invitations de l’entreprise</h1>
+        {readFailure}
+      </section>
     )
   }
 
@@ -273,14 +297,16 @@ export function CompanyInvitationsPage() {
           <h2 className="text-sm font-semibold text-slate-950">
             Suivi des invitations
           </h2>
-          <button
-            type="button"
-            className="rounded border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
-            disabled={invitationsQuery.isFetching}
-            onClick={() => void invitationsQuery.refetch()}
-          >
-            {invitationsQuery.isFetching ? 'Actualisation…' : 'Actualiser'}
-          </button>
+          {!invitationsQuery.isError && (
+            <button
+              type="button"
+              className="rounded border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
+              disabled={invitationsQuery.isFetching || invitationsQuery.isPaused}
+              onClick={() => void invitationsQuery.refetch()}
+            >
+              {invitationsQuery.isFetching ? 'Actualisation…' : 'Actualiser'}
+            </button>
+          )}
         </div>
 
         {revokeError ? (
@@ -289,13 +315,15 @@ export function CompanyInvitationsPage() {
           </p>
         ) : null}
 
-        {invitationsQuery.isLoading ? (
-          <TableState title="Chargement des invitations">
-            Recherche des invitations envoyées.
+        {invitationsQuery.isPaused ? (
+          <TableState title="Hors connexion">
+            La vérification des adhésions reprendra à la reconnexion.
           </TableState>
         ) : invitationsQuery.isError ? (
-          <TableState title="Impossible de charger les invitations">
-            Vérifiez votre connexion puis sélectionnez « Actualiser ».
+          readFailure
+        ) : invitationsQuery.isLoading || !invitationsQuery.isFetchedAfterMount ? (
+          <TableState title="Chargement des invitations">
+            Recherche des invitations envoyées.
           </TableState>
         ) : invitations.length === 0 ? (
           <TableState title="Aucune invitation">
@@ -303,8 +331,8 @@ export function CompanyInvitationsPage() {
           </TableState>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold text-slate-700">
+            <table className="w-full divide-y divide-slate-200 text-left text-sm max-md:block">
+              <thead className="bg-slate-50 text-xs font-semibold text-slate-700 max-md:sr-only">
                 <tr>
                   <th scope="col" className="px-4 py-3">Destinataire et rôle</th>
                   <th scope="col" className="px-4 py-3">Invitation</th>
@@ -312,62 +340,158 @@ export function CompanyInvitationsPage() {
                   <th scope="col" className="px-4 py-3">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 bg-white text-slate-700">
-                {invitations.map((invitation) => {
-                  const isRevoking =
-                    revokeInvitationMutation.isPending &&
-                    revokeInvitationMutation.variables === invitation.id
-                  const pending = invitation.status === 'pending'
-                  const isExpired = pending && Date.parse(invitation.expiresAt) <= now
-                  const delivery = invitation.deliveryStatus ?? 'unknown'
-
-                  return (
-                    <tr key={invitation.id} className="hover:bg-slate-50">
-                      <th scope="row" className="min-w-44 px-4 py-3 font-medium text-slate-950">
-                        <span className="break-all">{invitation.email}</span>
-                        <div className="font-normal text-slate-700">
-                          {formatRole(invitation.role)}
-                          {invitation.role === 'partner'
-                            ? ' · Solde initial ' + formatAmount(invitation.startingBalance ?? 0, invitation.currency)
-                            : null}
-                        </div>
-                      </th>
-                      <td className="min-w-36 px-4 py-3">
-                        <strong className="font-semibold">{STATUS_LABELS[isExpired ? 'expired' : invitation.status]}</strong>
-                        {isExpired ? (
-                          <div>Révoquez cette invitation avant d’en envoyer une nouvelle.</div>
-                        ) : pending ? <div>Expire le {formatDate(invitation.expiresAt)}</div> : null}
-                        {invitation.status === 'accepted' ? (
-                          <div>{membershipLabel(invitation.membershipStatus)}</div>
-                        ) : null}
-                      </td>
-                      <td className="min-w-40 px-4 py-3">
-                        {DELIVERY_LABELS[delivery]}
-                        {pending && !isExpired && delivery !== 'submitted' ? (
-                          <div>Le destinataire peut répondre dans « Invitations reçues » avec le compte invité.</div>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3">
-                        {pending ? (
-                          <button
-                            className="rounded border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                            disabled={isCreating || revokeInvitationMutation.isPending || invitationsQuery.isFetching}
-                            onClick={() => void handleRevokeInvitation(invitation)}
-                            type="button"
-                          >
-                            {isRevoking ? 'Révocation…' : 'Révoquer'}
-                          </button>
-                        ) : '—'}
-                      </td>
-                    </tr>
-                  )
-                })}
+              <tbody className="divide-y divide-slate-200 bg-white text-slate-700 max-md:block">
+                {invitations.map((invitation) => (
+                  <InvitationRow
+                    key={[activeMembership.membershipId, activeCompanyId, invitation.id, invitation.member?.reference].join('/')}
+                    invitation={invitation}
+                    now={now}
+                    isRevoking={revokeInvitationMutation.isPending && revokeInvitationMutation.variables === invitation.id}
+                    disabled={isCreating || revokeInvitationMutation.isPending || invitationsQuery.isFetching}
+                    onRevoke={() => void handleRevokeInvitation(invitation)}
+                  />
+                ))}
               </tbody>
             </table>
           </div>
         )}
       </div>
     </section>
+  )
+}
+
+function invitationReadError(error: unknown) {
+  if (error instanceof AppApiError) {
+    if (error.statusCode === 401) return 'Vérifiez votre session avant de consulter les invitations.'
+    if (error.statusCode === 403) return 'Vos droits ne permettent pas de consulter les invitations de cette entreprise.'
+  }
+  return 'Impossible de vérifier les invitations. Vérifiez votre connexion et réessayez.'
+}
+
+// Only the server can establish the link. Never infer a member from an address or a name.
+function linkedMember(invitation: CompanyInvitation) {
+  const { member, membershipStatus, company, status, role } = invitation
+  if (status !== 'accepted' || !member || typeof company === 'string' || !company?.name) return null
+  if (member.role !== role || member.status !== membershipStatus ||
+      (member.status !== 'active' && member.status !== 'suspended')) return null
+  const prefix = role === 'partner' ? 'PT-' : 'EM-'
+  if (!INVITATION_ROLES.includes(role) || !member.reference?.startsWith(prefix) ||
+      !/^(EM|PT)(-[0-9A-F]{4}){4}$/.test(member.reference)) return null
+  return { ...member, companyName: company.name }
+}
+
+type InvitationRowProps = {
+  invitation: CompanyInvitation
+  now: number
+  isRevoking: boolean
+  disabled: boolean
+  onRevoke: () => void
+}
+
+function InvitationRow({ invitation, now, isRevoking, disabled, onRevoke }: InvitationRowProps) {
+  const cardId = useId()
+  const [expanded, setExpanded] = useState(false)
+  const pending = invitation.status === 'pending'
+  const isExpired = pending && Date.parse(invitation.expiresAt) <= now
+  const delivery = invitation.deliveryStatus ?? 'unknown'
+  const member = linkedMember(invitation)
+  const action = expanded ? 'Fermer la fiche' : 'Voir le membre'
+
+  return (
+    <>
+      <tr className="hover:bg-slate-50 max-md:grid max-md:gap-2 max-md:p-4">
+        <th scope="row" className="font-medium text-slate-950 md:min-w-44 md:px-4 md:py-3">
+          <span className="break-all">{invitation.email}</span>
+          <div className="font-normal text-slate-700">
+            {formatRole(invitation.role)}
+            {pending && invitation.role === 'partner' && invitation.startingBalance != null
+              ? ' · Solde initial ' + formatAmount(invitation.startingBalance, invitation.currency)
+              : null}
+          </div>
+        </th>
+        <td className="md:min-w-36 md:px-4 md:py-3">
+          <span className="md:hidden" aria-hidden="true">Invitation · </span>
+          <strong className="font-semibold">{STATUS_LABELS[isExpired ? 'expired' : invitation.status]}</strong>
+          {isExpired ? (
+            <div>Révoquez cette invitation avant d’en envoyer une nouvelle.</div>
+          ) : pending ? <div>Expire le {formatDate(invitation.expiresAt)}</div> : null}
+          {invitation.status === 'accepted' && (
+            <div>
+              {membershipLabel(member?.status)}
+              {!invitation.member && invitation.membershipStatus && invitation.membershipStatus !== 'invited' && (
+                <div>Dernier état reçu · {membershipLabel(invitation.membershipStatus)}</div>
+              )}
+            </div>
+          )}
+        </td>
+        <td className="md:min-w-40 md:px-4 md:py-3">
+          <span className="md:hidden" aria-hidden="true">Courriel · </span>
+          {DELIVERY_LABELS[delivery]}
+          {pending && !isExpired && delivery !== 'submitted' ? (
+            <div>Le destinataire peut répondre dans « Invitations reçues » avec le compte invité.</div>
+          ) : null}
+        </td>
+        <td className="md:px-4 md:py-3">
+          {pending ? (
+            <button
+              className="rounded border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={disabled}
+              onClick={onRevoke}
+              type="button"
+            >
+              {isRevoking ? 'Révocation…' : 'Révoquer'}
+            </button>
+          ) : member ? (
+            <button
+              type="button"
+              aria-label={action + ' · ' + member.reference}
+              aria-controls={expanded ? cardId : undefined}
+              aria-expanded={expanded}
+              className="min-h-10 rounded border border-slate-300 px-3 py-2 font-medium text-slate-900 hover:bg-slate-100"
+              onClick={() => setExpanded(open => !open)}
+            >
+              {action}
+            </button>
+          ) : invitation.status === 'accepted' ? (
+            <div>
+              <p>Le lien avec le membre n’est pas confirmé.</p>
+              <a className="inline-block py-2 font-medium underline underline-offset-2" href="/app/audit-timeline">
+                Consulter le journal d’audit
+              </a>
+            </div>
+          ) : '—'}
+        </td>
+      </tr>
+      {member && expanded && (
+        <tr className="bg-slate-50 max-md:block">
+          <td colSpan={4} className="p-4 max-md:block">
+            <section id={cardId} aria-label="Fiche du membre" className="space-y-3 [overflow-wrap:anywhere]">
+              <h3 className="font-semibold text-slate-950">Fiche du membre</h3>
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div><dt className="text-slate-600">Entreprise</dt><dd>{member.companyName}</dd></div>
+                <div><dt className="text-slate-600">Nom</dt><dd>{partnerName(member.name, 'Nom non renseigné')}</dd></div>
+                <div><dt className="text-slate-600">Repère</dt><dd className="font-medium">{member.reference}</dd></div>
+                <div><dt className="text-slate-600">Rôle actuel</dt><dd>{formatRole(member.role)}</dd></div>
+                <div><dt className="text-slate-600">État actuel</dt><dd aria-live="polite">{membershipLabel(member.status)}</dd></div>
+                <div>
+                  <dt className="text-slate-600">Droits du rôle</dt>
+                  <dd>
+                    {member.status === 'suspended'
+                      ? 'Aucun accès à cette entreprise.'
+                      : member.role === 'employee'
+                        ? 'Consultation des transactions de l’entreprise dans les modules activés.'
+                        : 'Consultation de ses propres transactions dans les modules activés.'}
+                  </dd>
+                </div>
+              </dl>
+              <p className="text-slate-600">
+                Cette fiche est en lecture seule. La révocation d’une invitation en attente ne retire pas une adhésion.
+              </p>
+            </section>
+          </td>
+        </tr>
+      )}
+    </>
   )
 }
 
@@ -482,6 +606,8 @@ function getErrorMessage(error: unknown): string | null {
   }
 
   if (error instanceof AppApiError) {
+    if (error.statusCode === 401) return 'Vérifiez votre session avant de poursuivre.'
+    if (error.statusCode === 429) return 'Trop de demandes. Actualisez la liste avant toute nouvelle action.'
     switch (error.errorCode) {
       case 'INVITATION_NOT_FOUND':
         return 'Cette invitation n’est plus disponible. Aucune adhésion n’a été retirée. Consultez le statut de l’invitation.'
