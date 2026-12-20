@@ -2,7 +2,9 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { exchangeAmount, isValidRate } from '../../../../../shared/exchange.js'
-import { slotFor, useSnapshot } from '../../../shared/financial/intentStore.ts'
+import { slotFor, snapshot as readIntent, useSnapshot } from '../../../shared/financial/intentStore.ts'
+import { useAuthStore } from '../../auth/store.ts'
+import { discardDraft, rememberDraft, useSessionDraft } from '../sessionDraft.ts'
 import { useForm, useWatch, type UseFormRegisterReturn } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { z } from 'zod'
@@ -92,6 +94,7 @@ export function CreateTransactionPage() {
   const {
     formState: { errors, isSubmitting },
     control,
+    getValues,
     handleSubmit,
     register,
     reset,
@@ -99,6 +102,14 @@ export function CreateTransactionPage() {
     resolver: zodResolver(createTransactionSchema),
     defaultValues: DEFAULT_FORM_VALUES,
   })
+  const user = meQuery.data?.user.id
+  const draft = useSessionDraft(user, activeMembership)
+  useLayoutEffect(() => useAuthStore.subscribe((next, previous) => {
+    if (next.notice !== 'expired' || !previous.accessToken || !user || !activeMembership ||
+        activeCompanyId !== useCompaniesStore.getState().activeCompanyId) return
+    rememberDraft(user, activeMembership, getValues('inputAmount'), getValues('inputCurrency'))
+  }), [activeCompanyId, activeMembership, getValues, user])
+
   const intent = useFinancialIntent<Transaction>('transaction', {
     reference: value => value.transactionCode,
     onConfirmed: (_, source) => {
@@ -112,7 +123,7 @@ export function CreateTransactionPage() {
   })
   const isPending = isSubmitting || intent.busy
   const unavailable = !validRate || exchangeRateQuery.isError || isCheckingExchangeRate
-  const isSubmitDisabled = isPending || intent.blocked || unavailable || exchangeRateQuery.isFetching
+  const isSubmitDisabled = !!draft || isPending || intent.blocked || unavailable || exchangeRateQuery.isFetching
   const [amount, from] = useWatch({ control, name: ['inputAmount', 'inputCurrency'] })
   const estimate = validRate && !unavailable ? debit(amount, from, currency, rate) : null
   const changed = createTransactionMutation.error instanceof AppApiError &&
@@ -212,6 +223,29 @@ export function CreateTransactionPage() {
             </Link>
           ) : (
             <>
+              {draft && (
+                <section className="max-w-2xl space-y-3 rounded border border-slate-300 bg-white p-4" aria-label="Saisie interrompue">
+                  <h2 className="font-semibold">Saisie non envoyée pour {activeMembership.companyName}</h2>
+                  <p className="text-sm">
+                    Reprendre le montant et la devise dans cette entreprise ?
+                    Ressaisissez le bénéficiaire et vérifiez le taux et le débit avant de confirmer.
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    <button type="button" disabled={unavailable || exchangeRateQuery.isFetching}
+                      className="min-h-10 rounded bg-slate-950 px-4 text-sm font-semibold text-white disabled:opacity-60"
+                      onClick={() => {
+                        if (readIntent(scope) !== null || activeCompanyId !== useCompaniesStore.getState().activeCompanyId) return
+                        reset({ ...DEFAULT_FORM_VALUES, inputAmount: draft.inputAmount, inputCurrency: draft.inputCurrency })
+                        discardDraft()
+                      }}>
+                      Reprendre la saisie
+                    </button>
+                    <button type="button" className="min-h-10 rounded border border-slate-300 px-4 text-sm" onClick={discardDraft}>
+                      Abandonner le brouillon
+                    </button>
+                  </div>
+                </section>
+              )}
               {review && review.scope === scope && (
                 <ConfirmDebit
                   review={review}
@@ -224,7 +258,7 @@ export function CreateTransactionPage() {
                 />
               )}
               <form
-                hidden={review?.scope === scope}
+                hidden={!!draft || review?.scope === scope}
                 className="max-w-2xl rounded border border-slate-200 bg-white p-4 shadow-sm"
                 onSubmit={onSubmit}
               >

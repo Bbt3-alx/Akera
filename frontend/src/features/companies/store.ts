@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { tabToken } from '../auth/store.ts'
 
 import {
   getStorageItem,
@@ -8,6 +9,10 @@ import {
 
 export const ACTIVE_COMPANY_STORAGE_KEY = 'akera.activeCompanyId'
 
+export function storedCompanyId() {
+  return tabToken() ? window.sessionStorage.getItem(ACTIVE_COMPANY_STORAGE_KEY) : getStorageItem(ACTIVE_COMPANY_STORAGE_KEY)
+}
+
 type CompaniesState = {
   activeCompanyId: string | null
   setActiveCompanyId: (companyId: string) => void
@@ -16,16 +21,18 @@ type CompaniesState = {
 }
 
 export const useCompaniesStore = create<CompaniesState>((set) => ({
-  activeCompanyId: getStorageItem(ACTIVE_COMPANY_STORAGE_KEY),
+  activeCompanyId: storedCompanyId(),
   setActiveCompanyId: (companyId) => {
-    setStorageItem(ACTIVE_COMPANY_STORAGE_KEY, companyId)
+    if (tabToken()) window.sessionStorage.setItem(ACTIVE_COMPANY_STORAGE_KEY, companyId)
+    else setStorageItem(ACTIVE_COMPANY_STORAGE_KEY, companyId)
     set({ activeCompanyId: companyId })
   },
   clearActiveCompanyId: () => {
-    removeStorageItem(ACTIVE_COMPANY_STORAGE_KEY)
+    if (tabToken()) window.sessionStorage.removeItem(ACTIVE_COMPANY_STORAGE_KEY)
+    else removeStorageItem(ACTIVE_COMPANY_STORAGE_KEY)
     set({ activeCompanyId: null })
   },
   hydrateActiveCompanyId: () => {
-    set({ activeCompanyId: getStorageItem(ACTIVE_COMPANY_STORAGE_KEY) })
+    set({ activeCompanyId: storedCompanyId() })
   },
 }))

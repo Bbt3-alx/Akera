@@ -14,8 +14,17 @@ import {
 import { AppApiError } from '../../../shared/api/types.ts'
 import { getFrenchErrorMessage } from '../../../shared/utils/frenchError.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
+import { useAuthStore, type SessionNotice } from '../store.ts'
 import { useLogin } from '../hooks.ts'
 import { getSafeReturnTo } from '../navigation.ts'
+
+const notices: Record<SessionNotice, string> = {
+  pending: 'Session verrouillée. Vérification de la déconnexion du serveur…',
+  unconfirmed: 'La session est verrouillée sur cet appareil. La déconnexion du serveur reste à confirmer.',
+  signedOut: 'Vous êtes déconnecté.',
+  changed: 'Votre session n’est plus active. Reconnectez-vous.',
+  expired: 'Votre session a expiré. Reconnectez-vous pour continuer.',
+}
 
 const schema = z.object({
   email: z.string().email('Saisissez une adresse e-mail valide.'),
@@ -26,6 +35,7 @@ type Values = z.infer<typeof schema>
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const notice = useAuthStore(state => state.notice)
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const mutation = useLogin()
@@ -82,6 +92,7 @@ export function LoginPage() {
       <div className="auth-header" style={{ marginTop: 16 }}>
         <p style={{ marginTop: 0 }}>Accès sécurisé à votre espace</p>
       </div>
+      {notice && <AuthNotice tone={notice === 'unconfirmed' ? 'error' : 'info'}>{notices[notice]}</AuthNotice>}
       {message ? <AuthNotice tone="success">{message}</AuthNotice> : null}
       <form className="auth-form" onSubmit={submit}>
         <AuthField

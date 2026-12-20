@@ -4,7 +4,6 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useMe } from '../../features/auth/hooks.ts'
 import { useAuthStore } from '../../features/auth/store.ts'
 import { useCompaniesStore } from '../../features/companies/store.ts'
-import { AppApiError } from '../api/types.ts'
 
 type ProtectedRouteProps = {
   children: ReactNode
@@ -17,41 +16,14 @@ export function ProtectedRoute({
 }: ProtectedRouteProps) {
   const location = useLocation()
   const accessToken = useAuthStore((state) => state.accessToken)
-  const hydrateAccessToken = useAuthStore((state) => state.hydrateAccessToken)
-  const clearAccessToken = useAuthStore((state) => state.clearAccessToken)
+  const notice = useAuthStore((state) => state.notice)
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
-  const hydrateActiveCompanyId = useCompaniesStore(
-    (state) => state.hydrateActiveCompanyId,
-  )
   const clearActiveCompanyId = useCompaniesStore(
     (state) => state.clearActiveCompanyId,
   )
   const meQuery = useMe()
-  const isUnauthorized = isUnauthorizedError(meQuery.error)
   const unverifiedEmail =
     meQuery.data?.user.isVerified === false ? meQuery.data.user.email : null
-
-  useEffect(() => {
-    if (!accessToken) {
-      hydrateAccessToken()
-    }
-
-    if (!activeCompanyId) {
-      hydrateActiveCompanyId()
-    }
-  }, [
-    accessToken,
-    activeCompanyId,
-    hydrateAccessToken,
-    hydrateActiveCompanyId,
-  ])
-
-  useEffect(() => {
-    if (isUnauthorized) {
-      clearAccessToken()
-      clearActiveCompanyId()
-    }
-  }, [clearAccessToken, clearActiveCompanyId, isUnauthorized])
 
   useEffect(() => {
     if (unverifiedEmail && activeCompanyId) {
@@ -59,17 +31,20 @@ export function ProtectedRoute({
     }
   }, [activeCompanyId, clearActiveCompanyId, unverifiedEmail])
 
-  if (accessToken && meQuery.isLoading) {
-    return <LoadingScreen />
+  if (!accessToken) {
+    // Never carry a private transaction code or search string across sessions.
+    const destination = notice || location.pathname.startsWith('/app')
+      ? '/login' : '/login?returnTo=' + encodeURIComponent(location.pathname)
+    return <Navigate to={destination} replace />
   }
 
-  if (!accessToken || isUnauthorized) {
-    const returnTo = `${location.pathname}${location.search}`
+  if (meQuery.isPending) return <LoadingScreen />
+  if (!meQuery.data) {
     return (
-      <Navigate
-        to={`/login?returnTo=${encodeURIComponent(returnTo)}`}
-        replace
-      />
+      <div role="alert" className="p-6">
+        Impossible de vérifier votre accès.{' '}
+        <button type="button" className="underline" onClick={() => void meQuery.refetch()}>Réessayer</button>
+      </div>
     )
   }
 
@@ -95,8 +70,4 @@ function LoadingScreen() {
       Chargement…
     </div>
   )
-}
-
-function isUnauthorizedError(error: unknown): boolean {
-  return error instanceof AppApiError && error.statusCode === 401
 }

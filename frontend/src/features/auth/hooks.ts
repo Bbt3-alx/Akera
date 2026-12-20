@@ -9,6 +9,7 @@ import {
   resetPassword,
   verifyEmail,
 } from './api.ts'
+import { validateDraft } from '../transactions/sessionDraft.ts'
 import { useAuthStore } from './store.ts'
 
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const
@@ -26,6 +27,7 @@ export function useLogin() {
         password: variables.password,
       }),
     onSuccess: async (authPayload, variables) => {
+      validateDraft(authPayload.user.id, authPayload.memberships)
       setAccessToken(authPayload.accessToken, variables.remember ?? true)
       await queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
     },
@@ -55,6 +57,7 @@ export function useVerifyEmail() {
   return useMutation({
     mutationFn: verifyEmail,
     onSuccess: async (authPayload) => {
+      validateDraft(authPayload.user.id, authPayload.memberships)
       setAccessToken(authPayload.accessToken)
       await queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
     },

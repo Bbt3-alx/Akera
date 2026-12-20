@@ -11,11 +11,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { useMe } from '../../features/auth/hooks.ts'
-import { useAuthStore } from '../../features/auth/store.ts'
+import { useSessionDraft } from '../../features/transactions/sessionDraft.ts'
+import { logout } from '../../features/auth/api.ts'
 import { getEnabledModulesForMembership } from '../../features/companies/companyModules.ts'
 import { clearCompanyQueries } from '../../features/companies/hooks.ts'
 import { CompanySwitcher } from '../../features/companies/components/CompanySwitcher.tsx'
-import { ACTIVE_COMPANY_STORAGE_KEY, useCompaniesStore } from '../../features/companies/store.ts'
+import { ACTIVE_COMPANY_STORAGE_KEY, storedCompanyId, useCompaniesStore } from '../../features/companies/store.ts'
 import { useMyInvitations } from '../../features/invitations/hooks.ts'
 import {
   buildNavigationSections,
@@ -26,11 +27,7 @@ export function AppLayout() {
   const queryClient = useQueryClient()
   const { data } = useMe()
   const myInvitationsQuery = useMyInvitations()
-  const clearAccessToken = useAuthStore((state) => state.clearAccessToken)
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
-  const clearActiveCompanyId = useCompaniesStore(
-    (state) => state.clearActiveCompanyId,
-  )
   const user = data?.user
   const userDisplayName =
     [user?.firstName, user?.lastName].filter(Boolean).join(' ') ||
@@ -41,6 +38,7 @@ export function AppLayout() {
       membership.companyId === activeCompanyId &&
       membership.status === 'active',
   )
+  const sessionDraft = useSessionDraft(user?.id, activeMembership)
   const canManageCompanySettings = activeMembership?.role === 'manager'
   const pendingInvitationCount =
     myInvitationsQuery.data?.filter(
@@ -55,13 +53,6 @@ export function AppLayout() {
       activeMembership?.companyTransferWorkflows,
   })
 
-  function handleLogout() {
-    clearAccessToken()
-    clearActiveCompanyId()
-    queryClient.clear()
-    navigate('/login', { replace: true })
-  }
-
   const menu = useRef<HTMLDialogElement>(null)
   const [dark, setDark] = useState(() => getStorageItem('akera.theme') === 'dark')
   const location = useLocation()
@@ -74,7 +65,7 @@ export function AppLayout() {
   useEffect(() => {
     function checkCompany(event?: StorageEvent) {
       if (event?.key && event.key !== ACTIVE_COMPANY_STORAGE_KEY) return
-      if (getStorageItem(ACTIVE_COMPANY_STORAGE_KEY) === activeCompanyId) return
+      if (storedCompanyId() === activeCompanyId) return
       clearCompanyQueries(queryClient)
       navigate('/select-company', { replace: true, state: { companyChanged: true } })
     }
@@ -108,7 +99,7 @@ export function AppLayout() {
       <div className="ak-account">
         <div title={user?.email}>{userDisplayName}</div>
         <small>{activeMembership && formatRole(activeMembership.role)}</small>
-        <button onClick={handleLogout}><LogOut size={16} />Se déconnecter</button>
+        <button onClick={() => void logout()}><LogOut size={16} />Se déconnecter</button>
       </div>
     </>
   )
@@ -159,6 +150,13 @@ export function AppLayout() {
           }}
           onResetCapture={() => { draft.current = null }}
         >
+          {sessionDraft && location.pathname !== '/app/transactions/new' &&
+            getEnabledModulesForMembership(activeMembership).includes('transfers') && (
+              <p className="mb-4 text-sm" role="status">
+                Une saisie non envoyée pour {activeMembership?.companyName} a été interrompue.{' '}
+                <NavLink className="font-semibold underline" to="/app/transactions/new">Retrouver mon brouillon</NavLink>
+              </p>
+            )}
           <Outlet />
         </main>
       </div>

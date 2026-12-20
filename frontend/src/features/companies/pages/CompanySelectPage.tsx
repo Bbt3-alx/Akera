@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 import { AUTH_ME_QUERY_KEY, useMe } from '../../auth/hooks.ts'
+import { logout } from '../../auth/api.ts'
 import { useAuthStore } from '../../auth/store.ts'
 import {
   useAcceptInvitation,
@@ -22,10 +23,6 @@ export function CompanySelectPage() {
   const companyChanged = useLocation().state?.companyChanged === true
   const queryClient = useQueryClient()
   const accessToken = useAuthStore((state) => state.accessToken)
-  const clearAccessToken = useAuthStore((state) => state.clearAccessToken)
-  const clearActiveCompanyId = useCompaniesStore(
-    (state) => state.clearActiveCompanyId,
-  )
   const setActiveCompanyId = useCompaniesStore(
     (state) => state.setActiveCompanyId,
   )
@@ -40,18 +37,10 @@ export function CompanySelectPage() {
   const hasPendingInvitations = pendingInvitations.length > 0
   const onlyCompanyId =
     memberships?.length === 1 ? memberships[0]?.companyId : null
-  const isUnauthorized = isUnauthorizedError(meQuery.error)
   const invitationActionError = getErrorMessage(
     acceptInvitationMutation.error ?? rejectInvitationMutation.error,
   )
   const invitationListError = getErrorMessage(myInvitationsQuery.error)
-
-  useEffect(() => {
-    if (isUnauthorized) {
-      clearAccessToken()
-      clearActiveCompanyId()
-    }
-  }, [clearAccessToken, clearActiveCompanyId, isUnauthorized])
 
   useEffect(() => {
     if (
@@ -70,13 +59,6 @@ export function CompanySelectPage() {
     onlyCompanyId,
     setActiveCompanyId,
   ])
-
-  function handleLogout() {
-    clearAccessToken()
-    clearActiveCompanyId()
-    queryClient.clear()
-    navigate('/login', { replace: true })
-  }
 
   async function handleAcceptInvitation(invitation: CompanyInvitation) {
     try {
@@ -104,7 +86,7 @@ export function CompanySelectPage() {
     }
   }
 
-  if (!accessToken || isUnauthorized) {
+  if (!accessToken) {
     return <Navigate to="/login" replace />
   }
 
@@ -164,7 +146,7 @@ export function CompanySelectPage() {
             </button>
             <button
               className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-              onClick={handleLogout}
+              onClick={() => void logout()}
               type="button"
             >
               Se déconnecter
@@ -431,8 +413,4 @@ function getErrorMessage(error: unknown): string | null {
   }
 
   return 'Veuillez réessayer.'
-}
-
-function isUnauthorizedError(error: unknown): boolean {
-  return error instanceof AppApiError && error.statusCode === 401
 }

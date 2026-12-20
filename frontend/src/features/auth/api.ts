@@ -3,6 +3,8 @@ import {
   type ApiErrorResponse,
   type ApiResponse,
 } from '../../shared/api/types.ts'
+import { checkSession, lockSession } from './session.ts'
+import { useAuthStore } from './store.ts'
 import { http } from '../../shared/api/http.ts'
 import type {
   AuthPayload,
@@ -156,4 +158,24 @@ function unwrapSignupResponse(
     errorCode: response.errorCode,
     details: response.details,
   })
+}
+
+// Axios binds the bearer synchronously. Lock immediately, even offline. A
+// late response may update only the notice of this exact lock.
+export async function logout() {
+  const token = checkSession()
+  if (!token) return
+  const request = http.post<unknown, { success: boolean }>('/auth/logout', null, { timeout: 8_000 })
+  lockSession(token, 'pending')
+  const lock = useAuthStore.getState()
+  let confirmed: boolean
+  try {
+    confirmed = (await request).success === true
+  } catch (error) {
+    confirmed = error instanceof AppApiError && error.statusCode === 401 &&
+      (error.errorCode === 'TOKEN_REVOKED' || error.errorCode === 'TOKEN_EXPIRED')
+  }
+  if (useAuthStore.getState() === lock) {
+    useAuthStore.setState({ notice: confirmed ? 'signedOut' : 'unconfirmed' })
+  }
 }

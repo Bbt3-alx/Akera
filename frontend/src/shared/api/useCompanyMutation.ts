@@ -6,8 +6,7 @@ import {
 } from '@tanstack/react-query'
 
 import { storedAccessToken, useAuthStore } from '../../features/auth/store.ts'
-import { ACTIVE_COMPANY_STORAGE_KEY, useCompaniesStore } from '../../features/companies/store.ts'
-import { getStorageItem } from '../lib/storage.ts'
+import { storedCompanyId, useCompaniesStore } from '../../features/companies/store.ts'
 import { AppApiError } from './types.ts'
 
 type CompanyMutationOptions<TData, TVariables> =
@@ -37,7 +36,7 @@ export function useCompanyMutation<TData, TVariables = void>(
         selection !== useCompaniesStore.getState() ||
         token !== useAuthStore.getState().accessToken ||
         (typeof window !== 'undefined' &&
-          (companyId !== getStorageItem(ACTIVE_COMPANY_STORAGE_KEY) || token !== storedAccessToken()))
+          (companyId !== storedCompanyId() || token !== storedAccessToken()))
       ) {
         throw new AppApiError({
           statusCode: 0,
