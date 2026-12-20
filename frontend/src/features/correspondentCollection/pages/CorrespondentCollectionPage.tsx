@@ -5,7 +5,7 @@ import { OperationReview, OperationStatus, SecondaryAction } from '../components
 import './correspondents.css'
 import { ReceiptActions } from '../components/ReceiptActions.tsx'
 
-import { createIdempotencyKey } from '../../../shared/utils/idempotency.ts'
+import { FinancialIntentNotice } from '../../../shared/financial/FinancialIntentNotice.tsx'
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
 import { useCurrentExchangeRate } from '../../exchangeRates/hooks.ts'
@@ -57,6 +57,7 @@ import {
   getTransactionStatusLabel,
   getPayoutAmountLabel,
   getTransactionStatusMessage,
+  getWithdrawalReference,
   getWithdrawalStatusLabel,
   getWithdrawalWarning,
   parseCorrespondentAmountInput,
@@ -166,7 +167,7 @@ export function CorrespondentCollectionPage() {
   }
 
   return (
-    <ConfirmationScope key={JSON.stringify([activeCompanyId, activeTab])}>
+    <ConfirmationScope key={JSON.stringify([activeCompanyId, meQuery.data?.user?.id, activeTab])}>
       <header className="co-heading">
         <h1>{CORRESPONDENT_UI_TEXT.navLabel}</h1>
         <p>{CORRESPONDENT_UI_TEXT.pageTitle} · {activeMembership?.companyName}</p>
@@ -334,7 +335,6 @@ function CreateTransactionSection({
   onPinConfigured: () => void
   pinConfigured: boolean
 }) {
-  const createTransaction = useCreateCorrespondentTransaction()
   const [form, setForm] = useState({
     amount: '',
     beneficiaryName: '',
@@ -344,7 +344,6 @@ function CreateTransactionSection({
     note: '',
     transactionPin: '',
   })
-  const [result, setResult] = useState<CorrespondentTransaction | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const selectedCorrespondentId = getAutoSelectedCorrespondentId({
     correspondents,
@@ -360,13 +359,26 @@ function CreateTransactionSection({
     rateValue: exchangeRate?.rate,
   })
   const rateMissing = !isExchangeRateLoading && !exchangeRate
-  const isSaving = createTransaction.isPending
+  const { intent, mutation } = useCreateCorrespondentTransaction(() => {
+    setForm({
+      amount: '',
+      beneficiaryName: '',
+      beneficiaryPhone: '',
+      inputCurrency: accountCurrency,
+      inputSide: 'account',
+      note: '',
+      transactionPin: '',
+    })
+    setFormError(null)
+  })
   const pinRequiredContent = getTransactionPinRequiredContent()
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (intent.blocked || intent.busy || !form.transactionPin) return
+    setForm(current => ({ ...current, transactionPin: '' }))
     setFormError(null)
-    createTransaction.reset()
+    mutation.reset()
 
     if (rateMissing) {
       setFormError(CORRESPONDENT_RATE_MISSING_MESSAGE)
@@ -378,32 +390,19 @@ function CreateTransactionSection({
       return
     }
 
-    try {
-      const transaction = await createTransaction.mutateAsync({
-        amount: parsedAmount.amount,
-        beneficiaryName: form.beneficiaryName.trim(),
-        beneficiaryPhone: optionalString(form.beneficiaryPhone),
-        correspondentMembershipId: selectedCorrespondentId || undefined,
-        inputAmount: parsedAmount.amount,
-        inputCurrency: form.inputCurrency,
-        inputSide: form.inputSide,
-        idempotencyKey: createIdempotencyKey('correspondent-transaction'),
-        note: optionalString(form.note),
-        transactionPin: form.transactionPin,
-      })
-      setResult(transaction)
-      setForm({
-        amount: '',
-        beneficiaryName: '',
-        beneficiaryPhone: '',
-        inputCurrency: accountCurrency,
-        inputSide: 'account',
-        note: '',
-        transactionPin: '',
-      })
-    } catch {
-      setForm((current) => ({ ...current, transactionPin: '' }))
+    const fields = {
+      amount: parsedAmount.amount,
+      beneficiaryName: form.beneficiaryName.trim(),
+      beneficiaryPhone: optionalString(form.beneficiaryPhone),
+      correspondentMembershipId: selectedCorrespondentId || undefined,
+      inputAmount: parsedAmount.amount,
+      inputCurrency: form.inputCurrency,
+      inputSide: form.inputSide,
+      note: optionalString(form.note),
     }
+    await intent.submit(fields, idempotencyKey =>
+      mutation.mutateAsync({ ...fields, idempotencyKey, transactionPin: form.transactionPin }),
+    )
   }
 
   return (
@@ -425,9 +424,13 @@ function CreateTransactionSection({
           ) : null}
         </>
       ) : null}
-      {result ? <TransactionSuccessCard transaction={result} /> : null}
-      {pinConfigured ? (
-        <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
+      <FinancialIntentNotice
+        intent={intent}
+        rejectionMessage={mutation.error ? getCorrespondentErrorMessage(mutation.error) : null}
+      />
+      {intent.result ? <TransactionSuccessCard transaction={intent.result} /> : null}
+      {pinConfigured && intent.status !== 'confirmed' ? (
+        <form className="grid gap-4 md:grid-cols-2" inert={intent.busy || intent.blocked} onSubmit={onSubmit}>
         <FieldSlot column="primary" desktopClassName="md:col-start-1 md:row-start-1">
           <TextField
             label="Nom du bénéficiaire"
@@ -527,15 +530,11 @@ function CreateTransactionSection({
           />
         </FieldSlot>
         <FormFeedback
-          error={
-            formError ??
-            (rateMissing ? CORRESPONDENT_RATE_MISSING_MESSAGE : null) ??
-            createTransaction.error
-          }
-          success={result ? CORRESPONDENT_UI_TEXT.transactionCreated : null}
+          error={formError ?? (rateMissing ? CORRESPONDENT_RATE_MISSING_MESSAGE : null)}
         />
-        <SubmitButton disabled={isSaving || rateMissing}>
-          {isSaving ? 'Création' : CORRESPONDENT_UI_TEXT.createTransaction}
+        <SubmitButton disabled={intent.blocked || intent.busy || rateMissing || !form.transactionPin}>
+          {intent.busy ? 'Traitement en cours…' : intent.unresolved
+            ? 'Réessayer avec la même intention' : CORRESPONDENT_UI_TEXT.createTransaction}
         </SubmitButton>
       </form>
       ) : null}
@@ -1075,7 +1074,6 @@ function CreateWithdrawalSection({
 }: {
   correspondents: CorrespondentSummary[]
 }) {
-  const createWithdrawal = useCreateCorrespondentWithdrawal()
   const [selectedCorrespondentIdInput, setSelectedCorrespondentIdInput] =
     useState('')
   const [form, setForm] = useState({
@@ -1087,7 +1085,11 @@ function CreateWithdrawalSection({
   })
   const [amountTouched, setAmountTouched] = useState(false)
   const [submitted, setSubmitted] = useState(false)
-  const [result, setResult] = useState<CorrespondentWithdrawal | null>(null)
+  const { intent, mutation } = useCreateCorrespondentWithdrawal(() => {
+    setForm({ amount: '', beneficiaryName: '', beneficiaryPhone: '', note: '', transactionPin: '' })
+    setAmountTouched(false)
+    setSubmitted(false)
+  })
   const selectedCorrespondentId = getAutoSelectedCorrespondentId({
     correspondents,
     selectedCorrespondentId: selectedCorrespondentIdInput,
@@ -1103,9 +1105,10 @@ function CreateWithdrawalSection({
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (intent.blocked || intent.busy || !form.transactionPin) return
+    setForm(current => ({ ...current, transactionPin: '' }))
     setSubmitted(true)
-    setResult(null)
-    createWithdrawal.reset()
+    mutation.reset()
 
     if (!correspondent) {
       return
@@ -1115,43 +1118,35 @@ function CreateWithdrawalSection({
       return
     }
 
-    try {
-      const withdrawal = await createWithdrawal.mutateAsync({
-        amount: parsedAmount.amount,
-        beneficiaryName: form.beneficiaryName.trim(),
-        beneficiaryPhone: optionalString(form.beneficiaryPhone),
-        correspondentMembershipId: correspondent.membershipId,
-        currency: correspondent.currency,
-        idempotencyKey: createIdempotencyKey('correspondent-withdrawal'),
-        note: optionalString(form.note),
-        transactionPin: form.transactionPin,
-      })
-      setResult(withdrawal)
-      setForm({
-        amount: '',
-        beneficiaryName: '',
-        beneficiaryPhone: '',
-        note: '',
-        transactionPin: '',
-      })
-      setAmountTouched(false)
-      setSubmitted(false)
-    } catch {
-      setForm((current) => ({ ...current, transactionPin: '' }))
+    const fields = {
+      amount: parsedAmount.amount,
+      beneficiaryName: form.beneficiaryName.trim(),
+      beneficiaryPhone: optionalString(form.beneficiaryPhone),
+      correspondentMembershipId: correspondent.membershipId,
+      currency: correspondent.currency,
+      note: optionalString(form.note),
     }
+    await intent.submit(fields, idempotencyKey =>
+      mutation.mutateAsync({ ...fields, idempotencyKey, transactionPin: form.transactionPin }),
+    )
   }
 
   return (
     <section className="co-panel co-request space-y-4">
       <PanelTitle>{CORRESPONDENT_UI_TEXT.makeWithdrawal}</PanelTitle>
       <p className="co-hint">Le correspondant confirme le retrait avant la remise des fonds. La demande ne bloque aucun montant.</p>
-      {result ? (
+      <FinancialIntentNotice
+        intent={intent}
+        rejectionMessage={mutation.error ? getCorrespondentErrorMessage(mutation.error) : null}
+      />
+      {intent.result ? (
         <WithdrawalSuccessCard
-          correspondent={correspondent}
-          withdrawal={result}
+          correspondent={getCorrespondentById(correspondents, intent.result.correspondentMembership)}
+          withdrawal={intent.result}
         />
       ) : null}
-      <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
+      {intent.status !== 'confirmed' ? (
+      <form className="grid gap-4 md:grid-cols-2" inert={intent.busy || intent.blocked} onSubmit={onSubmit}>
         <CorrespondentSelect
           correspondents={correspondents}
           onChange={setSelectedCorrespondentIdInput}
@@ -1198,21 +1193,20 @@ function CreateWithdrawalSection({
           onChange={(value) => setForm((current) => ({ ...current, transactionPin: value }))}
           value={form.transactionPin}
         />
-        <FormFeedback
-          error={warning ?? createWithdrawal.error}
-          success={null}
-        />
+        <FormFeedback error={warning} />
         <SubmitButton
           disabled={
-            createWithdrawal.isPending ||
+            intent.blocked || intent.busy ||
             !correspondent ||
             !parsedAmount.amount ||
             !form.transactionPin
           }
         >
-          {createWithdrawal.isPending ? 'Création' : CORRESPONDENT_UI_TEXT.makeWithdrawal}
+          {intent.busy ? 'Traitement en cours…' : intent.unresolved
+            ? 'Réessayer avec la même intention' : CORRESPONDENT_UI_TEXT.makeWithdrawal}
         </SubmitButton>
       </form>
+      ) : null}
     </section>
   )
 }
@@ -1240,7 +1234,11 @@ function WithdrawalsSection({
           <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
             <div className="space-y-1">
               <p className="text-sm font-semibold text-slate-950">
-                {getReferenceLabel(withdrawal.deliveryCode ?? withdrawal.referenceCode)}
+                {getWithdrawalReference(withdrawal) || 'Référence indisponible'}
+              </p>
+              <p className="text-sm text-slate-600">
+                Demandé le {formatDateTime(withdrawal.createdAt)}
+                {withdrawal.createdByName && ' par ' + withdrawal.createdByName}
               </p>
               <p className="text-sm text-slate-600">
                 {withdrawal.beneficiaryName} ·{' '}
@@ -1607,12 +1605,14 @@ export function WithdrawalSuccessCard({
   return (
     <section role="status" className="rounded border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
       <p className="font-semibold">
-        Demande de retrait enregistrée. Le solde sera vérifié de nouveau et débité à la confirmation.
+        {withdrawal.status === 'pending'
+          ? 'Demande de retrait enregistrée. Le solde sera vérifié de nouveau et débité à la confirmation.'
+          : getWithdrawalStatusLabel(withdrawal.status)}
       </p>
       <dl className="mt-3 grid gap-2 md:grid-cols-2">
         <Detail
           label="Référence du retrait"
-          value={withdrawal.deliveryCode ?? withdrawal.referenceCode ?? 'Sans référence'}
+          value={getWithdrawalReference(withdrawal) || 'Référence indisponible'}
         />
         <Detail
           label="Correspondant"
@@ -1653,7 +1653,7 @@ function TransactionSuccessCard({
           value={transaction.transactionCode}
         />
         <Detail label="Bénéficiaire" value={transaction.beneficiaryName} />
-        <Detail label="Montant à payer" value={formatCorrespondentAmount(transaction.payoutAmount, transaction.payoutCurrency)} />
+        <Detail label={getPayoutAmountLabel(transaction.status)} value={formatCorrespondentAmount(transaction.payoutAmount, transaction.payoutCurrency)} />
         <Detail label="Fonds détenus" value={formatCorrespondentAmount(transaction.amount, transaction.currency)} />
         <Detail label="Statut" value={getTransactionStatusLabel(transaction.status)} />
       </dl>
@@ -2058,10 +2058,6 @@ function optionalString(value: string): string | undefined {
   const trimmed = value.trim()
 
   return trimmed || undefined
-}
-
-function getReferenceLabel(value: string | null | undefined): string {
-  return value?.trim() || 'Sans référence'
 }
 
 function getTransactionRateLabel(

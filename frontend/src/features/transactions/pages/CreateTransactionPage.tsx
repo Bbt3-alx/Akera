@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useForm, type UseFormRegisterReturn } from 'react-hook-form'
 import { Link } from 'react-router-dom'
@@ -11,8 +11,10 @@ import { useCompaniesStore } from '../../companies/store.ts'
 import { useCurrentExchangeRate } from '../../exchangeRates/hooks.ts'
 import type { CompanyExchangeRate } from '../../exchangeRates/types.ts'
 import { AppApiError } from '../../../shared/api/types.ts'
-import { createIdempotencyKey } from '../../../shared/utils/idempotency.ts'
-import { useCreateTransaction } from '../hooks.ts'
+import { FinancialIntentNotice } from '../../../shared/financial/FinancialIntentNotice.tsx'
+import { useFinancialIntent } from '../../../shared/financial/useFinancialIntent.ts'
+import { invalidateCompanyDashboard } from '../../dashboard/hooks.ts'
+import { transactionKeys, useCreateTransaction } from '../hooks.ts'
 import type {
   CreateTransactionPayload,
   Transaction,
@@ -39,11 +41,6 @@ const createTransactionSchema = z.object({
 
 type CreateTransactionFormValues = z.infer<typeof createTransactionSchema>
 type CreateTransactionRequest = Omit<CreateTransactionPayload, 'idempotencyKey'>
-type SubmissionIdentity = {
-  fingerprint: string
-  idempotencyKey: string
-}
-
 const DEFAULT_FORM_VALUES = {
   inputCurrency: 'FCFA' as TransactionCurrency,
   beneficiaryName: '',
@@ -57,10 +54,7 @@ export function CreateTransactionPage() {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const meQuery = useMe()
   const createTransactionMutation = useCreateTransaction()
-  const [submissionIdentity, setSubmissionIdentity] =
-    useState<SubmissionIdentity | null>(null)
-  const [createdTransaction, setCreatedTransaction] =
-    useState<Transaction | null>(null)
+  const queryClient = useQueryClient()
   const activeMembership = meQuery.data?.memberships.find(
     (membership) => membership.companyId === activeCompanyId,
   )
@@ -85,41 +79,25 @@ export function CreateTransactionPage() {
     resolver: zodResolver(createTransactionSchema),
     defaultValues: DEFAULT_FORM_VALUES,
   })
-  const errorMessage = getErrorMessage(createTransactionMutation.error)
-  const isPending = isSubmitting || createTransactionMutation.isPending
-  const isSubmitDisabled =
-    isPending || isCheckingExchangeRate || isExchangeRateMissing
+  const intent = useFinancialIntent<Transaction>('transaction', {
+    reference: value => value.transactionCode,
+    onConfirmed: (_, source) => {
+      reset(DEFAULT_FORM_VALUES)
+      if (source === 'verify' && activeCompanyId) {
+        void queryClient.invalidateQueries({ queryKey: transactionKeys.lists(activeCompanyId) })
+        void invalidateCompanyDashboard(queryClient, activeCompanyId)
+      }
+    },
+  })
+  const isPending = isSubmitting || intent.busy
+  const isSubmitDisabled = isPending || intent.blocked || isCheckingExchangeRate || isExchangeRateMissing
 
   const onSubmit = handleSubmit(async (values) => {
-    if (isExchangeRateMissing || isCheckingExchangeRate) {
-      return
-    }
-
+    if (isSubmitDisabled || !canCreateTransaction) return
     const payload = toCreateTransactionRequest(values)
-    const fingerprint = getSubmissionFingerprint(payload)
-    const nextSubmissionIdentity =
-      submissionIdentity?.fingerprint === fingerprint
-        ? submissionIdentity
-        : {
-            fingerprint,
-            idempotencyKey: createIdempotencyKey('txn'),
-          }
-
-    setCreatedTransaction(null)
-    setSubmissionIdentity(nextSubmissionIdentity)
-
-    try {
-      const transaction = await createTransactionMutation.mutateAsync({
-        ...payload,
-        idempotencyKey: nextSubmissionIdentity.idempotencyKey,
-      })
-
-      setCreatedTransaction(transaction)
-      setSubmissionIdentity(null)
-      reset(DEFAULT_FORM_VALUES)
-    } catch {
-      return
-    }
+    await intent.submit(payload, idempotencyKey =>
+      createTransactionMutation.mutateAsync({ ...payload, idempotencyKey }),
+    )
   })
 
   return (
@@ -171,108 +149,100 @@ export function CreateTransactionPage() {
             onRefresh={() => void exchangeRateQuery.refetch()}
           />
 
-          <form
-            className="max-w-2xl rounded border border-slate-200 bg-white p-4 shadow-sm"
-            onSubmit={onSubmit}
-          >
-            <div className="space-y-4">
-              <FormField
-                error={errors.inputAmount?.message}
-                label="Montant saisi"
-                registration={register('inputAmount', {
-                  setValueAs: toOptionalNumber,
-                })}
-                type="number"
-              />
-
-              <div>
-                <label
-                  className="block text-sm font-medium text-slate-700"
-                  htmlFor="inputCurrency"
-                >
-                  Devise de saisie
-                </label>
-                <select
-                  className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
-                  id="inputCurrency"
-                  {...register('inputCurrency')}
-                >
-                  {CURRENCIES.map((currency) => (
-                    <option key={currency} value={currency}>
-                      {currency}
-                    </option>
-                  ))}
-                </select>
-                {errors.inputCurrency ? (
-                  <p className="mt-1 text-sm text-red-600">
-                    {errors.inputCurrency.message}
-                  </p>
-                ) : null}
-              </div>
-
-              <FormField
-                error={errors.beneficiaryName?.message}
-                label="Nom du bénéficiaire"
-                registration={register('beneficiaryName')}
-              />
-
-              <div>
-                <label
-                  className="block text-sm font-medium text-slate-700"
-                  htmlFor="description"
-                >
-                  Description
-                </label>
-                <textarea
-                  className="mt-1 min-h-24 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
-                  id="description"
-                  maxLength={255}
-                  {...register('description')}
-                />
-                {errors.description ? (
-                  <p className="mt-1 text-sm text-red-600">
-                    {errors.description.message}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            {isExchangeRateMissing ? (
-              <p className="mt-4 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                {EXCHANGE_RATE_NOT_CONFIGURED_MESSAGE}
-              </p>
-            ) : null}
-
-            {errorMessage ? (
-              <p className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                {errorMessage}
-              </p>
-            ) : null}
-
-            {createdTransaction ? (
-              <div className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800">
-                <p className="font-medium">
-                  Transaction {createdTransaction.transactionCode} créée.
-                </p>
-                <Link
-                  className="mt-2 inline-flex h-9 items-center rounded bg-emerald-700 px-3 text-sm font-medium text-white transition hover:bg-emerald-800"
-                  to={`/app/transactions/${encodeURIComponent(
-                    createdTransaction.transactionCode,
-                  )}`}
-                >
-                  Voir les détails
-                </Link>
-              </div>
-            ) : null}
-
-            <button
-              className="mt-6 h-10 rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={isSubmitDisabled}
-              type="submit"
+          <FinancialIntentNotice
+            intent={intent}
+            rejectionMessage={getErrorMessage(createTransactionMutation.error)}
+          />
+          {intent.result ? (
+            <Link
+              className="inline-flex min-h-10 items-center rounded bg-emerald-700 px-3 text-sm font-medium text-white"
+              to={`/app/transactions/${encodeURIComponent(intent.result.transactionCode)}`}
             >
-              {isPending ? 'Création…' : 'Créer une transaction'}
-            </button>
-          </form>
+              Voir les détails
+            </Link>
+          ) : (
+            <form
+              className="max-w-2xl rounded border border-slate-200 bg-white p-4 shadow-sm"
+              onSubmit={onSubmit}
+            >
+              <div className="space-y-4">
+                <FormField
+                  error={errors.inputAmount?.message}
+                  label="Montant saisi"
+                  registration={register('inputAmount', {
+                    setValueAs: toOptionalNumber,
+                  })}
+                  type="number"
+                />
+
+                <div>
+                  <label
+                    className="block text-sm font-medium text-slate-700"
+                    htmlFor="inputCurrency"
+                  >
+                    Devise de saisie
+                  </label>
+                  <select
+                    className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
+                    id="inputCurrency"
+                    {...register('inputCurrency')}
+                  >
+                    {CURRENCIES.map((currency) => (
+                      <option key={currency} value={currency}>
+                        {currency}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.inputCurrency ? (
+                    <p className="mt-1 text-sm text-red-600">
+                      {errors.inputCurrency.message}
+                    </p>
+                  ) : null}
+                </div>
+
+                <FormField
+                  error={errors.beneficiaryName?.message}
+                  label="Nom du bénéficiaire"
+                  registration={register('beneficiaryName')}
+                />
+
+                <div>
+                  <label
+                    className="block text-sm font-medium text-slate-700"
+                    htmlFor="description"
+                  >
+                    Description
+                  </label>
+                  <textarea
+                    className="mt-1 min-h-24 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
+                    id="description"
+                    maxLength={255}
+                    {...register('description')}
+                  />
+                  {errors.description ? (
+                    <p className="mt-1 text-sm text-red-600">
+                      {errors.description.message}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              {isExchangeRateMissing ? (
+                <p className="mt-4 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  {EXCHANGE_RATE_NOT_CONFIGURED_MESSAGE}
+                </p>
+              ) : null}
+
+              <button
+                className="mt-6 h-10 rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isSubmitDisabled}
+                type="submit"
+              >
+                {isPending ? 'Création…' : intent.unresolved
+                  ? 'Réessayer avec la même intention' : 'Créer une transaction'}
+              </button>
+            </form>
+          )}
         </>
       ) : null}
     </section>
@@ -415,15 +385,6 @@ function toOptionalNumber(value: unknown) {
   }
 
   return Number(value)
-}
-
-function getSubmissionFingerprint(payload: CreateTransactionRequest) {
-  return JSON.stringify([
-    payload.inputAmount,
-    payload.inputCurrency,
-    payload.beneficiaryName,
-    payload.description ?? '',
-  ])
 }
 
 function getErrorMessage(error: unknown): string | null {

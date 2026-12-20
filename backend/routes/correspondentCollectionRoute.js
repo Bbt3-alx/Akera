@@ -6,6 +6,7 @@ import {
   confirmCollection,
   createCollection,
   downloadCollectionReceipt,
+  getCollectionIntent,
   getCollection,
   listCorrespondents,
   listCollections,
@@ -46,6 +47,8 @@ router.post(
   audit("CORRESPONDENT_COLLECTION_CREATE", "CorrespondentCollection"),
   catchAsync(createCollection),
 );
+
+router.get("/intent", activeCompanyAccess, catchAsync(getCollectionIntent));
 
 router.get("/", activeCompanyAccess, catchAsync(listCollections));
 

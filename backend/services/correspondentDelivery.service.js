@@ -1,5 +1,7 @@
+import { assertIntentScope, runCorrespondentCreation } from "../utils/financialIntent.js";
 import { assertConfirmationVersion } from "../utils/confirmationVersion.js";
 import crypto from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { Types } from "mongoose";
 
 import { ACCOUNTS } from "../constants/accounts.js";
@@ -46,21 +48,15 @@ export async function createCorrespondentDelivery({
 }) {
   assertManager(role, "Only managers can create correspondent deliveries");
   const normalized = normalizeCreatePayload(payload);
+  assertIntentScope(normalized.idempotencyKey, "withdrawal", companyId, userId);
 
-  return runTransaction(async (session) => {
-    const existing = await CorrespondentDelivery.findOne({
-      company: companyId,
-      createdBy: userId,
-      idempotencyKey: normalized.idempotencyKey,
-    })
-      .session(session)
-      .lean();
-
-    if (existing) {
-      assertSameIdempotencyPayload(existing, normalized.idempotencyPayload);
-      return existing;
-    }
-
+  return runCorrespondentCreation({
+    model: CorrespondentDelivery,
+    companyId,
+    userId,
+    idempotencyKey: normalized.idempotencyKey,
+    check: existing => assertSameIdempotencyPayload(existing, normalized.idempotencyPayload),
+  }, async (session) => {
     const eligibleMembership = await CompanyMembership.findOneAndUpdate(
       {
         _id: normalized.correspondentMembershipId,
@@ -83,6 +79,8 @@ export async function createCorrespondentDelivery({
       );
     }
 
+    // The generated reference is a result, never part of the replay fingerprint.
+    const referenceCode = normalized.referenceCode ?? generateDeliveryCode();
     const [delivery] = await CorrespondentDelivery.create(
       [
         {
@@ -90,8 +88,8 @@ export async function createCorrespondentDelivery({
           correspondentMembership: normalized.correspondentMembershipId,
           createdByMembership: membershipId,
           createdBy: userId,
-          deliveryCode: normalized.referenceCode ?? undefined,
-          referenceCode: normalized.referenceCode,
+          deliveryCode: referenceCode,
+          referenceCode,
           amount: normalized.amount,
           currency: normalized.currency,
           status: "pending",
@@ -290,7 +288,7 @@ export async function cancelCorrespondentDeliveryById({
 
 export function generateDeliveryCode() {
   const date = new Date().toISOString().slice(2, 10).replace(/-/g, "");
-  const random = crypto.randomBytes(2).toString("hex").toUpperCase();
+  const random = crypto.randomBytes(8).toString("hex").toUpperCase();
 
   return `CDL-${date}-${random}`;
 }
@@ -832,10 +830,7 @@ function normalizeOptionalCurrency({ errorCode, label, value }) {
 }
 
 function assertSameIdempotencyPayload(existing, expectedPayload) {
-  if (
-    JSON.stringify(existing.idempotencyPayload ?? null) !==
-    JSON.stringify(expectedPayload)
-  ) {
+  if (!isDeepStrictEqual(existing.idempotencyPayload, expectedPayload)) {
     throw new ApiError(
       409,
       "Idempotency key already used with different payload",

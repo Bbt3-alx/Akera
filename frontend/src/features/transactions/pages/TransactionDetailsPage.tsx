@@ -1,3 +1,4 @@
+import { usePaymentIntent } from '../paymentIntent.ts'
 import { getTransactionStatusLabel } from '../viewModel.ts'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -40,6 +41,7 @@ export function TransactionDetailsPage() {
       membership.status === 'active',
   )
   const isPartnerView = activeMembership?.role === 'partner'
+  const { uncertain } = usePaymentIntent(data)
   const activeCompanyName = activeMembership?.companyName ?? 'Entreprise active'
 
   return (
@@ -99,7 +101,8 @@ export function TransactionDetailsPage() {
                 </h2>
               </div>
               <div className="flex w-full flex-col gap-3 sm:w-auto sm:items-end">
-                <StatusBadge status={data.status} />
+                {uncertain ? <strong className="text-sm text-amber-800">Paiement à vérifier</strong> :
+                  <StatusBadge status={data.status} />}
                 <TransactionActions transaction={data} />
               </div>
             </div>

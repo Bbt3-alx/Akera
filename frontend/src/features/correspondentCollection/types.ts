@@ -74,6 +74,7 @@ export type CorrespondentTransaction = RateSnapshot & {
 export type CorrespondentWithdrawal = RateSnapshot & {
   confirmationVersion?: string
   id: string
+  createdByName?: string | null
   deliveryCode?: string | null
   referenceCode?: string | null
   amount: number

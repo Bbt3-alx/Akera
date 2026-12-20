@@ -23,6 +23,27 @@ describe("correspondent delivery service", () => {
     jest.restoreAllMocks();
   });
 
+  it("recovers a committed winner after a unique-key race without another write", async () => {
+    mockMongooseSession();
+    const ids = createIds();
+    const winner = createDelivery(ids);
+    jest.spyOn(CorrespondentDelivery, "findOne")
+      .mockReturnValueOnce(createSessionLeanQuery(null))
+      .mockReturnValueOnce(createSessionLeanQuery(winner));
+    jest.spyOn(CompanyMembership, "findOneAndUpdate")
+      .mockResolvedValue(createMembership(ids));
+    const insert = jest.spyOn(CorrespondentDelivery, "create").mockRejectedValueOnce({
+      code: 11000,
+      keyPattern: { company: 1, createdBy: 1, idempotencyKey: 1 },
+    });
+    const result = await createCorrespondentDelivery({
+      companyId: ids.companyId, membershipId: ids.managerMembershipId,
+      userId: ids.managerId, role: "manager", payload: deliveryPayload(ids),
+    });
+    expect(result).toBe(winner);
+    expect(insert).toHaveBeenCalledTimes(1);
+  });
+
   it("checks the full balance without reserving funds for a pending delivery", async () => {
     mockMongooseSession();
     const ids = createIds();

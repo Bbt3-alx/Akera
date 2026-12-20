@@ -6,6 +6,7 @@ import {
   confirmDelivery,
   confirmDeliveryById,
   createDelivery,
+  getDeliveryIntent,
   getDelivery,
   listDeliveries,
 } from "../controllers/correspondentDelivery.controller.js";
@@ -44,6 +45,8 @@ router.post(
   audit("CORRESPONDENT_DELIVERY_CREATE", "CorrespondentDelivery"),
   catchAsync(createDelivery),
 );
+
+router.get("/intent", activeCompanyAccess, requireManagerContext, catchAsync(getDeliveryIntent));
 
 router.get("/", activeCompanyAccess, catchAsync(listDeliveries));
 

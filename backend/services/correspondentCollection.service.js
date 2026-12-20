@@ -1,3 +1,4 @@
+import { assertIntentScope, runCorrespondentCreation } from "../utils/financialIntent.js";
 import { assertConfirmationVersion } from "../utils/confirmationVersion.js";
 import crypto from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -73,6 +74,7 @@ export async function createCorrespondentCollection({
     role,
   });
 
+  assertIntentScope(input.idempotencyKey, "collection", companyId, userId);
   for (let attempt = 0; attempt < MAX_TRANSACTION_CODE_ATTEMPTS; attempt += 1) {
     try {
       return await createCollectionTransaction({
@@ -113,20 +115,13 @@ async function createCollectionTransaction({
   transactionCode,
   userId,
 }) {
-  return runTransaction(async (session) => {
-    const existing = await CorrespondentCollection.findOne({
-      company: companyId,
-      createdBy: userId,
-      idempotencyKey: input.idempotencyKey,
-    })
-      .session(session)
-      .lean();
-
-    if (existing) {
-      assertSameIdempotencyPayload(existing, input, role);
-      return existing;
-    }
-
+  return runCorrespondentCreation({
+    model: CorrespondentCollection,
+    companyId,
+    userId,
+    idempotencyKey: input.idempotencyKey,
+    check: existing => assertSameIdempotencyPayload(existing, input, role),
+  }, async (session) => {
     const quote = await quoteCollection(input, { companyId, role, session });
     const normalized = { ...input, ...quote };
     const correspondentMembership = await CompanyMembership.findOne({

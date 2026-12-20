@@ -14,6 +14,8 @@ import {
   serializeCorrespondentSummaries,
 } from "../serializers/correspondentCollection.serializer.js";
 
+import CorrespondentCollection from "../models/CorrespondentCollection.js";
+import { intentFilter, intentNotFound } from "../utils/financialIntent.js";
 import { getCorrespondentReceipt } from "../services/correspondentReceipt.service.js";
 
 export async function downloadCollectionReceipt(req, res) {
@@ -23,6 +25,19 @@ export async function downloadCollectionReceipt(req, res) {
   );
   return res.attachment(receiptNumber + ".pdf").send(pdfData);
 }
+
+export const getCollectionIntent = async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const { membershipId, role } = req.context;
+  if (role !== "manager" && role !== "partner") throw intentNotFound();
+  const collection = await CorrespondentCollection.findOne({
+    ...intentFilter(req, "collection"),
+    createdByMembership: membershipId,
+    ...(role === "partner" ? { correspondentMembership: membershipId } : {}),
+  }).lean();
+  if (!collection) throw intentNotFound();
+  res.json({ success: true, data: serializeCorrespondentCollection(collection) });
+};
 
 export const createCollection = async (req, res) => {
   const collection = await createCorrespondentCollection({

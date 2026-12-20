@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useFinancialIntent } from '../../shared/financial/useFinancialIntent.ts'
 import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
+import { getWithdrawalReference } from './viewModel.ts'
 import { invalidateCompanyDashboard } from '../dashboard/hooks.ts'
 import { loadOverview } from '../../shared/api/overview.ts'
 import { companyCashKeys } from '../companyCash/hooks.ts'
@@ -36,8 +38,6 @@ import type {
   CorrespondentModificationRequestPayload,
   CorrespondentListParams,
   CorrespondentSelectorParams,
-  CreateCorrespondentTransactionPayload,
-  CreateCorrespondentWithdrawalPayload,
   PayCorrespondentTransactionPayload,
 } from './types.ts'
 
@@ -197,15 +197,31 @@ export function useCorrespondentModificationRequests(
   })
 }
 
-export function useCreateCorrespondentTransaction() {
+function useCorrespondentCreation<Payload, Result>(
+  kind: 'collection' | 'withdrawal',
+  create: (payload: Payload) => Promise<Result>,
+  reference: (value: Result) => string,
+  resetForm: () => void,
+) {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
-
-  return useCompanyMutation({
-    mutationFn: (payload: CreateCorrespondentTransactionPayload) =>
-      createCorrespondentTransaction(payload),
-    onSuccess: async () => invalidateCorrespondentState(queryClient, activeCompanyId),
+  const refresh = () => invalidateCorrespondentState(queryClient, activeCompanyId)
+  const mutation = useCompanyMutation({ mutationFn: create, onSuccess: refresh })
+  const intent = useFinancialIntent<Result>(kind, {
+    reference,
+    onConfirmed: (_, source) => {
+      // A successful lookup follows a lost response, so the POST never refreshed the lists.
+      if (source === 'verify') void refresh()
+      resetForm()
+    },
   })
+  return { mutation, intent }
+}
+
+export function useCreateCorrespondentTransaction(resetForm: () => void) {
+  return useCorrespondentCreation(
+    'collection', createCorrespondentTransaction, value => value.transactionCode, resetForm,
+  )
 }
 
 export async function invalidatePayment(
@@ -278,15 +294,10 @@ export function useCancelCorrespondentTransactionById() {
   })
 }
 
-export function useCreateCorrespondentWithdrawal() {
-  const queryClient = useQueryClient()
-  const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
-
-  return useCompanyMutation({
-    mutationFn: (payload: CreateCorrespondentWithdrawalPayload) =>
-      createCorrespondentWithdrawal(payload),
-    onSuccess: async () => invalidateCorrespondentState(queryClient, activeCompanyId),
-  })
+export function useCreateCorrespondentWithdrawal(resetForm: () => void) {
+  return useCorrespondentCreation(
+    'withdrawal', createCorrespondentWithdrawal, getWithdrawalReference, resetForm,
+  )
 }
 
 export function useConfirmCorrespondentWithdrawal() {

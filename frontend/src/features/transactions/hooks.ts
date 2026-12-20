@@ -14,12 +14,14 @@ import {
   cancelTransaction,
   createTransaction,
   downloadReceipt,
+  getPaymentStatus,
   getTransactionByCode,
   listTransactions,
   payTransaction,
   reverseTransaction,
   type ListTransactionsScope,
 } from './api.ts'
+import { usePaymentIntent } from './paymentIntent.ts'
 import type {
   CancelTransactionPayload,
   CreateTransactionPayload,
@@ -103,39 +105,57 @@ export function useCreateTransaction() {
   })
 }
 
+type Request = TransactionAction | { kind: 'verify' }
+
 export function useTransactionAction(transaction: Transaction) {
+  const payment = usePaymentIntent(transaction)
   const queryClient = useQueryClient()
   const { company, transactionCode } = transaction
   const mutationKey = transactionKeys.detail(company, transactionCode)
   const pending = useIsMutating({ mutationKey }) > 0
   const mutation = useCompanyMutation({
     mutationKey,
-    mutationFn: (action: TransactionAction) => performAction(transaction, action),
-    onSuccess: async () => {
+    mutationFn: (action: Request) => {
+      const send = () => performAction(transaction, action)
+      return action.kind === 'pay' || action.kind === 'verify'
+        ? payment.execute(action.kind === 'verify', send)
+        : send()
+    },
+    onSuccess: async result => {
+      // Discard a pending detail read before installing the confirmed status.
+      await queryClient.cancelQueries({ queryKey: mutationKey })
+      queryClient.setQueryData(mutationKey, result.transaction)
       await Promise.all([
-        invalidateTransactionListAndDetail(queryClient, company, transactionCode),
+        invalidateTransactionLists(queryClient, company),
         invalidateCompanyDashboard(queryClient, company),
       ])
     },
   })
 
-  function submit(action: TransactionAction) {
+  const retryable = payment.uncertain && mutation.variables?.kind === 'verify' &&
+    mutation.isSuccess && mutation.data.transaction.status === 'pending'
+
+  function submit(action: Request) {
     // Read synchronously, including after remount or before the next React render.
     if (queryClient.isMutating({ mutationKey })) return
     if (useCompaniesStore.getState().activeCompanyId !== company) return
+    if (payment.uncertain && action.kind !== 'verify' && !(action.kind === 'pay' && retryable)) return
     mutation.mutate(action)
   }
 
-  return { mutation, pending, submit }
+  return { mutation, pending, submit, payment, retryable }
 }
 
 async function performAction(
   target: Transaction,
-  action: TransactionAction,
+  action: Request,
 ): Promise<PayTransactionResponse> {
   const { transactionCode } = target
   let response: PayTransactionResponse
   switch (action.kind) {
+    case 'verify':
+      response = await getPaymentStatus(transactionCode)
+      break
     case 'pay':
       response = await payTransaction(transactionCode)
       break
@@ -148,7 +168,8 @@ async function performAction(
   }
 
   const { transaction } = response
-  const expectedStatus = { pay: 'completed', cancel: 'canceled', reverse: 'reversed' }[action.kind]
+  const expectedStatus = action.kind === 'verify' ? transaction.status :
+    { pay: 'completed', cancel: 'canceled', reverse: 'reversed' }[action.kind]
   if (
     transaction.company !== target.company ||
     transaction.transactionCode !== transactionCode ||
@@ -177,32 +198,6 @@ async function invalidateTransactionLists(
   await queryClient.invalidateQueries({
     queryKey: transactionKeys.lists(activeCompanyId),
   })
-}
-
-async function invalidateTransactionListAndDetail(
-  queryClient: QueryClient,
-  activeCompanyId: ActiveCompanyId,
-  transactionCode?: string,
-) {
-  if (!activeCompanyId) {
-    return
-  }
-
-  const invalidations = [
-    queryClient.invalidateQueries({
-      queryKey: transactionKeys.lists(activeCompanyId),
-    }),
-  ]
-
-  if (transactionCode) {
-    invalidations.push(
-      queryClient.invalidateQueries({
-        queryKey: transactionKeys.detail(activeCompanyId, transactionCode),
-      }),
-    )
-  }
-
-  await Promise.all(invalidations)
 }
 
 function getTransactionListScope(

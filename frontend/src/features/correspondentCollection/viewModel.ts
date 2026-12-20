@@ -419,6 +419,10 @@ export function getAutoSelectedCorrespondentId({
   return correspondents.length === 1 ? correspondents[0].membershipId : ''
 }
 
+export function getWithdrawalReference(withdrawal: CorrespondentWithdrawal) {
+  return withdrawal.deliveryCode?.trim() || withdrawal.referenceCode?.trim() || ''
+}
+
 export function getWithdrawalWarning({
   amount,
   correspondent,
@@ -443,6 +447,13 @@ export function getCorrespondentErrorMessage(error: unknown): string {
 
   if (errorCode && CORRESPONDENT_ERROR_MESSAGES[errorCode]) {
     return CORRESPONDENT_ERROR_MESSAGES[errorCode]
+  }
+
+  if (
+    error instanceof Error &&
+    (errorCode === 'COMPANY_OPERATION_OFFLINE' || errorCode === 'COMPANY_CONTEXT_CHANGED')
+  ) {
+    return error.message
   }
 
   if (isConnectivityError(error)) {

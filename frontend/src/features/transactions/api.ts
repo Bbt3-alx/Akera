@@ -87,6 +87,13 @@ export async function payTransaction(
   return normalizePayTransactionResponse(unwrapApiResponse(response))
 }
 
+export async function getPaymentStatus(transactionCode: string): Promise<PayTransactionResponse> {
+  const response = await http.get<ApiResponse<PayTransactionResponse>, ApiResponse<PayTransactionResponse>>(
+    `/transactions/payment/${encodeURIComponent(transactionCode)}`,
+  )
+  return unwrapApiResponse(response)
+}
+
 export async function downloadReceipt({
   receiptId,
   transactionCode,

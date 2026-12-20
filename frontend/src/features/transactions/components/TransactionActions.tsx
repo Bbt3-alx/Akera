@@ -44,11 +44,11 @@ type PanelProps = {
 function ActionPanel({ transaction, companyName }: PanelProps) {
   const [dialog, setDialog] = useState<Action | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  const { mutation, pending, submit } = useTransactionAction(transaction)
+  const { mutation, pending, submit, payment, retryable } = useTransactionAction(transaction)
   const { status } = transaction
   const success = mutation.data?.transaction.status === status && mutation.isSuccess
-  const actions: Action[] = status === 'pending' ? ['pay', 'cancel'] : status === 'completed' ? ['reverse'] : []
-  const confirming = dialog && actions.includes(dialog)
+  const actions: Action[] = payment.uncertain ? [] : status === 'pending' ? ['pay', 'cancel'] : status === 'completed' ? ['reverse'] : []
+  const confirming = dialog && (actions.includes(dialog) || (retryable && dialog === 'pay'))
 
   function close() {
     if (pending) return
@@ -59,6 +59,30 @@ function ActionPanel({ transaction, companyName }: PanelProps) {
 
   return (
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+      {payment.uncertain && !pending ? (
+        <div role="alert" className="w-full space-y-2 rounded border border-amber-300 bg-amber-50 p-3 text-left text-sm text-amber-950 sm:max-w-sm">
+          <strong>Résultat à vérifier</strong>
+          <p>Le paiement a peut-être été enregistré. Ne remettez pas les espèces une seconde fois.</p>
+          {!payment.valid ? <p>Référence locale illisible. Contactez un gestionnaire.</p> : null}
+          {mutation.isError && mutation.variables?.kind === 'verify' ? (
+            <p>Vérification indisponible. Vérifiez à nouveau avant toute décision.</p>
+          ) : null}
+          {mutation.error?.message.includes('ne correspond pas') && <p>{mutation.error.message}</p>}
+          {retryable ? <p>Le serveur indique que le paiement est en attente. Vérifiez toute remise déjà effectuée.</p> : null}
+          {!confirming && payment.valid ? (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="min-h-10 rounded bg-slate-950 px-3 font-medium text-white"
+                onClick={() => submit({ kind: 'verify' })}>Vérifier le statut</button>
+              {retryable && <button type="button" className="min-h-10 rounded border px-3"
+                onClick={event => {
+                  trigger.current = event.currentTarget
+                  setDialog('pay')
+                }}>Réessayer le paiement</button>}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {!payment.uncertain && !confirming && mutation.isError && <ActionError error={mutation.error} />}
       {success && status === 'completed' && !confirming ? (
         <PaymentResult transaction={transaction} receipt={mutation.data?.receipt} />
       ) : null}
@@ -105,7 +129,10 @@ function ActionPanel({ transaction, companyName }: PanelProps) {
           pending={pending}
           error={mutation.error}
           onDismiss={close}
-          onConfirm={submit}
+          onConfirm={action => {
+            if (action.kind === 'pay') setDialog(null)
+            submit(action)
+          }}
         />
       ) : null}
       {pending && !confirming ? <p role="status">Opération en cours…</p> : null}
@@ -268,6 +295,7 @@ function PaymentResult({ transaction, receipt }: {
   return (
     <div role="status" className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-left text-sm text-emerald-800">
       <p className="font-medium">Paiement effectué.</p>
+      <p>Le statut confirme l’écriture comptable. Vérifiez séparément la remise des espèces.</p>
       {receipt ? (
         <div className="mt-2 space-y-2">
           <p>Reçu <strong>{receipt.receiptNumber}</strong> généré.</p>

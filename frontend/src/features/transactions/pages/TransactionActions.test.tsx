@@ -23,6 +23,8 @@ let requests: string[]
 let release: () => void
 let delay: string
 let receiptOverrides: { company?: string; transaction?: string }
+let loseReply: boolean
+let unavailable: boolean
 let failPayment: boolean
 let failDownload: boolean
 let wrongIdentity: 'lookup' | 'payment' | undefined
@@ -40,6 +42,7 @@ function transfer(transactionCode: string, company = 'Alpha'): Transaction {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  localStorage.clear()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -56,6 +59,8 @@ beforeEach(() => {
   requests = []
   delay = ''
   failPayment = false
+  loseReply = false
+  unavailable = false
   failDownload = false
   wrongIdentity = undefined
   receiptOverrides = {}
@@ -71,11 +76,18 @@ beforeEach(() => {
     let data: unknown
     if (url.startsWith('/transactions/code/')) {
       data = wrongIdentity === 'lookup' ? transfer('B') : records.get(record._id) ?? record
+    } else if (url.startsWith('/transactions/payment/')) {
+      if (unavailable) throw new Error('Service unavailable')
+      data = {
+        transaction: records.get(record._id) ?? record,
+        receipt: { id: 'pdf-' + code, receiptNumber: 'RCPT-' + code, company, transaction: record.id },
+      }
     } else if (url.startsWith('/transactions/pay/')) {
       if (failPayment) throw new Error('Échec ' + code)
       const transaction = { ...record, status: 'completed' as const }
       if (wrongIdentity === 'payment') transaction.transactionCode = 'B'
       records.set(record._id, transaction)
+      if (loseReply) throw new Error('Network Error')
       data = {
         transaction,
         receipt: {
@@ -384,4 +396,68 @@ it('clears a cancellation and its reason when another cached transfer is selecte
   await search('B')
   expect(container.textContent).not.toMatch(/Transaction annulée|Motif A/)
   expect(button('Annuler')).toBeDefined()
+})
+
+it('recovers a payment after a lost 200 and remount without inviting another handover', async () => {
+  loseReply = true
+  await render('/detail/A')
+  await until(() => expect(button('Payer')).toBeDefined())
+  await pay()
+  await until(() => expect(button('Vérifier le statut')).toBeDefined())
+  expect(button('Confirmer le paiement')).toBeUndefined()
+  expect(container.textContent).not.toContain('En attente')
+  expect(container.textContent).toMatch(/ne remettez pas/i)
+  await act(async () => { await router.navigate('/detail/B') })
+  await until(() => expect(button('Payer')).toBeDefined())
+  await act(async () => { await router.navigate('/detail/A') })
+  await until(() => expect(button('Vérifier le statut')).toBeDefined())
+  unavailable = true
+  await click('Vérifier le statut')
+  await until(() => expect(container.textContent).toMatch(/indisponible/i))
+  expect(button('Payer')).toBeUndefined()
+  unavailable = false
+  await click('Vérifier le statut')
+  await until(() => expect(container.textContent).toContain('RCPT-A'))
+  expect(container.textContent).not.toContain('En attente')
+  expect(button('Télécharger le reçu')).toBeDefined()
+  expect(requests.filter(path => path.endsWith('/pay/A'))).toHaveLength(1)
+  expect(requests.filter(path => path.endsWith('/payment/A'))).toHaveLength(2)
+})
+
+it('requires a fresh, explicit payment decision when status is still pending', async () => {
+  failPayment = true
+  await render()
+  await search('A')
+  await pay()
+  await until(() => expect(button('Vérifier le statut')).toBeDefined())
+  expect(button('Payer')).toBeUndefined()
+  await click('Vérifier le statut')
+  await until(() => expect(button('Réessayer le paiement')).toBeDefined())
+  expect(container.textContent).toMatch(/ne remettez pas/i)
+  expect(requests.filter(path => path.endsWith('/pay/A'))).toHaveLength(1)
+  failPayment = false
+  loseReply = false
+  unavailable = false
+  await click('Réessayer le paiement')
+  await click('Confirmer le paiement')
+  await until(() => expect(container.textContent).toContain('RCPT-A'))
+})
+
+it('keeps a stale tab from offering a second payout when another tab resolves the payment', async () => {
+  loseReply = true
+  await render()
+  await search('A')
+  await pay()
+  await until(() => expect(button('Vérifier le statut')).toBeDefined())
+  const key = Object.keys(localStorage).find(name => name.startsWith('akera.intent.'))!
+  const oldValue = localStorage.getItem(key)
+  await act(() => {
+    localStorage.removeItem(key)
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue: null }))
+  })
+  expect(button('Payer')).toBeUndefined()
+  expect(container.textContent).not.toContain('En attente')
+  await click('Vérifier le statut')
+  await until(() => expect(container.textContent).toContain('RCPT-A'))
+  expect(requests.filter(path => path.endsWith('/pay/A'))).toHaveLength(1)
 })

@@ -134,8 +134,9 @@ describe('CorrespondentCollectionPage', () => {
       isLoading: false,
       refetch: vi.fn(),
     })
-    mocks.useCreateCorrespondentTransaction.mockReturnValue(createMutation())
-    mocks.useCreateCorrespondentWithdrawal.mockReturnValue(createMutation())
+    const intent = { status: 'draft', busy: false, unresolved: false }
+    mocks.useCreateCorrespondentTransaction.mockReturnValue({ intent, mutation: createMutation() })
+    mocks.useCreateCorrespondentWithdrawal.mockReturnValue({ intent, mutation: createMutation() })
     mocks.useCancelCorrespondentTransaction.mockReturnValue(createMutation())
     mocks.useCancelCorrespondentTransactionById.mockReturnValue(createMutation())
     mocks.useCancelCorrespondentWithdrawal.mockReturnValue(createMutation())

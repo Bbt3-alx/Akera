@@ -1,3 +1,4 @@
+import { assertIntentScope } from "../utils/financialIntent.js";
 import Transaction from "../models/Transaction.js";
 import {
   assertSameTransactionInput,
@@ -161,6 +162,7 @@ export async function createTransactionService({
 }) {
   const input = normalizeTransactionInput(payload);
   const { inputAmount, inputCurrency, idempotencyKey } = input;
+  assertIntentScope(idempotencyKey, "transaction", companyId, userId);
   const idempotencyHash = transactionInputHash(input);
 
   const createOrReplay = async (session, collision) => {
@@ -565,6 +567,9 @@ export async function payTransactionService({
       }
 
       if (existing?.status === "completed") {
+        if (String(existing.processedBy) !== String(managerId)) {
+          throw new ApiError(409, "Payment was processed by another user", "PAYMENT_ACTOR_MISMATCH");
+        }
         return existing;
       }
 

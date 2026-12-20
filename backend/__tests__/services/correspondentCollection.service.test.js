@@ -27,6 +27,27 @@ describe("correspondent collection service", () => {
     jest.restoreAllMocks();
   });
 
+  it("recovers a committed winner after a unique-key race without another write", async () => {
+    mockMongooseSession();
+    const ids = createIds();
+    const winner = createCollection(ids);
+    jest.spyOn(CorrespondentCollection, "findOne")
+      .mockReturnValueOnce(createSessionLeanQuery(null))
+      .mockReturnValueOnce(createSessionLeanQuery(winner));
+    jest.spyOn(CompanyMembership, "findOne")
+      .mockReturnValue(createSessionQuery(createMembership(ids)));
+    const insert = jest.spyOn(CorrespondentCollection, "create").mockRejectedValueOnce({
+      code: 11000,
+      keyPattern: { company: 1, createdBy: 1, idempotencyKey: 1 },
+    });
+    const result = await createCorrespondentCollection({
+      companyId: ids.companyId, membershipId: ids.managerMembershipId,
+      userId: ids.managerId, role: "manager", payload: collectionPayload(ids),
+    });
+    expect(result).toBe(winner);
+    expect(insert).toHaveBeenCalledTimes(1);
+  });
+
   it("manager creates a pending collection and immediately credits held balance", async () => {
     mockMongooseSession();
     const ids = createIds();

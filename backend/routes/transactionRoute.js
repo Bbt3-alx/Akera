@@ -6,6 +6,8 @@ import {
   reverseCompletedTransaction,
   getMyTransactions,
   getTransactions,
+  getTransactionIntent,
+  getPaymentStatus,
   getTransactionById,
   getTransactionByCode,
   getTrialBalance,
@@ -53,6 +55,8 @@ router.post(
   audit("TRANSACTION_PAY", "Transaction"),
   catchAsync(payTransaction),
 );
+router.get("/intent", requireTransfers, catchAsync(getTransactionIntent));
+router.get("/payment/:transactionCode", requireTransfers, requireManagerContext, catchAsync(getPaymentStatus));
 router.get("/receipt/:id", catchAsync(downloadReceipt));
 // ROUTE TO RETRIEVE ALL THE TRANSACTION BELONG TO A COMPANY
 router.get("/", catchAsync(getTransactions));

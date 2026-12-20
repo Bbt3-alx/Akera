@@ -10,6 +10,7 @@ import {
   listCompanyTransactions,
   listMyTransactions,
 } from "../services/transaction.service.js";
+import { intentFilter, intentNotFound } from "../utils/financialIntent.js";
 import Receipt from "../models/Receipt.js";
 import Transaction from "../models/Transaction.js";
 import { ApiError } from "../middlewares/errorHandler.js";
@@ -32,6 +33,46 @@ const transactionPartnerPopulate = {
 const transactionCreatedByPopulate = {
   path: "createdBy",
   select: "firstName lastName name email",
+};
+
+export const getTransactionIntent = async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const { membershipId, role } = req.context;
+  if (role !== "partner") throw intentNotFound();
+  const transaction = await Transaction.findOne({
+    ...intentFilter(req, "transaction"),
+    membership: membershipId,
+    sourceType: { $in: ["partner_balance", null] },
+  }).populate(transactionPartnerPopulate).populate(transactionCreatedByPopulate).lean();
+  if (!transaction) throw intentNotFound();
+  res.json({ success: true, data: serializeTransactionMutationResult(transaction) });
+};
+
+export const getPaymentStatus = async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const { companyId } = req.context;
+  const transaction = await Transaction.findOne({
+    company: companyId,
+    transactionCode: req.params.transactionCode,
+    $or: [
+      { processedBy: req.user.id },
+      { processedBy: null, status: { $in: ["pending", "processing", "canceling", "canceled"] } },
+    ],
+  }).populate(transactionPartnerPopulate).populate(transactionCreatedByPopulate).lean();
+  if (!transaction) throw intentNotFound();
+
+  // Use the status just read. A payment committed during this GET must not
+  // attach a newly issued receipt to an older pending view.
+  const receipt = transaction.status === "completed"
+    ? await findReceiptForTransaction(transaction, companyId)
+    : null;
+  if (receipt?.snapshot?.transactionCode && receipt.snapshot.transactionCode !== transaction.transactionCode) {
+    throw new ApiError(409, "Receipt does not match transaction", "RECEIPT_TRANSACTION_MISMATCH");
+  }
+  res.json({
+    success: true,
+    data: { transaction: serializeTransaction(transaction), receipt: serializeReceipt(receipt) },
+  });
 };
 
 export const getTransactions = async (req, res) => {

@@ -1,3 +1,4 @@
+import { usePaymentIntent, unresolvedPayments } from '../paymentIntent.ts'
 import { getTransactionStatusLabel } from '../viewModel.ts'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -39,6 +40,7 @@ export function TransactionSearchPage() {
   )
   const activeRole = activeMembership?.role
   const isPartnerView = activeRole === 'partner'
+  const { uncertain } = usePaymentIntent(data)
   const activeCompanyName = activeMembership?.companyName ?? 'Entreprise active'
   const isCheckingAccess = Boolean(activeCompanyId) && meQuery.isLoading
   const canSearchTransactions = isTransactionSearchRole(activeRole)
@@ -101,6 +103,15 @@ export function TransactionSearchPage() {
         <StateMessage title="Recherche indisponible">
           Sélectionnez une entreprise pour rechercher une transaction.
         </StateMessage>
+      ) : null}
+
+      {!submittedCode && activeRole === 'manager' && activeCompanyId && meQuery.data ? (
+        unresolvedPayments(activeCompanyId, meQuery.data.user.id).map(code => (
+          <Link key={code} className="block rounded border border-amber-300 bg-amber-50 p-3 font-medium text-amber-950 underline"
+            to={`/app/transactions/${encodeURIComponent(code)}`}>
+            Retrouver le paiement à vérifier · {code}
+          </Link>
+        ))
       ) : null}
 
       {isCheckingAccess || canSearchTransactions ? (
@@ -167,7 +178,8 @@ export function TransactionSearchPage() {
               </div>
               <div className="flex flex-col gap-2 sm:items-end">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <StatusBadge status={data.status} />
+                  {uncertain ? <strong className="text-sm text-amber-800">Paiement à vérifier</strong> :
+                  <StatusBadge status={data.status} />}
                   <Link
                     className="inline-flex h-9 items-center justify-center rounded bg-slate-950 px-3 text-sm font-medium text-white transition hover:bg-slate-800"
                     to={`/app/transactions/${encodeURIComponent(
@@ -207,7 +219,7 @@ export function TransactionSearchPage() {
               value={formatAmount(data.companyAmount, data.companyCurrency)}
             />
             <DetailItem label="Création" value={formatDate(data.createdAt)} />
-            <DetailItem label="Statut" value={getTransactionStatusLabel(data.status)} />
+            <DetailItem label="Statut" value={uncertain ? 'À vérifier' : getTransactionStatusLabel(data.status)} />
             {data.description ? (
               <DetailItem
                 className="sm:col-span-2 lg:col-span-3"

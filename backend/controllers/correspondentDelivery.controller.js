@@ -12,6 +12,19 @@ import {
   serializeCorrespondentDeliveries,
 } from "../serializers/correspondentDelivery.serializer.js";
 
+import CorrespondentDelivery from "../models/CorrespondentDelivery.js";
+import { intentFilter, intentNotFound } from "../utils/financialIntent.js";
+
+export const getDeliveryIntent = async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const delivery = await CorrespondentDelivery.findOne({
+    ...intentFilter(req, "withdrawal"),
+    createdByMembership: req.context.membershipId,
+  }).lean();
+  if (!delivery) throw intentNotFound();
+  res.json({ success: true, data: serializeCorrespondentDelivery(delivery) });
+};
+
 export const createDelivery = async (req, res) => {
   const delivery = await createCorrespondentDelivery({
     companyId: req.context.companyId,

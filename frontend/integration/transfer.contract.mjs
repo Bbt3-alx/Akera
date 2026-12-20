@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createConnection } from 'node:net'
 import bcrypt from 'bcrypt'
@@ -15,9 +15,10 @@ import { getMe, login } from '../src/features/auth/api.ts'
 import { useAuthStore } from '../src/features/auth/store.ts'
 import { useCompaniesStore } from '../src/features/companies/store.ts'
 import {
-  createTransaction, downloadReceipt, getTransactionByCode, payTransaction,
+  createTransaction, downloadReceipt, getPaymentStatus, getTransactionByCode, payTransaction,
 } from '../src/features/transactions/api.ts'
 import { http } from '../src/shared/api/http.ts'
+import { scopedKey } from '../src/shared/financial/intentStore.ts'
 
 let replica
 let server
@@ -106,22 +107,35 @@ it('uses the frontend client across login, company switches, transfer, payment a
   const memberships = await signIn(partner)
   expect(memberships.map((item) => item.companyId).sort()).toEqual([first.id, second.id].sort())
   companies.setActiveCompanyId(first.id)
+  const idempotencyKey = await scopedKey({
+    company: first.id, user: partner.id, kind: 'transaction',
+  }, randomUUID())
+  const recover = () => http.get('/transactions/intent', { headers: { 'Idempotency-Key': idempotencyKey } })
+  await expect(recover()).rejects.toMatchObject({ statusCode: 404, errorCode: 'FINANCIAL_INTENT_NOT_FOUND' })
   const transfer = await createTransaction({
-    inputAmount: 17000, inputCurrency: 'GNF', beneficiaryName: 'Test Recipient', idempotencyKey: 'transfer',
+    inputAmount: 17000, inputCurrency: 'GNF', beneficiaryName: 'Test Recipient', idempotencyKey,
   })
   expect(transfer).toMatchObject({ status: 'pending', partnerAmount: 1000 })
+  await expect(recover()).resolves.toMatchObject({ data: { transaction: transfer } })
   companies.setActiveCompanyId(second.id)
+  await expect(recover()).rejects.toMatchObject({ statusCode: 404 })
   await expect(getTransactionByCode(transfer.transactionCode)).rejects.toMatchObject({ statusCode: 404 })
 
   await signIn(manager)
   companies.setActiveCompanyId(first.id)
+  await expect(recover()).rejects.toMatchObject({ statusCode: 404 })
+  await expect(getPaymentStatus(transfer.transactionCode)).resolves.toMatchObject({
+    transaction: { id: transfer.id, status: 'pending' }, receipt: null,
+  })
   const payment = await payTransaction(transfer.transactionCode)
+  await expect(getPaymentStatus(transfer.transactionCode)).resolves.toEqual(payment)
   expect(payment.transaction).toMatchObject({
     id: transfer.id, transactionCode: transfer.transactionCode, company: first.id, status: 'completed',
   })
   expect(payment.receipt).toMatchObject({ transaction: transfer.id, company: first.id })
   const receipt = { receiptId: payment.receipt.id, transactionCode: transfer.transactionCode }
   companies.setActiveCompanyId(second.id)
+  await expect(getPaymentStatus(transfer.transactionCode)).rejects.toMatchObject({ statusCode: 404 })
   await expect(downloadReceipt(receipt)).rejects.toMatchObject({ statusCode: 404 })
   companies.setActiveCompanyId(first.id)
   await expect(downloadReceipt({ ...receipt, transactionCode: 'AA-OTHER' }))
