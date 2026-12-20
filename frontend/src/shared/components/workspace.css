@@ -178,6 +178,31 @@ body:has(.ak-drawer[open]) { overflow:hidden }
 .ak-app[data-theme=dark] .bg-emerald-50 { background:var(--positive-bg); color:var(--positive) }
 .ak-app[data-theme=dark] .text-emerald-700 { color:var(--positive) }
 .ak-app[data-theme=dark] .bg-amber-50 { background:var(--pending-bg); color:var(--pending) }
+/* Payment evidence and reversal controls share the workspace focus ring. */
+.ak-app {
+  --reverse:#6B21A8; --reverse-bg:#F3E8FF; --on-reverse:#FFFFFF; --reverse-hover:#581C87;
+}
+.ak-app[data-theme=dark] {
+  --reverse:#D8B4FE; --reverse-bg:#382453; --on-reverse:#291340; --reverse-hover:#E9D5FF;
+}
+.ak-app .ak-reverse-trigger {
+  color:var(--reverse); border-color:currentColor; min-height:40px;
+}
+.ak-app .ak-reverse-trigger:enabled:hover { background:var(--reverse-bg) }
+.ak-app .ak-receipt-download {
+  color:var(--ink); background:var(--surface); border-color:var(--positive);
+}
+.ak-app .ak-receipt-download:enabled:hover { background:var(--subtle) }
+.ak-app .ak-reversal :is(input,textarea) { border-color:var(--field) }
+.ak-app .ak-reversal textarea::placeholder { color:var(--muted); opacity:1 }
+.ak-app .ak-reverse-confirm { color:var(--on-reverse); background:var(--reverse) }
+.ak-app .ak-reverse-confirm:enabled:hover { background:var(--reverse-hover) }
+.ak-app :is(.ak-reverse-trigger,.ak-receipt-download,.ak-reversal button):disabled {
+  opacity:1; background:var(--subtle); color:var(--muted); cursor:not-allowed;
+}
+.ak-app :is(.ak-reverse-trigger,.ak-receipt-download,.ak-reversal :focus) {
+  scroll-margin-top:calc(var(--bar) + 12px);
+}
 @media(max-width:1180px) {
   .ak-app { --rail:210px }
   .ak-sidebar { padding:18px 10px }

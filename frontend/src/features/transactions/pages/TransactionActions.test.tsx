@@ -100,6 +100,10 @@ beforeEach(() => {
       if (failDownload) throw new Error('Receipt error')
       data = new Blob(['%PDF-'], { type: 'application/pdf' })
     } else if (url.endsWith('/cancel') || url.endsWith('/reverse')) {
+      if (url.endsWith('/reverse') && JSON.parse(config.data).transactionPin === '654321') {
+        return { config, status: 401, statusText: 'Unauthorized', headers: {},
+          data: { success: false, code: 401, message: 'Invalid Transaction PIN', errorCode: 'INVALID_TRANSACTION_PIN' } }
+      }
       const target = transfer(url.split('/').at(-2)!, company)
       const status = url.endsWith('/cancel') ? 'canceled' : 'reversed'
       const transaction = { ...target, status, cancelReason: JSON.parse(config.data).reason } as Transaction
@@ -502,3 +506,61 @@ it.each([{ transaction: 'Alpha-B' }, { amount: 501 }, { currency: 'GNF' }, { com
     expect(button('Télécharger le reçu')).toBeUndefined()
   },
 )
+
+it.each(['Escape', 'Conserver la transaction'])('AK-13 reviews a paid transfer and exits with %s without submitting', async dismiss => {
+  client.setQueryData(transactionKeys.detail('Alpha', 'A'), historical())
+  await render('/detail/A')
+  await click('Contrepasser')
+  const dialog = container.querySelector<HTMLElement>('[role=dialog]')!
+  const summary = dialog.querySelector('dl')!
+  expect(summary.textContent).toContain('Alpha Démo')
+  expect(summary.querySelectorAll('dd')[1].textContent).toBe('A')
+  expect(summary.textContent).toContain('Client Alpha-A')
+  expect(summary.textContent).toContain('500 FCFA')
+  const impact = document.getElementById(dialog.getAttribute('aria-describedby') ?? '')
+  expect(impact?.textContent).toMatch(/caisse/i)
+  expect(impact?.textContent).toMatch(/partenaire/i)
+  expect(impact?.textContent).toMatch(/reçu/i)
+  expect(document.activeElement).toBe(dialog.querySelector('h3'))
+  const field = dialog.querySelector<HTMLInputElement>('input[type=password]')!
+  expect(field.value).toBe('')
+  expect(button('Confirmer la contrepassation')?.disabled).toBe(true)
+  await act(() => {
+    field.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '123456')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(button('Confirmer la contrepassation')?.disabled).toBe(false)
+  if (dismiss === 'Escape') {
+    await act(() => { field.dispatchEvent(new KeyboardEvent('keydown', { key: dismiss, bubbles: true })) })
+  } else {
+    await click(dismiss)
+  }
+  expect(container.querySelector('[role=dialog]')).toBeNull()
+  expect(document.activeElement).toBe(button('Contrepasser'))
+  expect(button('Télécharger le reçu')).toBeDefined()
+  await click('Contrepasser')
+  expect(container.querySelector<HTMLInputElement>('input[type=password]')?.value).toBe('')
+  expect(requests).toEqual([])
+})
+
+it('AK-12 keeps the payment open and clears the PIN after an incorrect reversal PIN', async () => {
+  client.setQueryData(transactionKeys.detail('Alpha', 'A'), historical())
+  await render('/detail/A')
+  await click('Contrepasser')
+  const field = container.querySelector<HTMLInputElement>('input[type=password]')!
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '654321')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await click('Confirmer la contrepassation')
+  await until(() => expect(container.querySelector('[role=alert]')).not.toBeNull())
+  expect(container.textContent).toContain('PIN de transaction incorrect')
+  expect(container.textContent).not.toContain('Invalid Transaction PIN')
+  expect(useAuthStore.getState().accessToken).toBe('fake-session')
+  expect(field.isConnected).toBe(true)
+  expect(field.value).toBe('')
+  expect(button('Confirmer la contrepassation')?.disabled).toBe(true)
+  await click('Conserver la transaction')
+  expect(button('Télécharger le reçu')).toBeDefined()
+})

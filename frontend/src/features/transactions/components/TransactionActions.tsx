@@ -111,7 +111,7 @@ function ActionPanel({ transaction, companyName }: PanelProps) {
               ? 'bg-emerald-700 text-white hover:bg-emerald-800'
               : kind === 'cancel'
                 ? 'border border-rose-300 text-rose-700 hover:bg-rose-50'
-                : 'border border-purple-300 text-purple-700 hover:bg-purple-50'
+                : 'ak-reverse-trigger border'
           }`}
           type="button"
           disabled={pending}
@@ -157,6 +157,7 @@ function Confirmation({
   kind, transaction, companyName, pending, error, onDismiss, onConfirm,
 }: ConfirmationProps) {
   const titleId = useId()
+  const consequenceId = useId()
   const title = useRef<HTMLHeadingElement>(null)
   const [pin, setPin] = useState('')
   const [reason, setReason] = useState('')
@@ -179,7 +180,10 @@ function Confirmation({
   return (
     <div
       aria-labelledby={titleId}
-      className="w-full space-y-3 rounded border border-slate-300 bg-white p-3 text-left text-sm text-slate-700 shadow-sm sm:w-96"
+      aria-describedby={kind === 'reverse' ? consequenceId : undefined}
+      className={`w-full space-y-3 rounded border border-slate-300 bg-white p-3 text-left text-sm text-slate-700 shadow-sm ${
+        kind === 'reverse' ? 'ak-reversal sm:w-[27rem]' : 'sm:w-96'
+      }`}
       role="dialog"
       onKeyDown={event => {
         if (event.key === 'Escape') {
@@ -192,7 +196,10 @@ function Confirmation({
         {labels[kind].confirm}
       </h3>
       {kind === 'reverse' ? (
-        <p>La contrepassation inverse les écritures de la transaction. Vérifiez les montants et saisissez votre PIN pour confirmer.</p>
+        <p id={consequenceId}>
+          La contrepassation recrédite la caisse et le compte du partenaire.
+          Le reçu ne sera plus valide. Vérifiez la restitution des espèces avant de saisir votre PIN.
+        </p>
       ) : null}
       <dl className="space-y-2">
         <Detail label="Entreprise" value={companyName} />
@@ -247,7 +254,7 @@ function Confirmation({
         </button>
         <button
           className={`min-h-10 rounded px-3 py-2 font-medium text-white disabled:opacity-60 ${
-            kind === 'pay' ? 'bg-emerald-700' : kind === 'cancel' ? 'bg-rose-700' : 'bg-purple-700'
+            kind === 'pay' ? 'bg-emerald-700' : kind === 'cancel' ? 'bg-rose-700' : 'ak-reverse-confirm'
           }`}
           disabled={disabled}
           onClick={confirm}
@@ -277,6 +284,8 @@ function ActionError({ error }: { error: unknown }) {
     <p role="alert" className="rounded border border-rose-200 bg-white px-3 py-2 font-medium text-rose-700">
       {insufficient ? (
         <>Solde de caisse insuffisant. <Link className="underline" to="/app/company/cash">Approvisionner la caisse</Link></>
+      ) : apiError?.errorCode === 'INVALID_TRANSACTION_PIN' ? (
+          <>PIN de transaction incorrect. Vérifiez votre PIN et réessayez.</>
       ) : apiError?.errorCode === 'PIN_NOT_CONFIGURED' || apiError?.errorCode === 'TRANSACTION_PIN_NOT_CONFIGURED' ? (
         <>Le PIN de transaction n’est pas configuré. <Link className="underline" to="/app/security/transaction-pin">Configurer le PIN de transaction</Link></>
       ) : error instanceof Error ? error.message : 'Échec de l’opération. Vérifiez le statut de la transaction.'}
@@ -326,7 +335,7 @@ function PaymentResult({ transaction, receipt, historical }: {
             : ' généré.'}</p>
           <button
             type="button"
-            className="min-h-10 rounded border border-emerald-300 bg-white px-3 font-medium text-slate-950 disabled:opacity-60"
+            className="ak-receipt-download min-h-10 rounded border px-3 font-medium"
             disabled={download.isPending}
             onClick={event => {
               const button = event.currentTarget
