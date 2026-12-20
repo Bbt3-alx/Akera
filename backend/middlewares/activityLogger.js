@@ -5,6 +5,12 @@ const REDACTED_VALUE = "[REDACTED]";
 const SENSITIVE_BODY_KEYS = new Set(
   [
     "accessToken",
+    "beneficiary",
+    "beneficiaryName",
+    "partner",
+    "invitationCode",
+    "invitationToken",
+    "credential",
     "confirmPassword",
     "currentPassword",
     "currentTransactionPin",

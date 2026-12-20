@@ -6,6 +6,19 @@ import {
 } from "../../middlewares/activityLogger.js";
 
 describe("activity logger", () => {
+  it("keeps history search terms out of logs", () => {
+    const output = sanitizeLogBody({ partner: "private", beneficiary: "private", status: "pending" });
+    expect(output).toEqual({ partner: "[REDACTED]", beneficiary: "[REDACTED]", status: "pending" });
+  });
+
+  it("omits invitation lookup secrets and query strings", () => {
+    const tokens = createTokens();
+    tokens.url = () => "/api/v1/company-invitations/resolve/private?source=private";
+    const line = formatActivityLog(tokens, { body: { invitationCode: "private" } }, {});
+    expect(line).toContain("/api/v1/company-invitations/resolve/[REDACTED]");
+    expect(line).not.toContain("private");
+  });
+
   it("redacts sensitive request body fields recursively while preserving safe fields", () => {
     const body = {
       amount: 12500,
