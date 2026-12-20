@@ -1,3 +1,4 @@
+import { closeIntent } from "../controllers/financialIntent.controller.js";
 import {
   createTransaction,
   createCollectionTransaction,
@@ -55,6 +56,7 @@ router.post(
   audit("TRANSACTION_PAY", "Transaction"),
   catchAsync(payTransaction),
 );
+router.post("/intent/close", requireTransfers, catchAsync(closeIntent("transaction")));
 router.get("/intent", requireTransfers, catchAsync(getTransactionIntent));
 router.get("/payment/:transactionCode", requireTransfers, requireManagerContext, catchAsync(getPaymentStatus));
 router.get("/receipt/:id", catchAsync(downloadReceipt));

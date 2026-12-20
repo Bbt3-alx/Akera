@@ -1,3 +1,4 @@
+import { closeIntent } from "../controllers/financialIntent.controller.js";
 import express from "express";
 
 import {
@@ -46,6 +47,7 @@ router.post(
   catchAsync(createDelivery),
 );
 
+router.post("/intent/close", activeCompanyAccess, requireManagerContext, catchAsync(closeIntent("withdrawal")));
 router.get("/intent", activeCompanyAccess, requireManagerContext, catchAsync(getDeliveryIntent));
 
 router.get("/", activeCompanyAccess, catchAsync(listDeliveries));

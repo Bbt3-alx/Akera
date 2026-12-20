@@ -43,6 +43,7 @@ before(async () => {
   process.env.JWT_SECRET = randomBytes(32).toString("hex");
   pinHash = await bcrypt.hash(pin, 4);
   replica = await MongoMemoryReplSet.create({
+    instanceOpts: [{ launchTimeout: 60_000 }],
     binary: { version: process.env.MONGOMS_VERSION || "7.0.26" },
     replSet: { count: 1, args: process.platform === "win32" ? [] : ["--nounixsocket"] },
   });
@@ -509,3 +510,61 @@ test("generated withdrawal references support confirmation and cancellation by c
   for (let i = 0; i < 50 && !(await AuditLog.exists(filter)); i += 1) await delay(20);
   assert.equal((await AuditLog.findOne(filter)).targetCode, two.deliveryCode);
 });
+
+for (const op of operations) {
+  test(op.kind + " closes only the author's missing intent and prevents delayed execution", async () => {
+    const f = await financialFixture();
+    const { tenant } = f;
+    const owner = op.owner(f);
+    const key = intentKey(tenant, owner, op.kind);
+    const close = (actor, k = key) => actor.call(tenant.id, "post", op.path + "/intent/close")
+      .set("Idempotency-Key", k).send({ confirm: true });
+    const submit = k => owner.call(tenant.id, "post", op.path)
+      .send({ ...op.fields(f), beneficiaryName: "Test R08.1", idempotencyKey: k });
+    for (let i = 0; i < 3; ++i) {
+      await owner.call(tenant.id, "get", op.path + "/intent").set("Idempotency-Key", key).expect(404);
+    }
+    const other = await actor();
+    await join(other, tenant, op.role);
+    await close(other).expect(404);
+    await close(owner, "legacy").expect(400);
+    await owner.call(tenant.id, "post", op.path + "/intent/close")
+      .set("Idempotency-Key", key).send({}).expect(400);
+    for (const res of await Promise.all([close(owner), close(owner)])) {
+      assert.equal(res.status, 200);
+      assert.deepEqual(res.body.data, { closed: true, intentId: key.split(".")[1] });
+    }
+    const late = await submit(key).expect(409);
+    assert.equal(late.body.errorCode, "FINANCIAL_INTENT_CLOSED");
+    assert.equal(await op.model.countDocuments({ company: tenant.id }), 0);
+    assert.equal((await CompanyMembership.findById(op.account(f).id)).balance, 100_000);
+    await assertJournal(tenant, 0);
+    assert.equal(await AuditLog.countDocuments({
+      companyId: tenant.id, userId: owner.user, collectionName: "FinancialIntentClosure",
+    }), 1);
+    const next = intentKey(tenant, owner, op.kind);
+    await submit(next).expect(201);
+    await close(owner, next).expect(409);
+    await submit(next).expect(201);
+    assert.equal((await CompanyMembership.findById(op.account(f).id)).balance, 100_000 + op.delta);
+  });
+
+  test(op.kind + " creation racing with explicit closure has only one winner", async () => {
+    const f = await financialFixture();
+    const { tenant } = f;
+    const owner = op.owner(f);
+    const key = intentKey(tenant, owner, op.kind);
+    const submit = () => owner.call(tenant.id, "post", op.path)
+      .send({ ...op.fields(f), beneficiaryName: "Race R08.1", idempotencyKey: key });
+    const [posted, closed] = await Promise.all([
+      submit(), owner.call(tenant.id, "post", op.path + "/intent/close")
+        .set("Idempotency-Key", key).send({ confirm: true }),
+    ]);
+    const created = posted.status === 201;
+    assert.deepEqual([posted.status, closed.status], created ? [201, 409] : [409, 200]);
+    await submit().expect(posted.status);
+    assert.equal(await op.model.countDocuments({ company: tenant.id }), Number(created));
+    assert.equal((await CompanyMembership.findById(op.account(f).id)).balance, 100_000 + (created ? op.delta : 0));
+    await assertJournal(tenant, created && op.delta ? 2 : 0);
+  });
+}

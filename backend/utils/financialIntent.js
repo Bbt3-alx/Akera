@@ -1,3 +1,4 @@
+import Decision from "../models/FinancialIntentDecision.js";
 import { createHash } from "node:crypto";
 import { runTransaction } from "./dbTransaction.js";
 import { ApiError } from "../middlewares/errorHandler.js";
@@ -50,11 +51,12 @@ export async function runCorrespondentCreation(
       return existing;
     }
     if (collision) throw collision;
+    await reserveCreation(idempotencyKey, session);
     return create(session);
   };
 
   try {
-    return await runTransaction(execute);
+    return await runIntentTransaction(execute);
   } catch (error) {
     const keys = error?.keyPattern ?? error?.keyValue;
     if (error?.code !== 11000 || !keys || Object.keys(keys).length !== 3 ||
@@ -63,4 +65,39 @@ export async function runCorrespondentCreation(
     }
     return runTransaction(session => execute(session, error));
   }
+}
+
+// Competing inserts on the primary key can end in E11000 instead of a
+// transient transaction error. Read the winner in a fresh snapshot once.
+class DecisionCollision extends Error {}
+
+export async function runIntentTransaction(work) {
+  try {
+    return await runTransaction(work);
+  } catch (error) {
+    if (!(error instanceof DecisionCollision)) throw error;
+    return runTransaction(work);
+  }
+}
+
+export async function decide(key, state, session, closureId) {
+  const existing = await Decision.findById(key).session(session).lean();
+  if (existing) {
+    if (existing.state === "closed") {
+      if (state === "closed") return false;
+      throw new ApiError(409, "Intent closed", "FINANCIAL_INTENT_CLOSED");
+    }
+    throw new ApiError(409, "Intent already recorded", "FINANCIAL_INTENT_RECORDED");
+  }
+  try {
+    await Decision.create([{ _id: key, state, closureId }], { session });
+  } catch (error) {
+    if (error?.code === 11000) throw new DecisionCollision();
+    throw error;
+  }
+  return true;
+}
+
+export async function reserveCreation(key, session) {
+  if (key.startsWith("r08.")) await decide(key, "recorded", session);
 }

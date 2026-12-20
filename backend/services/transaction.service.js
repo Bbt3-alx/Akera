@@ -1,4 +1,4 @@
-import { assertIntentScope } from "../utils/financialIntent.js";
+import { assertIntentScope, reserveCreation, runIntentTransaction } from "../utils/financialIntent.js";
 import Transaction from "../models/Transaction.js";
 import {
   assertSameTransactionInput,
@@ -194,6 +194,7 @@ export async function createTransactionService({
     }
     // A collision retry is read-only, even if the winning row has disappeared.
     if (collision) throw collision;
+    await reserveCreation(idempotencyKey, session);
 
     const company = await Company.findById(companyId).session(session);
     if (!company)
@@ -304,7 +305,7 @@ export async function createTransactionService({
   };
 
   try {
-    return await runTransaction(createOrReplay);
+    return await runIntentTransaction(createOrReplay);
   } catch (error) {
     if (!isTransactionKeyCollision(error)) throw error;
     // MongoDB aborts the losing transaction. Recheck membership and read the

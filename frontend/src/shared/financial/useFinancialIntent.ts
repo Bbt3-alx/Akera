@@ -47,6 +47,7 @@ export function useFinancialIntent<T>(kind: CreationKind, options: Options<T>) {
     phase?: Status
     message?: string
     result?: T
+    missing?: boolean
   }>()
   const current = local?.slot === slot ? local : undefined
   const result = record && current?.id === record.id ? current.result : undefined
@@ -62,6 +63,12 @@ export function useFinancialIntent<T>(kind: CreationKind, options: Options<T>) {
       if (!response.success) throw Error('Lookup failed')
       return kind === 'transaction' ? (response.data as { transaction: T }).transaction : response.data as T
     },
+  })
+
+  const close = useCompanyMutation({
+    mutationFn: async (key: string) => http.post<unknown, ApiResponse<{ closed: boolean; intentId: string }>>(
+      endpoints[kind] + '/close', { confirm: true }, { headers: { 'Idempotency-Key': key } },
+    ),
   })
 
   async function confirm(intent: Intent, value: T, source: Source) {
@@ -147,9 +154,34 @@ export function useFinancialIntent<T>(kind: CreationKind, options: Options<T>) {
       await confirm(record, value, 'verify')
     } catch (error) {
       const missing = error instanceof AppApiError && error.statusCode === 404
-      setLocal({ slot, message: missing
+      setLocal({ slot, id: record.id, missing, message: missing
         ? 'Opération introuvable pour le moment. Elle peut encore être en cours.'
         : 'Vérification indisponible. Conservez cette référence et vérifiez à nouveau.' })
+    } finally {
+      running.current = false
+    }
+  }
+
+  const canClose = !!record && record.state !== 'confirmed' && expired &&
+    !!current?.missing && current.id === record.id && !busy
+
+  async function closeAttempt() {
+    if (running.current || !canClose || !record || snapshot(slot) !== raw) return
+    running.current = true
+    setLocal({ slot, phase: 'reconciling' })
+    try {
+      if (await scopedKey(scope, record.id) !== record.key) throw Error('Invalid scope')
+      const response = await close.mutateAsync(record.key)
+      if (!response.success || response.data.closed !== true || response.data.intentId !== record.id) {
+        throw Error('Unconfirmed closure')
+      }
+      await exclusive(slot, () => {
+        if (snapshot(slot) !== raw) throw Error('Context changed')
+        save(slot, null)
+      })
+      setLocal({ slot, phase: 'rejected', message: 'Tentative clôturée sans mouvement. Vous pouvez créer une nouvelle opération.' })
+    } catch {
+      setLocal({ slot, message: 'Clôture non confirmée. Vérifiez de nouveau le statut avant de poursuivre.' })
     } finally {
       running.current = false
     }
@@ -171,12 +203,12 @@ export function useFinancialIntent<T>(kind: CreationKind, options: Options<T>) {
   }
 
   return {
-    status, result, busy, submit, verify, newOperation,
+    status, result, busy, submit, verify, newOperation, canClose, closeAttempt,
     unresolved: status === 'unknown' || status === 'reconciling' || (status === 'submitting' && !!record),
     blocked: invalid || expired || record?.state === 'confirmed',
     reference: result ? options.reference(result) : undefined,
     createdAt: record?.createdAt,
     message: invalid ? 'Référence locale illisible ou stockage inaccessible. Contactez un gestionnaire.' :
-      expired && !result ? 'Délai de réessai expiré. Vérifiez le statut ou contactez un gestionnaire.' : current?.message,
+      expired && !result ? ['Délai de réessai expiré. Vérifiez le statut ou contactez un gestionnaire.', current?.message].join(' ') : current?.message,
   }
 }

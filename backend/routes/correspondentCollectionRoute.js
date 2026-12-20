@@ -1,3 +1,4 @@
+import { closeIntent } from "../controllers/financialIntent.controller.js";
 import express from "express";
 
 import {
@@ -48,6 +49,7 @@ router.post(
   catchAsync(createCollection),
 );
 
+router.post("/intent/close", activeCompanyAccess, catchAsync(closeIntent("collection")));
 router.get("/intent", activeCompanyAccess, catchAsync(getCollectionIntent));
 
 router.get("/", activeCompanyAccess, catchAsync(listCollections));
