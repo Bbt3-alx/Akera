@@ -49,13 +49,17 @@ describe("company invitation service", () => {
     expect(warn.mock.calls.flat().map(String).join(" ")).not.toContain("private-provider-content");
   });
 
-  it("looks up only the linked membership status in the requested company", async () => {
+  it("limits linked members and their users to the company and the required fields", async () => {
     const ids = createIds();
     const query = createListQuery([]);
     jest.spyOn(CompanyInvitation, "find").mockReturnValue(query);
     await listCompanyInvitations({ companyId: ids.companyId, managerRole: "manager" });
     expect(query.populate).toHaveBeenCalledWith({
-      path: "membership", match: { company: ids.companyId }, select: "status",
+      path: "membership",
+      match: { company: ids.companyId },
+      select: "status company role user invitedBy",
+      skipInvalidIds: true,
+      populate: { path: "user", select: "firstName lastName email", skipInvalidIds: true },
     });
   });
 

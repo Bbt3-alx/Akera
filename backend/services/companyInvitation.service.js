@@ -3,6 +3,7 @@ import CompanyInvitation from "../models/CompanyInvitation.js";
 import CompanyMembership from "../models/CompanyMembership.js";
 import User from "../models/User.js";
 import { ApiError } from "../middlewares/errorHandler.js";
+import { employeeReference, partnerReference } from "../utils/partnerReference.js";
 import { runTransaction } from "../utils/dbTransaction.js";
 import { ACCOUNTS } from "../constants/accounts.js";
 import { writeJournalEntries } from "./ledger.service.js";
@@ -133,12 +134,68 @@ export async function listCompanyInvitations({
     ...(status && { status }),
   };
 
-  return CompanyInvitation.find(filter)
+  const invitations = await CompanyInvitation.find(filter)
     .sort({ createdAt: -1, _id: -1 })
-    .populate({ path: "membership", match: { company: companyId }, select: "status" })
+    .populate({
+      path: "membership",
+      match: { company: companyId },
+      select: "status company role user invitedBy",
+      skipInvalidIds: true,
+      populate: { path: "user", select: "firstName lastName email", skipInvalidIds: true },
+    })
     .populate("company", "name code baseCurrency")
     .populate("invitedBy", "firstName lastName name email")
     .lean();
+
+  verifyAcceptedLinks(invitations, companyId);
+  return invitations;
+}
+
+// This list is complete for the selected company (including when filtered to
+// accepted). Never resolve a duplicate by accepting the first matching row.
+function verifyAcceptedLinks(invitations, companyId) {
+  const links = new Map();
+  for (const invitation of invitations) {
+    const member = invitation.membership;
+    invitation.membership = undefined;
+    if (invitation.status !== "accepted" || !member?._id) continue;
+    const reference = member.role === "partner"
+      ? partnerReference(member._id)
+      : employeeReference(member._id);
+    if (links.has(reference)) {
+      links.get(reference).membership = undefined;
+      continue;
+    }
+    links.set(reference, invitation);
+    if (!matchesAcceptance(invitation, member, companyId)) continue;
+
+    const { firstName, lastName } = member.user;
+    invitation.membership = {
+      reference,
+      name: [firstName, lastName].filter(Boolean).join(" "),
+      role: member.role,
+      status: member.status,
+    };
+  }
+}
+
+// Follow only the stored membership and its user. Email is an integrity
+// check, never a lookup key or a fallback for a missing link.
+function matchesAcceptance(invitation, member, companyId) {
+  const email = normalizeEmail(member.user?.email);
+  return (
+    invitation.acceptedAt instanceof Date &&
+    member.user?._id &&
+    email &&
+    email === normalizeEmail(invitation.email) &&
+    String(member.company) === String(companyId) &&
+    String(invitation.company?._id) === String(companyId) &&
+    member.invitedBy &&
+    String(member.invitedBy) === String(invitation.invitedBy?._id) &&
+    VALID_INVITATION_ROLES.has(member.role) &&
+    member.role === invitation.role &&
+    ["active", "suspended"].includes(member.status)
+  );
 }
 
 export async function listMyInvitations({ email }) {

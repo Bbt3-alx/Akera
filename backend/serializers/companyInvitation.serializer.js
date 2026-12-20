@@ -25,7 +25,22 @@ export function serializeCompanyInvitation(invitation, { includeCode = false } =
 }
 
 export function serializeCompanyInvitations(invitations) {
-  return invitations.map((invitation) => serializeCompanyInvitation(invitation));
+  return invitations.map((invitation) => {
+    const result = serializeCompanyInvitation(invitation);
+    if (invitation.status === "accepted") {
+      delete result.startingBalance;
+      const member = invitation.membership;
+      if (member?.reference) {
+        result.member = {
+          name: member.name,
+          reference: member.reference,
+          role: member.role,
+          status: member.status,
+        };
+      }
+    }
+    return result;
+  });
 }
 
 export function serializeInvitationMembership(membership) {
