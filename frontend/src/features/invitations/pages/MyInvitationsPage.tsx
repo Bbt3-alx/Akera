@@ -26,6 +26,7 @@ export function MyInvitationsPage() {
 
   async function handleAcceptInvitation(invitation: CompanyInvitation) {
     setSuccessMessage(null)
+    rejectInvitationMutation.reset()
 
     try {
       await acceptInvitationMutation.mutateAsync(invitation.id)
@@ -39,6 +40,7 @@ export function MyInvitationsPage() {
 
   async function handleRejectInvitation(invitation: CompanyInvitation) {
     setSuccessMessage(null)
+    acceptInvitationMutation.reset()
 
     try {
       await rejectInvitationMutation.mutateAsync(invitation.id)

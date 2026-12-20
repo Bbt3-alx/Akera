@@ -121,3 +121,59 @@ it('refreshes the inbox after a manager revokes a displayed invitation', async (
   expect(container.textContent).toContain('Cette invitation n’est plus disponible')
   expect(requests).toEqual(['post /company-invitations/A/accept', 'get /company-invitations/mine'])
 })
+
+it('shows the expiry of a pending invitation without promising inbox access or sending an order', async () => {
+  vi.useFakeTimers()
+  try {
+    const key = ['companyInvitations', 'Alpha', 'list', 'all']
+    await act(async () => {
+      client.setQueryData(key, [{
+        id: 'A', company: 'Alpha', role: 'employee', email: 'agent@example.test',
+        status: 'pending', deliveryStatus: 'failed', expiresAt: new Date(Date.now() + 1000).toISOString(),
+      }])
+      await vi.advanceTimersByTimeAsync(5)
+    })
+    expect(container.textContent).toContain('Invitations reçues')
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(container.textContent).toContain('Expirée')
+    expect(container.textContent).not.toContain('Invitations reçues')
+    expect(container.textContent).toContain('Révoquez')
+    expect(button('Révoquer')).toBeDefined()
+    expect(requests).toEqual(['get /company-invitations'])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([
+  ['Accepter', 'Refuser', 'Invitation refusée'],
+  ['Refuser', 'Accepter', 'Invitation acceptée'],
+])('clears a previous %s failure when %s succeeds on another invitation', async (first, second, success) => {
+  const actions: string[] = []
+  http.defaults.adapter = async config => {
+    const invite = {
+      id: actions.length ? 'B' : 'A', company: 'Alpha', role: 'employee',
+      status: 'pending', expiresAt: '2099-01-01T00:00:00.000Z',
+    }
+    if (config.method === 'post') actions.push(config.url!)
+    const data = config.method === 'get'
+      ? { success: true, data: actions.length === 2 ? [] : [invite] }
+      : actions.length === 1
+        ? { success: false, code: 404, errorCode: 'INVITATION_NOT_FOUND', message: 'Invitation not found' }
+        : { success: true, data: { invitation: invite } }
+    return { data, status: data.success ? 200 : 404, statusText: '', headers: {}, config }
+  }
+  await act(async () => root.render(
+    <QueryClientProvider client={client}><MyInvitationsPage /></QueryClientProvider>,
+  ))
+  await settle()
+  await click(first)
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('plus disponible')
+  await click(second)
+  expect(container.textContent).toContain(success)
+  expect(container.querySelector('[role="alert"]')).toBeNull()
+  expect(actions).toEqual([
+    '/company-invitations/A/' + (first === 'Accepter' ? 'accept' : 'reject'),
+    '/company-invitations/B/' + (second === 'Accepter' ? 'accept' : 'reject'),
+  ])
+})

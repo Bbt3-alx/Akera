@@ -1,6 +1,6 @@
 import { formatRole } from '../../auth/formatRole.ts'
 import { zodResolver } from '@hookform/resolvers/zod'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   useForm,
   useWatch,
@@ -86,6 +86,21 @@ export function CompanyInvitationsPage() {
   const selectedRole = useWatch({ control, name: 'role' })
   const isCheckingAccess = Boolean(activeCompanyId) && meQuery.isLoading
   const invitations = invitationsQuery.data ?? []
+  // Keep the server's pending status for revocation. The inbox excludes
+  // expired records even if the invitation has not been closed yet.
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    let next = Infinity
+    for (const invitation of invitationsQuery.data ?? []) {
+      if (invitation.status !== 'pending') continue
+      const expiry = Date.parse(invitation.expiresAt)
+      if (expiry > now && expiry < next) next = expiry
+    }
+    if (!Number.isFinite(next)) return
+    const delay = Math.min(2_147_483_647, Math.max(0, next - Date.now()))
+    const timer = window.setTimeout(() => setNow(Date.now()), delay)
+    return () => window.clearTimeout(timer)
+  }, [invitationsQuery.data, now])
   const createError = getErrorMessage(createInvitationMutation.error)
   const revokeError = getErrorMessage(revokeInvitationMutation.error)
   const isCreating = isSubmitting || createInvitationMutation.isPending
@@ -303,6 +318,7 @@ export function CompanyInvitationsPage() {
                     revokeInvitationMutation.isPending &&
                     revokeInvitationMutation.variables === invitation.id
                   const pending = invitation.status === 'pending'
+                  const isExpired = pending && Date.parse(invitation.expiresAt) <= now
                   const delivery = invitation.deliveryStatus ?? 'unknown'
 
                   return (
@@ -317,15 +333,17 @@ export function CompanyInvitationsPage() {
                         </div>
                       </th>
                       <td className="min-w-36 px-4 py-3">
-                        <strong className="font-semibold">{STATUS_LABELS[invitation.status]}</strong>
-                        {pending ? <div>Expire le {formatDate(invitation.expiresAt)}</div> : null}
+                        <strong className="font-semibold">{STATUS_LABELS[isExpired ? 'expired' : invitation.status]}</strong>
+                        {isExpired ? (
+                          <div>Révoquez cette invitation avant d’en envoyer une nouvelle.</div>
+                        ) : pending ? <div>Expire le {formatDate(invitation.expiresAt)}</div> : null}
                         {invitation.status === 'accepted' ? (
                           <div>{membershipLabel(invitation.membershipStatus)}</div>
                         ) : null}
                       </td>
                       <td className="min-w-40 px-4 py-3">
                         {DELIVERY_LABELS[delivery]}
-                        {pending && delivery !== 'submitted' ? (
+                        {pending && !isExpired && delivery !== 'submitted' ? (
                           <div>Le destinataire peut répondre dans « Invitations reçues » avec le compte invité.</div>
                         ) : null}
                       </td>
