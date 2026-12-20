@@ -78,11 +78,12 @@ export async function listCorrespondentTransactions(
 
 export async function getCorrespondentTransaction(
   transactionCode: string,
+  signal?: AbortSignal,
 ): Promise<CorrespondentTransaction> {
   const response = await http.get<
     ApiResponse<CorrespondentTransaction>,
     ApiResponse<CorrespondentTransaction>
-  >(`/correspondent-collections/${encodeURIComponent(transactionCode)}`)
+  >(`/correspondent-collections/${encodeURIComponent(transactionCode)}`, { signal })
 
   return unwrapApiResponse(response)
 }

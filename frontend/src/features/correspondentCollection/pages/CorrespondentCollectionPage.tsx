@@ -53,6 +53,7 @@ import {
   getAutoSelectedCorrespondentId,
   getCorrespondentById,
   getCorrespondentErrorMessage,
+  getCorrespondentLookupErrorMessage,
   getCorrespondentVisibleIdentity,
   correspondentLabel,
   filterCorrespondents,
@@ -559,11 +560,19 @@ function PayByCodeSection() {
   const [codeInput, setCodeInput] = useState(initialCode)
   const [lookupCode, setLookupCode] = useState(initialCode)
   const transactionQuery = useCorrespondentTransaction(lookupCode, Boolean(lookupCode))
-  const transaction = transactionQuery.error ? undefined : transactionQuery.data
+  const { error, isFetching } = transactionQuery
+  // A fresh verification must not keep a cached payment or its PIN on screen.
+  const transaction = error || isFetching ? undefined : transactionQuery.data
 
   const onLookup = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setLookupCode(codeInput.trim())
+    const code = codeInput.trim()
+    if (!code || isFetching) return
+    if (code === lookupCode) {
+      void transactionQuery.refetch({ cancelRefetch: false })
+    } else {
+      setLookupCode(code)
+    }
   }
 
   return (
@@ -586,11 +595,13 @@ function PayByCodeSection() {
           required
           value={codeInput}
         />
-        <SubmitButton disabled={!codeInput.trim() || transactionQuery.isFetching}>
-          <Search size={17} />{transactionQuery.isFetching ? 'Recherche…' : 'Rechercher'}
+        <SubmitButton disabled={!codeInput.trim() || isFetching}>
+          <Search size={17} />
+          {isFetching ? 'Recherche…' : lookupCode ? 'Rechercher à nouveau' : 'Rechercher'}
         </SubmitButton>
       </form>
-      <QueryErrors errors={[transactionQuery.error]} />
+      <span role="status" className="sr-only">{isFetching ? 'Recherche en cours…' : transaction ? 'Transaction trouvée.' : ''}</span>
+      {!isFetching && error && <FormFeedback error={getCorrespondentLookupErrorMessage(error)} />}
       {transaction && lookupCode && codeInput.trim() === lookupCode ? (
         <PaymentResult key={paymentIdentity(transaction)} transaction={transaction} />
       ) : null}

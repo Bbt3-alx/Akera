@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useFinancialIntent } from '../../shared/financial/useFinancialIntent.ts'
 import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
-import { getWithdrawalReference } from './viewModel.ts'
+import { getWithdrawalReference, isConnectivityError } from './viewModel.ts'
 import { invalidateCompanyDashboard } from '../dashboard/hooks.ts'
 import { loadOverview } from '../../shared/api/overview.ts'
 import { companyCashKeys } from '../companyCash/hooks.ts'
@@ -146,7 +146,11 @@ export function useCorrespondentTransaction(code?: string, enabled = true) {
       activeCompanyId,
       code ?? '',
     ),
-    queryFn: () => getCorrespondentTransaction(code ?? ''),
+    queryFn: ({ signal }) => getCorrespondentTransaction(code ?? '', signal),
+    staleTime: 0,
+    networkMode: 'always',
+    refetchOnReconnect: false,
+    retry: (failures, error) => failures === 0 && isConnectivityError(error),
     enabled: Boolean(activeCompanyId && code && enabled),
   })
 }

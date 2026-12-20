@@ -228,13 +228,14 @@ describe('correspondent collection API helpers', () => {
       data: createTransaction({ status: 'canceled' }),
     })
 
-    await getCorrespondentTransaction('TX/99210452')
+    const { signal } = new AbortController()
+    await getCorrespondentTransaction('TX/99210452', signal)
     await cancelCorrespondentTransaction('TX/99210452', {
       transactionPin: '123456',
       reason: 'Erreur',
     })
 
-    expect(get).toHaveBeenCalledWith('/correspondent-collections/TX%2F99210452')
+    expect(get).toHaveBeenCalledWith('/correspondent-collections/TX%2F99210452', { signal })
     expect(post).toHaveBeenCalledWith(
       '/correspondent-collections/TX%2F99210452/cancel',
       { transactionPin: '123456', reason: 'Erreur' },

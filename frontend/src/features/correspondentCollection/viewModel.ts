@@ -539,7 +539,14 @@ function getErrorCode(error: unknown): string | null {
   return typeof errorCode === 'string' ? errorCode : null
 }
 
-function isConnectivityError(error: unknown): boolean {
+export function getCorrespondentLookupErrorMessage(error: unknown): string {
+  if (isConnectivityError(error)) {
+    return 'Recherche impossible. Vérifiez votre connexion, puis recherchez à nouveau ce code.'
+  }
+  return getCorrespondentErrorMessage(error)
+}
+
+export function isConnectivityError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false
   }
