@@ -101,7 +101,9 @@ it.each([
       expect(error?.getAttribute('role')).toBe('alert')
     }
   }
-  expect(document.activeElement).toBe(input(fields[0]))
+  // React Hook Form schedules focus after the error render. Observe that
+  // transition instead of assuming that the submission timer ran last.
+  await vi.waitFor(() => expect(document.activeElement).toBe(input(fields[0])))
   expect(host.textContent).not.toMatch(/Private diagnostics|Une erreur est survenue/)
   const updates: Record<string, string> = {}
   for (const name of fields) {
