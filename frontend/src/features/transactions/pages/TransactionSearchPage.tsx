@@ -4,7 +4,7 @@ import { usePaymentIntent, unresolvedPayments } from '../paymentIntent.ts'
 import { getTransactionStatusLabel } from '../viewModel.ts'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 
 import { useMe } from '../../auth/hooks.ts'
 import type { AuthRole } from '../../auth/types.ts'
@@ -29,6 +29,8 @@ const STATUS_STYLES: Record<TransactionStatus, string> = {
 }
 
 export function TransactionSearchPage() {
+  const { state } = useLocation()
+  const detailState = state?.historyEntry ? { historyEntry: state.historyEntry, viaListChild: true } : undefined
   const [transactionCode, setTransactionCode] = useState('')
   const [submittedCode, setSubmittedCode] = useState<string>()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
@@ -104,7 +106,7 @@ export function TransactionSearchPage() {
 
       {!submittedCode && activeRole === 'manager' && activeCompanyId && meQuery.data ? (
         unresolvedPayments(activeCompanyId, meQuery.data.user.id).map(code => (
-          <Link key={code} className="block rounded border border-amber-300 bg-amber-50 p-3 font-medium text-amber-950 underline"
+          <Link state={detailState} key={code} className="block rounded border border-amber-300 bg-amber-50 p-3 font-medium text-amber-950 underline"
             to={`/app/transactions/${encodeURIComponent(code)}`}>
             Retrouver le paiement à vérifier · {code}
           </Link>
@@ -177,7 +179,7 @@ export function TransactionSearchPage() {
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   {uncertain ? <strong className="text-sm text-amber-800">Paiement à vérifier</strong> :
                   <StatusBadge status={data.status} />}
-                  <Link
+                  <Link state={detailState}
                     className="inline-flex h-9 items-center justify-center rounded bg-slate-950 px-3 text-sm font-medium text-white transition hover:bg-slate-800"
                     to={`/app/transactions/${encodeURIComponent(
                       data.transactionCode,

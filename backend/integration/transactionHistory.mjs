@@ -97,3 +97,13 @@ test("AK-15 stops on membership changes in the bounded result set", async () => 
   await Transaction.collection.updateOne({ _id: rows[0]._id }, { $set: { status: "reversed" } });
   await assert.rejects(read({ history: next.pagination.history, page: 2 }), { statusCode: 409 });
 });
+
+test("AK-15 detects two status changes even when the total remains constant", async () => {
+  const { pagination } = await read({});
+  const waiting = await Transaction.findOne({ status: "pending" }).lean();
+  const completed = await Transaction.findOne({ status: "completed", company: companyId }).sort({ createdAt: -1, _id: -1 }).lean();
+  await Transaction.updateOne({ _id: completed._id }, { $set: { status: "reversed" } });
+  await Transaction.updateOne({ _id: waiting._id }, { $set: { status: "completed" } });
+  assert.equal((await read({})).pagination.total, pagination.total);
+  await assert.rejects(read({ history: pagination.history, page: 2 }), { statusCode: 409 });
+});

@@ -17,7 +17,7 @@ export function ReturnToTransactions() {
         if (event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
         if (typeof source === 'string' && client.getQueryData(['history-view', scope, source])) {
           event.preventDefault()
-          void navigate(-1)
+          void navigate(location.state?.viaListChild ? -2 : -1)
         }
       }}
     >

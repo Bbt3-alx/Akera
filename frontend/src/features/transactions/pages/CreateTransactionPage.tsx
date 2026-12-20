@@ -7,7 +7,7 @@ import { slotFor, snapshot as readIntent, useSnapshot } from '../../../shared/fi
 import { useAuthStore } from '../../auth/store.ts'
 import { discardDraft, rememberDraft, useSessionDraft } from '../sessionDraft.ts'
 import { useForm, useWatch, type UseFormRegisterReturn } from 'react-hook-form'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { z } from 'zod'
 
 import { formatExchangeRate } from '../../exchangeRates/formatExchangeRate.ts'
@@ -63,6 +63,8 @@ const EXCHANGE_RATE_NOT_CONFIGURED_MESSAGE =
   'Demandez à un gestionnaire de configurer le taux de change de l’entreprise.'
 
 export function CreateTransactionPage() {
+  const { state } = useLocation()
+  const detailState = state?.historyEntry ? { historyEntry: state.historyEntry, viaListChild: true } : undefined
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const meQuery = useMe()
   const createTransactionMutation = useCreateTransaction()
@@ -211,7 +213,7 @@ export function CreateTransactionPage() {
             </p>
           )}
           {intent.result ? (
-            <Link
+            <Link state={detailState}
               className="inline-flex min-h-10 items-center rounded bg-emerald-700 px-3 text-sm font-medium text-white"
               to={`/app/transactions/${encodeURIComponent(intent.result.transactionCode)}`}
             >

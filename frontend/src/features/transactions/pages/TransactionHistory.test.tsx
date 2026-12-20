@@ -8,6 +8,7 @@ import { http } from '../../../shared/api/http.ts'
 import { AUTH_ME_QUERY_KEY } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
 import { useAuthStore } from '../../auth/store.ts'
+import { TransactionSearchPage } from './TransactionSearchPage.tsx'
 import { TransactionsPage } from './TransactionsPage.tsx'
 import { TransactionDetailsPage } from './TransactionDetailsPage.tsx'
 
@@ -50,6 +51,7 @@ beforeEach(async () => {
   }
   router = createMemoryRouter([
     { path: '/app/transactions', element: <TransactionsPage /> },
+    { path: '/app/transactions/search', element: <TransactionSearchPage /> },
     { path: '/app/transactions/:transactionCode', element: <TransactionDetailsPage /> },
   ], { initialEntries: ['/app/transactions'] })
   host = document.createElement('div')
@@ -106,4 +108,28 @@ it('AK-15 sends named filters in a read-only search body and clears them on rese
   expect(router.state.location.search).toBe('')
   await press('Réinitialiser')
   expect(calls.at(-1)?.beneficiary).toBeUndefined()
+})
+
+it('AK-15 returns to the last filtered page from a detail opened through code search', async () => {
+  const status = host.querySelector('select')!
+  await act(async () => {
+    status.value = 'pending'
+    status.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await settle()
+  await press('Dernière')
+  await press('Rechercher par code')
+  const input = host.querySelector<HTMLInputElement>('input[placeholder="AKR-000001"]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'TX-20')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await press('Rechercher')
+  const detail = host.querySelector<HTMLAnchorElement>('a[href="/app/transactions/TX-20"]')
+  expect(detail).toBeTruthy()
+  await act(async () => detail!.click())
+  await settle()
+  await press('Retour à la liste')
+  expect(host.querySelector('select')?.value).toBe('pending')
+  expect(host.textContent).toContain('21 à 25 sur 25')
 })

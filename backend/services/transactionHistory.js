@@ -31,9 +31,9 @@ function integer(value, fallback, max) {
 function parseHistory(value) {
   if (value === "start") return null;
   if (typeof value !== "string") invalid();
-  const match = /^(\d{1,15})\.([a-f0-9]{24})\.(\d{1,12})$/.exec(value);
+  const match = /^(\d{1,15})\.([a-f0-9]{24})\.(\d{1,12})\.(\d{1,15})$/.exec(value);
   if (!match) invalid();
-  return { date: new Date(+match[1]), id: new Types.ObjectId(match[2]), total: +match[3] };
+  return { date: new Date(+match[1]), id: new Types.ObjectId(match[2]), total: +match[3], revision: +match[4] };
 }
 
 function partnerFilter(value) {
@@ -90,19 +90,25 @@ export async function readHistory(filter, query) {
     ...(query.partner !== undefined ? partnerFilter(query.partner) : []),
     { $facet: {
       rows: [...within, { $skip: (page - 1) * limit }, { $limit: limit }],
-      size: [...within, { $count: "n" }],
+      size: [...within, { $group: {
+        _id: null, n: { $sum: 1 },
+        updated: { $max: { $ifNull: ["$updatedAt", "$createdAt"] } },
+      } }],
       all: [{ $count: "n" }],
       first: [{ $limit: 1 }, { $project: { createdAt: 1 } }],
     } },
   ]);
   const total = result.size[0]?.n ?? 0;
-  if (boundary && boundary.total !== total) {
+  // Two status transitions can cancel out in the count. Revalidate the
+  // latest revision in the retained range as well, without locking writers.
+  const revision = result.size[0]?.updated?.getTime() ?? 0;
+  if (boundary && (boundary.total !== total || boundary.revision !== revision)) {
     // A status change or a backdated insertion would move rows across pages.
     throw new ApiError(409, "Transaction history changed", "HISTORY_CHANGED");
   }
   const head = result.first[0];
   const history = !boundary && head
-    ? [head.createdAt.getTime(), head._id, total].join(".")
+    ? [head.createdAt.getTime(), head._id, total, revision].join(".")
     : query.history;
   return {
     transactions: result.rows,
