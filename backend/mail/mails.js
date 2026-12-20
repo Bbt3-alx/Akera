@@ -117,10 +117,8 @@ export const sendCompanyInvitationEmail = async ({
   invitationUrl,
 }) => {
   if (process.env.EMAIL_DELIVERY_MODE === "console") {
-    console.log(
-      `[DEV EMAIL] Invitation for ${email}: ${invitationCode} ${invitationUrl}`,
-    );
-    return;
+    // The verified invitee can use their inbox without exposing a secret.
+    return "not_sent";
   }
 
   const html = COMPANY_INVITATION_TEMPLATE
@@ -135,4 +133,5 @@ export const sendCompanyInvitationEmail = async ({
     html,
     category: "Company invitation",
   });
+  return "submitted";
 };

@@ -32,7 +32,8 @@ export type CompanyInvitation = {
   company: InvitationCompany
   role: InvitationRole
   status: InvitationStatus
-  invitationCode?: string
+  deliveryStatus?: 'submitted' | 'failed' | 'not_sent' | 'unknown'
+  membershipStatus?: 'active' | 'suspended' | 'invited'
   currency?: InvitationCurrency
   startingBalance?: number
   invitedBy?: InvitationUserReference

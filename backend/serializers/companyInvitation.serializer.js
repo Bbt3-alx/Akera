@@ -1,4 +1,4 @@
-export function serializeCompanyInvitation(invitation) {
+export function serializeCompanyInvitation(invitation, { includeCode = false } = {}) {
   if (!invitation) {
     return null;
   }
@@ -9,7 +9,9 @@ export function serializeCompanyInvitation(invitation) {
     company: serializeCompany(invitation.company),
     role: invitation.role,
     status: invitation.status,
-    invitationCode: invitation.invitationCode,
+    ...(includeCode && { invitationCode: invitation.invitationCode }),
+    deliveryStatus: invitation.deliveryStatus ?? "unknown",
+    membershipStatus: invitation.status === "accepted" ? invitation.membership?.status : undefined,
     currency: invitation.currency,
     startingBalance: invitation.startingBalance,
     invitedBy: serializeUserReference(invitation.invitedBy),

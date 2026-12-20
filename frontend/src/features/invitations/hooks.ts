@@ -4,6 +4,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
+import { AppApiError } from '../../shared/api/types.ts'
 import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
 import { AUTH_ME_QUERY_KEY } from '../auth/hooks.ts'
@@ -50,15 +51,19 @@ export function useCompanyInvitations(
     queryKey: invitationKeys.companyList(activeCompanyId, status),
     queryFn: () => listCompanyInvitations(status),
     enabled: Boolean(activeCompanyId && enabled),
+    refetchOnWindowFocus: 'always',
+    refetchOnMount: 'always',
+    refetchOnReconnect: 'always',
   })
 }
 
-export function useMyInvitations() {
+export function useMyInvitations(refresh = false) {
   const accessToken = useAuthStore((state) => state.accessToken)
 
   return useQuery({
     queryKey: invitationKeys.myAll,
     queryFn: listMyInvitations,
+    ...(refresh && { refetchOnWindowFocus: 'always' as const, refetchOnMount: 'always' as const }),
     enabled: Boolean(accessToken),
   })
 }
@@ -87,11 +92,25 @@ export function useCreateInvitation() {
   })
 }
 
+function inboxActionOptions(queryClient: QueryClient) {
+  return {
+    // An acceptance may open a partner account. Never queue it until reconnect.
+    networkMode: 'always' as const,
+    retry: false,
+    onError: async (error: Error) => {
+      if (error instanceof AppApiError && error.errorCode === 'INVITATION_NOT_FOUND') {
+        await queryClient.invalidateQueries({ queryKey: invitationKeys.myAll, exact: true })
+      }
+    },
+  }
+}
+
 export function useAcceptInvitation() {
   const queryClient = useQueryClient()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
   return useMutation({
+    ...inboxActionOptions(queryClient),
     mutationFn: acceptInvitation,
     onSuccess: async () => {
       await Promise.all([
@@ -108,6 +127,7 @@ export function useRejectInvitation() {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
   return useMutation({
+    ...inboxActionOptions(queryClient),
     mutationFn: rejectInvitation,
     onSuccess: async () => {
       await Promise.all([
@@ -124,7 +144,9 @@ export function useRevokeInvitation() {
 
   return useCompanyMutation({
     mutationFn: revokeInvitation,
-    onSuccess: async () => {
+    // A rejection can mean the recipient already processed this invitation.
+    // Reconcile on an uncertain response too, without repeating the command.
+    onSettled: async () => {
       await Promise.all([
         invalidateCompanyInvitationLists(queryClient, activeCompanyId),
         invalidateCompanyDashboard(queryClient, activeCompanyId),

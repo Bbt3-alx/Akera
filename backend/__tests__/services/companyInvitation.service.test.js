@@ -27,6 +27,38 @@ describe("company invitation service", () => {
     sendCompanyInvitationEmail.mockReset();
   });
 
+  it("records a failed send separately and never logs the provider error", async () => {
+    mockMongooseSession();
+    const ids = createIds();
+    const invitation = createInvitation(ids);
+    jest.spyOn(Company, "findById").mockReturnValue(createSessionQuery(createCompany(ids)));
+    jest.spyOn(User, "findOne").mockReturnValue(createSessionQuery(null));
+    jest.spyOn(CompanyInvitation, "findOne").mockReturnValue(createSessionQuery(null));
+    jest.spyOn(CompanyInvitation, "create").mockResolvedValue([invitation]);
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    sendCompanyInvitationEmail.mockRejectedValue(new Error("private-provider-content"));
+    const result = await createCompanyInvitation({
+      companyId: ids.companyId, managerId: ids.managerId, managerRole: "manager",
+      payload: { email: invitation.email, role: "employee" },
+    });
+
+    expect(result.status).toBe("pending");
+    expect(result.deliveryStatus).toBe("failed");
+    expect(invitation.save).toHaveBeenCalledTimes(1);
+    expect(sendCompanyInvitationEmail).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.flat().map(String).join(" ")).not.toContain("private-provider-content");
+  });
+
+  it("looks up only the linked membership status in the requested company", async () => {
+    const ids = createIds();
+    const query = createListQuery([]);
+    jest.spyOn(CompanyInvitation, "find").mockReturnValue(query);
+    await listCompanyInvitations({ companyId: ids.companyId, managerRole: "manager" });
+    expect(query.populate).toHaveBeenCalledWith({
+      path: "membership", match: { company: ids.companyId }, select: "status",
+    });
+  });
+
   it("lets a manager invite a partner with currency and startingBalance", async () => {
     mockMongooseSession();
     const ids = createIds();
@@ -385,6 +417,7 @@ describe("company invitation service", () => {
         accountCode: "PARTNER_BALANCE", membership: ids.membershipId, debit: 0, credit: 7500,
       }),
     ], { session });
+    expect(invitation.membership).toBe(membership._id);
     expect(invitation.status).toBe("accepted");
     expect(invitation.acceptedAt).toEqual(expect.any(Date));
     expect(invitation.save).toHaveBeenCalledWith({ session: expect.any(Object) });

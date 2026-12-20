@@ -69,6 +69,13 @@ const companyInvitationSchema = new Schema(
       type: Date,
       required: true,
     },
+    // The invitation, its email submission and the resulting membership have
+    // independent lifetimes. Older records may have neither of these fields.
+    deliveryStatus: {
+      type: String,
+      enum: ["submitted", "failed", "not_sent", "unknown"],
+    },
+    membership: { type: Schema.Types.ObjectId, ref: "CompanyMembership" },
     acceptedAt: Date,
     rejectedAt: Date,
     revokedAt: Date,

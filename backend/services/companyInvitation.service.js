@@ -96,14 +96,25 @@ export async function createCompanyInvitation({
 
   const invitationUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/invitations/${result.invitation.token}`;
   try {
-    await sendCompanyInvitationEmail({
+    const submission = await sendCompanyInvitationEmail({
       email,
       companyName: result.company.name,
       invitationCode: result.invitation.invitationCode,
       invitationUrl,
     });
-  } catch (error) {
-    console.warn("Company invitation email delivery failed", error);
+    result.invitation.deliveryStatus = submission ?? "unknown";
+  } catch {
+    // The provider exception can contain the message, address and secret.
+    result.invitation.deliveryStatus = "failed";
+  }
+
+  try {
+    // The invitation is already committed. Save only the modified path so
+    // a simultaneous acceptance or revocation cannot be reverted here.
+    await result.invitation.save();
+  } catch {
+    console.warn("Company invitation delivery status unavailable");
+    result.invitation.deliveryStatus = "unknown";
   }
 
   return result.invitation;
@@ -123,7 +134,8 @@ export async function listCompanyInvitations({
   };
 
   return CompanyInvitation.find(filter)
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
+    .populate({ path: "membership", match: { company: companyId }, select: "status" })
     .populate("company", "name code baseCurrency")
     .populate("invitedBy", "firstName lastName name email")
     .lean();
@@ -271,6 +283,7 @@ export async function acceptCompanyInvitation({
     }
 
     invitation.status = "accepted";
+    invitation.membership = membership._id;
     invitation.acceptedAt = new Date();
     await invitation.save({ session });
 

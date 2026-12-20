@@ -8,6 +8,7 @@ import {
 } from 'react-hook-form'
 import { z } from 'zod'
 
+import { AppApiError } from '../../../shared/api/types.ts'
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
 import {
@@ -69,7 +70,7 @@ export function CompanyInvitationsPage() {
       membership.status === 'active',
   )
   const isManager = activeMembership?.role === 'manager'
-  const invitationsQuery = useCompanyInvitations('pending', isManager)
+  const invitationsQuery = useCompanyInvitations(undefined, isManager)
   const createInvitationMutation = useCreateInvitation()
   const revokeInvitationMutation = useRevokeInvitation()
   const {
@@ -84,12 +85,14 @@ export function CompanyInvitationsPage() {
   })
   const selectedRole = useWatch({ control, name: 'role' })
   const isCheckingAccess = Boolean(activeCompanyId) && meQuery.isLoading
-  const pendingInvitations = invitationsQuery.data ?? []
+  const invitations = invitationsQuery.data ?? []
   const createError = getErrorMessage(createInvitationMutation.error)
   const revokeError = getErrorMessage(revokeInvitationMutation.error)
   const isCreating = isSubmitting || createInvitationMutation.isPending
 
   const onSubmit = handleSubmit(async (values) => {
+    if (revokeInvitationMutation.isPending) return
+    revokeInvitationMutation.reset()
     try {
       await createInvitationMutation.mutateAsync(
         toCreateInvitationPayload(values),
@@ -101,6 +104,8 @@ export function CompanyInvitationsPage() {
   })
 
   async function handleRevokeInvitation(invitation: CompanyInvitation) {
+    if (isCreating) return
+    createInvitationMutation.reset()
     try {
       await revokeInvitationMutation.mutateAsync(invitation.id)
     } catch {
@@ -144,7 +149,7 @@ export function CompanyInvitationsPage() {
     <section className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-slate-950">
-          Invitations envoyées
+          Invitations de l’entreprise
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-600">
           Invitez des partenaires et des employés à rejoindre votre entreprise.
@@ -227,6 +232,12 @@ export function CompanyInvitationsPage() {
           ) : null}
         </div>
 
+        {createInvitationMutation.isSuccess ? (
+          <p role="status" className="mt-4 text-sm font-medium text-slate-900">
+            Invitation créée. {DELIVERY_LABELS[createInvitationMutation.data.deliveryStatus ?? 'unknown']}.
+          </p>
+        ) : null}
+
         {createError ? (
           <p className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {createError}
@@ -235,7 +246,7 @@ export function CompanyInvitationsPage() {
 
         <button
           className="mt-6 h-10 rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={isCreating}
+          disabled={isCreating || revokeInvitationMutation.isPending}
           type="submit"
         >
           {isCreating ? 'Envoi…' : 'Envoyer l’invitation'}
@@ -243,14 +254,22 @@ export function CompanyInvitationsPage() {
       </form>
 
       <div className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-950">
-            Invitations en attente
+            Suivi des invitations
           </h2>
+          <button
+            type="button"
+            className="rounded border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
+            disabled={invitationsQuery.isFetching}
+            onClick={() => void invitationsQuery.refetch()}
+          >
+            {invitationsQuery.isFetching ? 'Actualisation…' : 'Actualiser'}
+          </button>
         </div>
 
         {revokeError ? (
-          <p className="m-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="m-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {revokeError}
           </p>
         ) : null}
@@ -259,77 +278,68 @@ export function CompanyInvitationsPage() {
           <TableState title="Chargement des invitations">
             Recherche des invitations envoyées.
           </TableState>
-        ) : null}
-
-        {invitationsQuery.isError ? (
+        ) : invitationsQuery.isError ? (
           <TableState title="Impossible de charger les invitations">
-            {getErrorMessage(invitationsQuery.error) ??
-              'Vérifiez votre connexion et réessayez.'}
+            Vérifiez votre connexion puis sélectionnez « Actualiser ».
           </TableState>
-        ) : null}
-
-        {!invitationsQuery.isLoading &&
-        !invitationsQuery.isError &&
-        pendingInvitations.length === 0 ? (
-          <TableState title="Aucune invitation en attente">
-            Les invitations restent ici jusqu’à leur acceptation, leur refus, leur révocation ou leur expiration.
+        ) : invitations.length === 0 ? (
+          <TableState title="Aucune invitation">
+            Vos invitations apparaîtront ici avec leur statut.
           </TableState>
-        ) : null}
-
-        {!invitationsQuery.isLoading &&
-        !invitationsQuery.isError &&
-        pendingInvitations.length > 0 ? (
+        ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+            <table className="w-full divide-y divide-slate-200 text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-semibold text-slate-700">
                 <tr>
-                  <th className="px-4 py-3">Adresse e-mail</th>
-                  <th className="px-4 py-3">Rôle</th>
-                  <th className="px-4 py-3">Devise</th>
-                  <th className="px-4 py-3">Solde initial</th>
-                  <th className="px-4 py-3">Expiration</th>
-                  <th className="px-4 py-3">Action</th>
+                  <th scope="col" className="px-4 py-3">Destinataire et rôle</th>
+                  <th scope="col" className="px-4 py-3">Invitation</th>
+                  <th scope="col" className="px-4 py-3">Courriel</th>
+                  <th scope="col" className="px-4 py-3">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {pendingInvitations.map((invitation) => {
+              <tbody className="divide-y divide-slate-100 bg-white text-slate-700">
+                {invitations.map((invitation) => {
                   const isRevoking =
                     revokeInvitationMutation.isPending &&
                     revokeInvitationMutation.variables === invitation.id
+                  const pending = invitation.status === 'pending'
+                  const delivery = invitation.deliveryStatus ?? 'unknown'
 
                   return (
                     <tr key={invitation.id} className="hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-950">
-                        {invitation.email}
+                      <th scope="row" className="min-w-44 px-4 py-3 font-medium text-slate-950">
+                        <span className="break-all">{invitation.email}</span>
+                        <div className="font-normal text-slate-700">
+                          {formatRole(invitation.role)}
+                          {invitation.role === 'partner'
+                            ? ' · Solde initial ' + formatAmount(invitation.startingBalance ?? 0, invitation.currency)
+                            : null}
+                        </div>
+                      </th>
+                      <td className="min-w-36 px-4 py-3">
+                        <strong className="font-semibold">{STATUS_LABELS[invitation.status]}</strong>
+                        {pending ? <div>Expire le {formatDate(invitation.expiresAt)}</div> : null}
+                        {invitation.status === 'accepted' ? (
+                          <div>{membershipLabel(invitation.membershipStatus)}</div>
+                        ) : null}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 capitalize text-slate-700">
-                        {formatRole(invitation.role)}
+                      <td className="min-w-40 px-4 py-3">
+                        {DELIVERY_LABELS[delivery]}
+                        {pending && delivery !== 'submitted' ? (
+                          <div>Le destinataire peut répondre dans « Invitations reçues » avec le compte invité.</div>
+                        ) : null}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        {invitation.currency ?? '-'}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                        {invitation.role === 'partner'
-                          ? formatAmount(
-                              invitation.startingBalance ?? 0,
-                              invitation.currency,
-                            )
-                          : '-'}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                        {formatDate(invitation.expiresAt)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <button
-                          className="inline-flex h-8 items-center rounded border border-red-200 px-3 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                          disabled={revokeInvitationMutation.isPending}
-                          onClick={() =>
-                            void handleRevokeInvitation(invitation)
-                          }
-                          type="button"
-                        >
-                          {isRevoking ? 'Révocation…' : 'Révoquer'}
-                        </button>
+                      <td className="px-4 py-3">
+                        {pending ? (
+                          <button
+                            className="rounded border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                            disabled={isCreating || revokeInvitationMutation.isPending || invitationsQuery.isFetching}
+                            onClick={() => void handleRevokeInvitation(invitation)}
+                            type="button"
+                          >
+                            {isRevoking ? 'Révocation…' : 'Révoquer'}
+                          </button>
+                        ) : '—'}
                       </td>
                     </tr>
                   )
@@ -337,7 +347,7 @@ export function CompanyInvitationsPage() {
               </tbody>
             </table>
           </div>
-        ) : null}
+        )}
       </div>
     </section>
   )
@@ -453,9 +463,41 @@ function getErrorMessage(error: unknown): string | null {
     return null
   }
 
-  if (error instanceof Error) {
-    return error.message
+  if (error instanceof AppApiError) {
+    switch (error.errorCode) {
+      case 'INVITATION_NOT_FOUND':
+        return 'Cette invitation n’est plus disponible. Aucune adhésion n’a été retirée. Consultez le statut de l’invitation.'
+      case 'INVITATION_ALREADY_PENDING':
+        return 'Une invitation est déjà en attente pour cette adresse. Actualisez la liste pour la retrouver.'
+      case 'MEMBERSHIP_ALREADY_EXISTS':
+        return 'Ce compte est déjà membre de cette entreprise.'
+      case 'INVALID_INVITATION_EMAIL':
+        return 'Saisissez une adresse e-mail valide.'
+      case 'INVITATION_MANAGER_REQUIRED':
+        return 'Seuls les gestionnaires peuvent gérer les invitations.'
+    }
   }
 
-  return 'Veuillez réessayer.'
+  return 'Impossible de confirmer le résultat. Actualisez la liste avant de réessayer.'
+}
+
+const STATUS_LABELS = {
+  pending: 'En attente',
+  accepted: 'Acceptée',
+  rejected: 'Refusée',
+  expired: 'Expirée',
+  revoked: 'Révoquée',
+}
+
+const DELIVERY_LABELS = {
+  unknown: 'Envoi non confirmé',
+  failed: 'Échec de l’envoi',
+  not_sent: 'Courriel non envoyé',
+  submitted: 'Transmis au service d’envoi',
+}
+
+function membershipLabel(status: CompanyInvitation['membershipStatus']) {
+  if (status === 'active') return 'Adhésion active'
+  if (status === 'suspended') return 'Adhésion suspendue'
+  return 'Adhésion à vérifier'
 }

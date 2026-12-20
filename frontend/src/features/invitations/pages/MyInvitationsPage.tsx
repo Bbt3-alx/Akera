@@ -1,4 +1,5 @@
 import { formatRole } from '../../auth/formatRole.ts'
+import { AppApiError } from '../../../shared/api/types.ts'
 import { useState, type ReactNode } from 'react'
 
 import {
@@ -12,7 +13,7 @@ import type {
 } from '../types.ts'
 
 export function MyInvitationsPage() {
-  const myInvitationsQuery = useMyInvitations()
+  const myInvitationsQuery = useMyInvitations(true)
   const acceptInvitationMutation = useAcceptInvitation()
   const rejectInvitationMutation = useRejectInvitation()
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
@@ -65,7 +66,7 @@ export function MyInvitationsPage() {
       ) : null}
 
       {actionError ? (
-        <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {actionError}
         </p>
       ) : null}
@@ -222,9 +223,9 @@ function getErrorMessage(error: unknown): string | null {
     return null
   }
 
-  if (error instanceof Error) {
-    return error.message
+  if (error instanceof AppApiError && error.errorCode === 'INVITATION_NOT_FOUND') {
+    return 'Cette invitation n’est plus disponible. Vérifiez vos invitations reçues.'
   }
 
-  return 'Veuillez réessayer.'
+  return 'Impossible de confirmer le résultat. Vérifiez vos invitations reçues avant de réessayer.'
 }
