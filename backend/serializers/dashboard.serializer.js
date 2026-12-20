@@ -17,6 +17,7 @@ export function serializeDashboardTransaction(transaction) {
     companyCurrency: serialized.companyCurrency,
     beneficiaryName: serialized.beneficiaryName,
     partner: serialized.partner,
+    partnerReference: serialized.partnerReference,
     createdAt: serialized.createdAt,
     processedAt: serialized.processedAt ?? null,
   };

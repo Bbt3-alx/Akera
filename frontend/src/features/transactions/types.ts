@@ -11,11 +11,14 @@ export type TransactionStatus =
   | 'archived'
 
 export type Transaction = {
+  receipt?: TransactionReceipt | null
+  receiptUnavailable?: boolean
   _id: string
   id?: string
   transactionCode: string
   company: string
   membership: string
+  partnerReference?: string | null
   partner?: {
     membershipId: string
     userId: string
@@ -74,7 +77,14 @@ export type ListTransactionsResponse = {
   pagination?: TransactionsPagination
 }
 
+export type DebitApproval = {
+  rate: number
+  partnerCurrency: TransactionCurrency
+  partnerAmount: number
+}
+
 export type CreateTransactionPayload = {
+  approval: DebitApproval
   inputAmount: number
   inputCurrency: TransactionCurrency
   beneficiaryName: string

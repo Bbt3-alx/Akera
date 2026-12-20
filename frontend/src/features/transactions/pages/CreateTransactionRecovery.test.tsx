@@ -17,6 +17,11 @@ const locks = Object.getOwnPropertyDescriptor(navigator, 'locks')
 let host: HTMLElement
 let root: Root
 let client: QueryClient
+const quote = (rate = 82000, company = 'Alpha') => ({
+  company, rate, from: 'FCFA', to: 'GNF', partnerCurrency: 'FCFA', updatedAt: '2026-12-18',
+})
+let approvals: unknown[]
+let changed: boolean
 let keys: string[]
 let readKeys: string[]
 let drop: boolean
@@ -36,6 +41,8 @@ beforeEach(async () => {
     vi.stubGlobal('crypto', webcrypto)
   }
   waiting = undefined
+  approvals = []
+  changed = false
   keys = []
   readKeys = []
   drop = true
@@ -44,13 +51,21 @@ beforeEach(async () => {
   document.body.appendChild(host)
   http.defaults.adapter = async config => {
     const company = String(config.headers['x-company-id'])
+    if (config.url === '/company/exchange-rate') {
+      return { config, data: { success: true, data: quote(80000, company) }, status: 200, statusText: 'OK', headers: {} }
+    }
     const read = config.url === '/transactions/intent'
     const key = read ? String(config.headers['Idempotency-Key']) : JSON.parse(config.data).idempotencyKey
     if (read) {
       readKeys.push(key)
       if (unavailable) throw Error('Service unavailable')
     } else {
+      approvals.push(JSON.parse(config.data).approval)
       keys.push(key)
+      if (changed) {
+        return { config, status: 409, statusText: 'Conflict', headers: {},
+          data: { success: false, code: 409, message: 'Conflict', errorCode: 'FINANCIAL_TERMS_CHANGED' } }
+      }
       if (waiting) await waiting
       if (drop) throw Error('Network Error')
     }
@@ -80,7 +95,7 @@ async function mount(user = 'partner', company = 'Alpha') {
     user: { id: user },
     memberships: [{ companyId: company, companyName: company, role: 'partner', status: 'active' }],
   })
-  client.setQueryData(exchangeRateKeys.current(company), { rate: 82000, updatedAt: '2026-12-18' })
+  client.setQueryData(exchangeRateKeys.current(company), quote(82000, company))
   root = createRoot(host)
   await act(() => root.render(
     <QueryClientProvider client={client}>
@@ -109,6 +124,9 @@ function button(label: string) {
 async function click(label: string) {
   expect(button(label), label).toBeDefined()
   await act(() => button(label)!.click())
+  if (label === 'Créer une transaction' || label === 'Réessayer avec la même intention') {
+    if (!button(label)?.disabled) await waitFor('Confirmer le débit')
+  }
 }
 async function waitFor(text: string) {
   for (let count = 0; count < 60 && !host.textContent?.includes(text); count++) {
@@ -125,9 +143,13 @@ async function enter(amount = 14800) {
     }
   })
 }
+async function confirmDebit(label: string) {
+  await click(label)
+  await click('Confirmer le débit')
+}
 async function lose() {
   await enter()
-  await click('Créer une transaction')
+  await confirmDebit('Créer une transaction')
   await waitFor('Résultat à vérifier')
 }
 
@@ -142,15 +164,16 @@ it('recovers after reload without storing business fields, and accepts an explic
   await click('Nouvelle opération')
   drop = false
   await enter()
-  await click('Créer une transaction')
+  await confirmDebit('Créer une transaction')
   await waitFor('AL-2026')
   expect(new Set(keys).size).toBe(2)
 })
 
 it('uses one key for a double submission, five retries, downtime and a temporary 404', async () => {
   await enter()
+  await click('Créer une transaction')
   await act(() => {
-    const submit = button('Créer une transaction')!
+    const submit = button('Confirmer le débit')!
     submit.click()
     submit.click()
   })
@@ -164,13 +187,13 @@ it('uses one key for a double submission, five retries, downtime and a temporary
   await click('Vérifier le statut')
   await waitFor('introuvable')
   await enter(14801)
-  await click('Réessayer avec la même intention')
+  await confirmDebit('Réessayer avec la même intention')
   await waitFor('données initiales')
   expect(keys).toHaveLength(1)
   for (let i = 0; i < 5; i++) {
     await mount()
     await enter()
-    await click('Réessayer avec la même intention')
+    await confirmDebit('Réessayer avec la même intention')
     await waitFor('Résultat à vérifier')
     await vi.waitFor(() => expect(keys).toHaveLength(i + 2))
   }
@@ -204,7 +227,7 @@ it('will not turn an expired uncertainty into a new submission', async () => {
 it('fails closed on blocked persistence and on a corrupted record', async () => {
   await enter()
   const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('Full') })
-  await click('Créer une transaction')
+  await confirmDebit('Créer une transaction')
   await waitFor('stockage')
   blocked.mockRestore()
   expect(keys).toHaveLength(0)
@@ -221,12 +244,12 @@ it('lets the user correct a definitive first rejection', async () => {
   denied = true
   drop = false
   await enter()
-  await click('Créer une transaction')
+  await confirmDebit('Créer une transaction')
   await waitFor('Montant refusé')
   expect(button('Vérifier le statut')).toBeUndefined()
   denied = false
   await enter(14801)
-  await click('Créer une transaction')
+  await confirmDebit('Créer une transaction')
   await waitFor('AL-2026')
   expect(new Set(keys).size).toBe(2)
 })
@@ -237,7 +260,7 @@ it('does not release the key on a first refusal arriving after a second tab has 
   denied = true
   drop = false
   await enter()
-  await click('Créer une transaction')
+  await confirmDebit('Créer une transaction')
   await vi.waitFor(() => expect(keys).toHaveLength(1))
   const key = Object.keys(localStorage).find(name => name.startsWith('akera.intent.'))!
   const first = JSON.parse(localStorage.getItem(key)!)
@@ -246,4 +269,120 @@ it('does not release the key on a first refusal arriving after a second tab has 
   await act(async () => { release(); await waiting })
   await waitFor('Résultat à vérifier')
   expect(JSON.parse(localStorage.getItem(key)!)).toEqual(next)
+})
+
+async function enterGNF(amount = 82000) {
+  await enter(amount)
+  await act(() => {
+    const input = host.querySelector<HTMLSelectElement>('select')!
+    input.value = 'GNF'
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
+it('AK-05 shows the exact terms, requires consent and submits nothing after a live rate refresh', async () => {
+  await enterGNF()
+  await click('Créer une transaction')
+  const dialog = () => host.querySelector('[role=dialog]')?.textContent?.replace(/\s/g, '')
+  expect(dialog()).toContain('5000FCFA=82000GNF')
+  expect(dialog()).toContain('Débitducompte5000FCFA')
+  expect(keys).toHaveLength(0)
+  await act(async () => {
+    client.setQueryData(exchangeRateKeys.current('Alpha'), quote(80000))
+    await new Promise(resolve => setTimeout(resolve, 15))
+  })
+  expect(button('Confirmer le débit')?.disabled).toBe(true)
+  expect(keys).toHaveLength(0)
+  await click('Revoir la saisie')
+  await click('Créer une transaction')
+  expect(dialog()).toContain('Débitducompte5125FCFA')
+  await click('Confirmer le débit')
+  await waitFor('Résultat à vérifier')
+  expect(approvals).toEqual([{ rate: 80000, partnerAmount: 5125, partnerCurrency: 'FCFA' }])
+})
+
+it('AK-05 handles the first rate conflict, refreshes and asks for explicit confirmation again', async () => {
+  drop = false
+  changed = true
+  await enterGNF()
+  await click('Créer une transaction')
+  await click('Confirmer le débit')
+  await waitFor('Le taux ou le débit a changé')
+  await vi.waitFor(() => expect(button('Créer une transaction')?.disabled).toBe(false))
+  expect(button('Vérifier le statut')).toBeUndefined()
+  expect(keys).toHaveLength(1)
+  changed = false
+  await click('Créer une transaction')
+  expect(keys).toHaveLength(1)
+  await click('Confirmer le débit')
+  await waitFor('AL-2026')
+  expect(approvals).toEqual([
+    { rate: 82000, partnerAmount: 5000, partnerCurrency: 'FCFA' },
+    { rate: 80000, partnerAmount: 5125, partnerCurrency: 'FCFA' },
+  ])
+})
+
+it('AK-05 preserves the original key on a rate conflict after a lost response', async () => {
+  await lose()
+  changed = true
+  await click('Réessayer avec la même intention')
+  await click('Confirmer le débit')
+  await waitFor('Le taux ou le débit a changé')
+  await vi.waitFor(() => expect(button('Réessayer avec la même intention')?.disabled).toBe(false))
+  expect(button('Vérifier le statut')).toBeDefined()
+  changed = false
+  drop = false
+  await click('Réessayer avec la même intention')
+  await click('Confirmer le débit')
+  await waitFor('AL-2026')
+  expect(keys).toHaveLength(3)
+  expect(new Set(keys).size).toBe(1)
+})
+
+it('AK-05 prevents invalid, unpriced and foreign submissions but keeps status lookup possible', async () => {
+  await lose()
+  for (const rate of [null, quote(0), quote(82000, 'Beta'), { ...quote(), partnerCurrency: undefined }]) {
+    await act(async () => {
+      client.setQueryData(exchangeRateKeys.current('Alpha'), rate)
+      await new Promise(resolve => setTimeout(resolve, 15))
+    })
+    expect(button('Réessayer avec la même intention')?.disabled).toBe(true)
+    expect(button('Vérifier le statut')?.disabled).toBe(false)
+  }
+  await click('Vérifier le statut')
+  await waitFor('AL-2026')
+  expect(keys).toHaveLength(1)
+})
+
+it('AK-05 rounds half units up and prevents a debit rounded to zero', async () => {
+  client.setQueryData(exchangeRateKeys.current('Alpha'), quote(82008.32))
+  await enterGNF(1)
+  expect(button('Créer une transaction')?.disabled).toBe(true)
+  expect(button('Confirmer le débit')).toBeUndefined()
+  await enterGNF(128138)
+  await click('Créer une transaction')
+  await click('Confirmer le débit')
+  await waitFor('Résultat à vérifier')
+  expect(approvals).toEqual([{ rate: 82008.32, partnerAmount: 7813, partnerCurrency: 'FCFA' }])
+})
+
+it('AK-05 refreshes the debit while typing before the first confirmation', async () => {
+  await enterGNF(8200)
+  const displayed = () => host.textContent?.replace(/\s/g, '')
+  expect(displayed()).toContain('Débitducompte500FCFA')
+  await act(async () => {
+    client.setQueryData(exchangeRateKeys.current('Alpha'), quote(80000))
+    await new Promise(resolve => setTimeout(resolve, 15))
+  })
+  await enter(82000)
+  expect(displayed()).toContain('Débitducompte5125FCFA')
+  expect(keys).toHaveLength(0)
+  await click('Créer une transaction')
+  const summary = host.querySelector('[role=dialog]')?.textContent?.replace(/\s/g, '')
+  expect(summary).toContain('5000FCFA=80000GNF')
+  expect(summary).toContain('Débitducompte5125FCFA')
+  expect(keys).toHaveLength(0)
+  await click('Confirmer le débit')
+  await waitFor('Résultat à vérifier')
+  expect(approvals).toEqual([{ rate: 80000, partnerAmount: 5125, partnerCurrency: 'FCFA' }])
 })

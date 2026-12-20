@@ -1,0 +1,351 @@
+{
+  "campagnes": {
+    "avant": {
+      "controles": 42,
+      "echecs": [
+        "Clôture autorisée disponible",
+        "Création interdite sans taux",
+        "Conflit 409 sans mouvement",
+        "Journal · les 5 rejeux sont distincts · apres-paiement",
+        "Journal · un seul effet par action · apres-paiement",
+        "Reçu récupéré après F5",
+        "Reçu récupéré après reconnexion et recherche",
+        "Reçu récupéré depuis historique mobile",
+        "Journal · les 5 rejeux sont distincts · apres-contrepassation",
+        "Journal · un seul effet par action · apres-contrepassation"
+      ],
+      "reussis": 32,
+      "appels": 71,
+      "captures": 11,
+      "chrome": "159.0.8154.112",
+      "mongo": "7.0.26",
+      "node": "v24.14.1"
+    },
+    "apres": {
+      "controles": 61,
+      "echecs": [],
+      "reussis": 61,
+      "appels": 93,
+      "captures": 20,
+      "chrome": "159.0.8154.112",
+      "mongo": "7.0.26",
+      "node": "v24.14.1"
+    },
+    "partenaires-avant": {
+      "controles": 22,
+      "echecs": [
+        "Deux références publiques distinctes dans le sélecteur",
+        "Premier homonyme rappelé avant validation",
+        "Second homonyme rappelé avant validation",
+        "Nom long et référence sans débordement mobile",
+        "Référence du second visible à la confirmation",
+        "Référence préservée dans les retraits",
+        "Liste classique des homonymes",
+        "Référence à la recherche par code",
+        "Référence à la dernière décision avant paiement",
+        "Fiche mobile sans courriel ni identifiant technique"
+      ],
+      "reussis": 12,
+      "appels": 48,
+      "captures": 10,
+      "chrome": "159.0.8154.112",
+      "mongo": "7.0.26",
+      "node": "v24.14.1"
+    },
+    "partenaires-apres": {
+      "controles": 26,
+      "echecs": [],
+      "reussis": 26,
+      "appels": 49,
+      "captures": 11,
+      "chrome": "159.0.8154.112",
+      "mongo": "7.0.26",
+      "node": "v24.14.1"
+    },
+    "regression-R07": {
+      "controles": 35,
+      "echecs": [],
+      "reussis": 35,
+      "appels": 75,
+      "captures": 33,
+      "chrome": "159.0.8154.112",
+      "mongo": "7.0.26",
+      "node": "v24.14.1"
+    },
+    "regression-R08": {
+      "controles": 151,
+      "echecs": [],
+      "reussis": 151,
+      "appels": 429,
+      "captures": 61,
+      "chrome": "159.0.8154.112",
+      "mongo": "7.0.26",
+      "node": "v24.14.1"
+    }
+  },
+  "rapprochement": {
+    "avant": {
+      "transaction": {
+        "company": "Alpha Démo",
+        "code": "QA-261220-19C8",
+        "status": "pending",
+        "beneficiary": "Mina Test",
+        "key": "e7619a776ebc74f8bf33cbb8",
+        "amount": 82000,
+        "currency": "GNF",
+        "partnerDebit": 5125,
+        "companyAmount": 5125,
+        "rate": 80000
+      },
+      "recu": {
+        "company": "Alpha Démo",
+        "code": "QA-261220-19C8",
+        "number": "RCPT-E2338F-000001",
+        "sha256": "b101776063be60c39cb26051a0d9dfe11f27ad81a506bfc7ec78e8c81a352e43"
+      },
+      "soldeInitial": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2500000
+      },
+      "soldeApresChangement": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2494875
+      },
+      "soldeApresAccord": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2494875
+      },
+      "soldesApresPaiement": {
+        "alpha": 49994875,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2494875
+      },
+      "soldesApresContrepassation": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2500000
+      },
+      "rejeux": 5,
+      "journal": {
+        "observed": {
+          "recorded": 0,
+          "replay": 0,
+          "rejected": 0,
+          "unknown": 0,
+          "attempt": 0,
+          "legacy": 0
+        },
+        "events": [
+          [
+            "TRANSACTION_CREATE",
+            null,
+            "QA-261220-19C8",
+            null
+          ],
+          [
+            "TRANSACTION_CREATE",
+            null,
+            "QA-261220-19C8",
+            null
+          ],
+          [
+            "TRANSACTION_CREATE",
+            null,
+            "QA-261220-19C8",
+            null
+          ],
+          [
+            "TRANSACTION_CREATE",
+            null,
+            "QA-261220-19C8",
+            null
+          ],
+          [
+            "TRANSACTION_CREATE",
+            null,
+            "QA-261220-19C8",
+            null
+          ],
+          [
+            "TRANSACTION_CREATE",
+            null,
+            "QA-261220-19C8",
+            null
+          ],
+          [
+            "TRANSACTION_PAY",
+            null,
+            "QA-261220-19C8",
+            null
+          ],
+          [
+            "TRANSACTION_REVERSE",
+            null,
+            "QA-261220-19C8",
+            null
+          ]
+        ]
+      },
+      "lecturesPDF": 1,
+      "verificationQR": [
+        {
+          "status": 200,
+          "valid": true
+        },
+        {
+          "status": 404,
+          "valid": false
+        }
+      ]
+    },
+    "apres": {
+      "transaction": {
+        "company": "Alpha Démo",
+        "code": "QA-261220-23A8",
+        "status": "pending",
+        "beneficiary": "Mina Test",
+        "key": "555430196396d809fe8f3e41",
+        "amount": 82000,
+        "currency": "GNF",
+        "partnerDebit": 5125,
+        "companyAmount": 5125,
+        "rate": 80000
+      },
+      "recu": {
+        "company": "Alpha Démo",
+        "code": "QA-261220-23A8",
+        "number": "RCPT-357292-000001",
+        "sha256": "f4e1a6e6cb4220325dd3fabc8867c892a771f6a163326f470bf4dd6e5c61c5ea"
+      },
+      "soldeInitial": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2500000
+      },
+      "soldeApresChangement": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2500000
+      },
+      "soldeApresAccord": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2494875
+      },
+      "soldesApresPaiement": {
+        "alpha": 49994875,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2494875
+      },
+      "soldesApresContrepassation": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2500000
+      },
+      "rejeux": 5,
+      "journal": {
+        "observed": {
+          "recorded": 3,
+          "replay": 5,
+          "rejected": 0,
+          "unknown": 0,
+          "attempt": 0,
+          "legacy": 0
+        },
+        "events": [
+          [
+            "TRANSACTION_CREATE",
+            "recorded",
+            "QA-261220-23A8",
+            2
+          ],
+          [
+            "TRANSACTION_CREATE",
+            "replay",
+            "QA-261220-23A8",
+            null
+          ],
+          [
+            "TRANSACTION_CREATE",
+            "replay",
+            "QA-261220-23A8",
+            null
+          ],
+          [
+            "TRANSACTION_CREATE",
+            "replay",
+            "QA-261220-23A8",
+            null
+          ],
+          [
+            "TRANSACTION_CREATE",
+            "replay",
+            "QA-261220-23A8",
+            null
+          ],
+          [
+            "TRANSACTION_CREATE",
+            "replay",
+            "QA-261220-23A8",
+            null
+          ],
+          [
+            "TRANSACTION_PAY",
+            "recorded",
+            "QA-261220-23A8",
+            4
+          ],
+          [
+            "TRANSACTION_REVERSE",
+            "recorded",
+            "QA-261220-23A8",
+            6
+          ]
+        ]
+      },
+      "lecturesPDF": 4,
+      "verificationQR": [
+        {
+          "status": 200,
+          "valid": true
+        },
+        {
+          "status": 404,
+          "valid": false
+        }
+      ]
+    },
+    "partenaires": {
+      "retrait": [
+        "CDL-261220-0BBE352D883AF0CD",
+        "QAother",
+        "pending",
+        20000,
+        "FCFA"
+      ],
+      "soldes": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "QApartner": 2495000,
+        "QAcorresp": 0,
+        "QAother": 2495000,
+        "QBpartner": 2500000,
+        "QBcorresp": 0,
+        "QBother": 2500000
+      }
+    }
+  }
+}

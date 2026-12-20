@@ -132,6 +132,6 @@ export function definiteRefusal(error: unknown) {
     ['COMPANY_OPERATION_OFFLINE', 'COMPANY_CONTEXT_CHANGED'].includes(error.errorCode ?? '') ||
     [400, 403, 422].includes(error.statusCode) ||
     ['INVALID_PIN', 'PIN_NOT_CONFIGURED', 'INSUFFICIENT_COMPANY_BALANCE',
-      'INSUFFICIENT_BALANCE', 'EXCHANGE_RATE_NOT_CONFIGURED'].includes(error.errorCode ?? '')
+      'INSUFFICIENT_BALANCE', 'EXCHANGE_RATE_NOT_CONFIGURED', 'FINANCIAL_TERMS_CHANGED'].includes(error.errorCode ?? '')
   )
 }

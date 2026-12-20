@@ -1,4 +1,4 @@
-import type { AuditTimelineEvent, AuditTimelineFilters } from './types.ts'
+import type { AuditOutcome, AuditTimelineEvent, AuditTimelineFilters } from './types.ts'
 
 export const AUDIT_ACTION_OPTIONS = [
   'TRANSACTION_CREATE',
@@ -31,6 +31,7 @@ export const AUDIT_ACTION_OPTIONS = [
 
 export const AUDIT_COLLECTION_OPTIONS = [
   'Transaction',
+  'FinancialIntentClosure',
   'CompanyCashMovement',
   'AccountOperation',
   'CorrespondentCollection',
@@ -54,6 +55,7 @@ const AMOUNT_CURRENCY_PAIRS: Array<[amountKey: string, currencyKey: string]> = [
   ['amount', 'currency'],
   ['companyAmount', 'companyCurrency'],
   ['inputAmount', 'inputCurrency'],
+  ['partnerAmount', 'partnerCurrency'],
   ['expectedAmount', 'currency'],
   ['actualAmount', 'currency'],
   ['difference', 'currency'],
@@ -61,6 +63,7 @@ const AMOUNT_CURRENCY_PAIRS: Array<[amountKey: string, currencyKey: string]> = [
 
 const INTERNAL_REFERENCE_KEYS = new Set([
   'accountoperation',
+  'receiptid',
   'correspondentmembership',
   'paidby',
   'paidbymembership',
@@ -118,6 +121,7 @@ const actionLabels = {
 } satisfies Record<(typeof AUDIT_ACTION_OPTIONS)[number], string>
 
 const fieldLabels = new Map([
+  ['FinancialIntentClosure', 'Clôture de tentative'],
   ['CompanyCashMovement', 'Mouvement de caisse'],
   ['AccountOperation', 'Mouvement de compte'],
   ['CorrespondentCollection', 'Transaction de correspondant'],
@@ -131,6 +135,7 @@ const fieldLabels = new Map([
   ['amount', 'Montant'],
   ['companyAmount', 'Montant de l’entreprise'],
   ['inputAmount', 'Montant saisi'],
+  ['partnerAmount', 'Débit partenaire'],
   ['reason', 'Motif'],
   ['receiptNumber', 'Numéro de reçu'],
   ['currency', 'Devise'],
@@ -145,14 +150,64 @@ export function getAuditActionLabel(action: string, fallback?: string): string {
     : fallback ?? sentenceCase(action)
 }
 
+const operations = new Map([
+  ['TRANSACTION_CREATE', 'Création de transaction'],
+  ['TRANSACTION_PAY', 'Paiement'],
+  ['TRANSACTION_CANCEL', 'Annulation'],
+  ['TRANSACTION_REVERSE', 'Contrepassation'],
+  ['COMPANY_CASH_DEPOSIT', 'Dépôt en caisse'],
+  ['ACCOUNT_OPERATION_COLLECTION_DEPOSIT', 'Dépôt de collecte'],
+  ['ACCOUNT_OPERATION_CONFIRM', 'Confirmation du mouvement'],
+  ['CORRESPONDENT_COLLECTION_CREATE', 'Collecte'],
+  ['CORRESPONDENT_COLLECTION_CONFIRM', 'Confirmation de collecte'],
+  ['CORRESPONDENT_COLLECTION_PAY', 'Paiement de collecte'],
+  ['CORRESPONDENT_COLLECTION_CANCEL', 'Annulation de collecte'],
+  ['CORRESPONDENT_DELIVERY_CONFIRM', 'Confirmation de retrait'],
+  ['REMOTE_AGENT_AGENT_DEPOSIT', 'Dépôt auprès d’un agent'],
+  ['REMOTE_AGENT_PAYOUT_PAY', 'Paiement par agent'],
+])
+
+const posted = new Map([
+  ['TRANSACTION_CREATE', 'Opération enregistrée'],
+  ['TRANSACTION_PAY', 'Paiement enregistré'],
+  ['TRANSACTION_CANCEL', 'Annulation enregistrée'],
+  ['TRANSACTION_REVERSE', 'Contrepassation enregistrée'],
+])
+
+export const outcomes: Record<AuditOutcome, string> = {
+  attempt: 'Tentative',
+  recorded: 'Opérations enregistrées',
+  replay: 'Rejeu sans nouvel effet financier',
+  rejected: 'Refus',
+  unknown: 'Résultat à vérifier',
+  legacy: 'Effet non documenté',
+}
+
+export function eventOutcome(log: AuditTimelineEvent) {
+  if (log.collectionName !== 'Transaction' && !log.outcome) return
+  if (log.outcome === 'recorded' && !log.entries?.length) return 'unknown'
+  return log.outcome ?? 'legacy'
+}
+
+export function eventTitle(log: AuditTimelineEvent) {
+  if (log.collectionName === 'FinancialIntentClosure') return 'Tentative clôturée sans mouvement'
+  const outcome = eventOutcome(log)
+  if (!outcome) return getAuditActionLabel(log.action, log.actionLabel)
+  const operation = operations.get(log.action) ?? 'Transaction'
+  if (outcome === 'recorded') return posted.get(log.action) ?? 'Opération enregistrée'
+  return outcomes[outcome] + ' · ' + operation
+}
+
 export function getTimelineReference(log: AuditTimelineEvent): string {
+  if (log.collectionName === 'FinancialIntentClosure') return 'Sans mouvement'
+  if (log.collectionName === 'Transaction') return log.targetCode || 'Sans référence'
   return log.targetCode || log.targetId || 'Sans référence'
 }
 
 export function formatTimelineDate(value: string): string {
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('fr-FR', {
     dateStyle: 'medium',
-    timeStyle: 'short',
+    timeStyle: 'medium',
   }).format(new Date(value))
 }
 
@@ -349,7 +404,7 @@ function formatAmount(value: unknown, currency: unknown): string {
 }
 
 function formatNumber(value: number): string {
-  return new Intl.NumberFormat('en-US').format(value)
+  return new Intl.NumberFormat('fr-FR').format(value)
 }
 
 function getSerializedObjectIdHex(value: Record<string, unknown>): string | null {

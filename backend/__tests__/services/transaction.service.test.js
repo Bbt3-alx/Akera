@@ -287,7 +287,8 @@ describe("transaction service helpers", () => {
         jest.spyOn(Company, "findById")
           .mockReturnValue(createSessionQuery({ baseCurrency: "FCFA", code: "QA" }));
         jest.spyOn(CompanyExchangeRate, "findOne")
-          .mockReturnValue(createSessionQuery({ rate: 85000 }));
+          .mockReturnValue(createSessionQuery({ rate: 85000, from: "FCFA", to: "GNF" }));
+        jest.spyOn(CompanyExchangeRate, "updateOne").mockResolvedValue({ modifiedCount: 1 });
         const insert = jest.spyOn(Transaction, "create").mockRejectedValue(collision);
         const result = createTransactionService(createServiceInput(ids));
 
@@ -365,7 +366,8 @@ describe("transaction service helpers", () => {
       );
       jest
         .spyOn(CompanyExchangeRate, "findOne")
-        .mockReturnValue(createSessionQuery({ rate: 1 }));
+        .mockReturnValue(createSessionQuery({ rate: 85000, from: "FCFA", to: "GNF" }));
+      jest.spyOn(CompanyExchangeRate, "updateOne").mockResolvedValue({ modifiedCount: 1 });
       jest
         .spyOn(Transaction, "create")
         .mockResolvedValue([createTransaction(ids)]);
@@ -424,7 +426,8 @@ describe("transaction service helpers", () => {
       );
       jest
         .spyOn(CompanyExchangeRate, "findOne")
-        .mockReturnValue(createSessionQuery({ rate: 1 }));
+        .mockReturnValue(createSessionQuery({ rate: 85000, from: "FCFA", to: "GNF" }));
+      jest.spyOn(CompanyExchangeRate, "updateOne").mockResolvedValue({ modifiedCount: 1 });
       const transactionCreate = jest
         .spyOn(Transaction, "create")
         .mockResolvedValue([createdTransaction]);
@@ -1043,6 +1046,7 @@ function createServiceInput({ companyId, membershipId, userId }) {
     payload: {
       inputAmount: 1000,
       inputCurrency: "FCFA",
+      approval: { rate: 85000, partnerAmount: 1000, partnerCurrency: "FCFA" },
       beneficiaryName: "Awa Diallo",
       idempotencyKey: "idem-1",
     },

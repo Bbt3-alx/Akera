@@ -70,11 +70,11 @@ describe('audit timeline view model', () => {
 
     expect(getMetadataChips(log)).toEqual([
       'Statut: Effectuée',
-      'Montant: 25,000 FCFA',
+      'Montant: 25\u202f000 FCFA',
       'Motif: cash pickup',
     ])
     expect(getDetailEntries(log.details)).toEqual([
-      ['Montant', '25,000 FCFA'],
+      ['Montant', '25\u202f000 FCFA'],
       ['Nested', 'Statut: Payé, Numéro de reçu: RCT-001'],
       ['Motif', 'cash pickup'],
       ['Statut', 'Effectuée'],

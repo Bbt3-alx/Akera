@@ -124,7 +124,9 @@ export function useTransactionAction(transaction: Transaction) {
     onSuccess: async result => {
       // Discard a pending detail read before installing the confirmed status.
       await queryClient.cancelQueries({ queryKey: mutationKey })
-      queryClient.setQueryData(mutationKey, result.transaction)
+      queryClient.setQueryData(mutationKey, result.receipt
+        ? { ...result.transaction, receipt: result.receipt }
+        : result.transaction)
       await Promise.all([
         invalidateTransactionLists(queryClient, company),
         invalidateCompanyDashboard(queryClient, company),

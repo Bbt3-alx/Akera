@@ -1,14 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
-import { useForm, type UseFormRegisterReturn } from 'react-hook-form'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { exchangeAmount, isValidRate } from '../../../../../shared/exchange.js'
+import { slotFor, useSnapshot } from '../../../shared/financial/intentStore.ts'
+import { useForm, useWatch, type UseFormRegisterReturn } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { z } from 'zod'
 
 import { formatExchangeRate } from '../../exchangeRates/formatExchangeRate.ts'
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
-import { useCurrentExchangeRate } from '../../exchangeRates/hooks.ts'
+import { exchangeRateKeys, useCurrentExchangeRate } from '../../exchangeRates/hooks.ts'
 import type { CompanyExchangeRate } from '../../exchangeRates/types.ts'
 import { AppApiError } from '../../../shared/api/types.ts'
 import { FinancialIntentNotice } from '../../../shared/financial/FinancialIntentNotice.tsx'
@@ -17,6 +19,7 @@ import { invalidateCompanyDashboard } from '../../dashboard/hooks.ts'
 import { transactionKeys, useCreateTransaction } from '../hooks.ts'
 import type {
   CreateTransactionPayload,
+  DebitApproval,
   Transaction,
   TransactionCurrency,
 } from '../types.ts'
@@ -40,7 +43,13 @@ const createTransactionSchema = z.object({
 })
 
 type CreateTransactionFormValues = z.infer<typeof createTransactionSchema>
-type CreateTransactionRequest = Omit<CreateTransactionPayload, 'idempotencyKey'>
+type CreateTransactionRequest = Omit<CreateTransactionPayload, 'idempotencyKey' | 'approval'>
+type Review = {
+  payload: CreateTransactionRequest
+  approval: DebitApproval
+  scope: string
+  snapshot: string | null
+}
 const DEFAULT_FORM_VALUES = {
   inputCurrency: 'FCFA' as TransactionCurrency,
   beneficiaryName: '',
@@ -62,6 +71,16 @@ export function CreateTransactionPage() {
     activeMembership?.role === 'partner' && activeMembership.status === 'active'
   const exchangeRateQuery = useCurrentExchangeRate(canCreateTransaction)
   const currentExchangeRate = exchangeRateQuery.data ?? null
+  const [review, setReview] = useState<Review>()
+  const scope = slotFor({
+    company: activeCompanyId ?? '', user: meQuery.data?.user.id ?? '', kind: 'transaction',
+  })
+  const snapshot = useSnapshot(scope)
+  const rate = currentExchangeRate?.rate
+  const currency = currentExchangeRate?.partnerCurrency
+  const validRate = !!currentExchangeRate && currentExchangeRate.company === activeCompanyId &&
+    currentExchangeRate.from === 'FCFA' && currentExchangeRate.to === 'GNF' &&
+    isValidRate(rate) && (currency === 'FCFA' || currency === 'GNF')
   const isCheckingAccess = Boolean(activeCompanyId) && meQuery.isLoading
   const isCheckingExchangeRate =
     canCreateTransaction && exchangeRateQuery.isLoading
@@ -72,6 +91,7 @@ export function CreateTransactionPage() {
     currentExchangeRate === null
   const {
     formState: { errors, isSubmitting },
+    control,
     handleSubmit,
     register,
     reset,
@@ -82,6 +102,7 @@ export function CreateTransactionPage() {
   const intent = useFinancialIntent<Transaction>('transaction', {
     reference: value => value.transactionCode,
     onConfirmed: (_, source) => {
+      setReview(undefined)
       reset(DEFAULT_FORM_VALUES)
       if (source === 'verify' && activeCompanyId) {
         void queryClient.invalidateQueries({ queryKey: transactionKeys.lists(activeCompanyId) })
@@ -90,15 +111,39 @@ export function CreateTransactionPage() {
     },
   })
   const isPending = isSubmitting || intent.busy
-  const isSubmitDisabled = isPending || intent.blocked || isCheckingExchangeRate || isExchangeRateMissing
+  const unavailable = !validRate || exchangeRateQuery.isError || isCheckingExchangeRate
+  const isSubmitDisabled = isPending || intent.blocked || unavailable || exchangeRateQuery.isFetching
+  const [amount, from] = useWatch({ control, name: ['inputAmount', 'inputCurrency'] })
+  const estimate = validRate && !unavailable ? debit(amount, from, currency, rate) : null
+  const changed = createTransactionMutation.error instanceof AppApiError &&
+    createTransactionMutation.error.errorCode === 'FINANCIAL_TERMS_CHANGED'
 
-  const onSubmit = handleSubmit(async (values) => {
-    if (isSubmitDisabled || !canCreateTransaction) return
+  const onSubmit = handleSubmit(values => {
+    if (review?.scope === scope || isSubmitDisabled || !canCreateTransaction || !validRate) return
     const payload = toCreateTransactionRequest(values)
-    await intent.submit(payload, idempotencyKey =>
-      createTransactionMutation.mutateAsync({ ...payload, idempotencyKey }),
-    )
+    const approval = debit(payload.inputAmount, payload.inputCurrency, currency, rate)
+    if (approval) setReview({ payload, approval, scope, snapshot })
   })
+
+  // Freeze the values the partner has read. Never silently reprice an open confirmation.
+  const stale = review && (unavailable || review.scope !== scope || review.snapshot !== snapshot ||
+    review.approval.rate !== rate || review.approval.partnerCurrency !== currency)
+  async function confirm() {
+    if (!review || isSubmitDisabled || stale || !canCreateTransaction) return
+    setReview(undefined)
+    const { payload, approval } = review
+    await intent.submit(payload, async idempotencyKey => {
+      try {
+        return await createTransactionMutation.mutateAsync({ ...payload, approval, idempotencyKey })
+      } catch (error) {
+        if (error instanceof AppApiError &&
+            ['FINANCIAL_TERMS_CHANGED', 'INVALID_RATE', 'EXCHANGE_RATE_NOT_CONFIGURED'].includes(error.errorCode ?? '')) {
+          void queryClient.invalidateQueries({ queryKey: exchangeRateKeys.current(activeCompanyId) })
+        }
+        throw error
+      }
+    })
+  }
 
   return (
     <section className="space-y-6">
@@ -142,8 +187,8 @@ export function CreateTransactionPage() {
       {!isCheckingAccess && !meQuery.isError && canCreateTransaction ? (
         <>
           <ExchangeRateCard
-            exchangeRate={currentExchangeRate}
-            isError={exchangeRateQuery.isError}
+            exchangeRate={validRate ? currentExchangeRate : null}
+            isError={exchangeRateQuery.isError || (!!currentExchangeRate && !validRate)}
             isFetching={exchangeRateQuery.isFetching}
             isLoading={exchangeRateQuery.isLoading}
             onRefresh={() => void exchangeRateQuery.refetch()}
@@ -153,6 +198,11 @@ export function CreateTransactionPage() {
             intent={intent}
             rejectionMessage={getErrorMessage(createTransactionMutation.error)}
           />
+          {changed && intent.unresolved && (
+            <p role="alert" className="font-medium text-amber-900">
+              Le taux ou le débit a changé. Vérifiez l’envoi précédent avant toute nouvelle confirmation.
+            </p>
+          )}
           {intent.result ? (
             <Link
               className="inline-flex min-h-10 items-center rounded bg-emerald-700 px-3 text-sm font-medium text-white"
@@ -161,91 +211,178 @@ export function CreateTransactionPage() {
               Voir les détails
             </Link>
           ) : (
-            <form
-              className="max-w-2xl rounded border border-slate-200 bg-white p-4 shadow-sm"
-              onSubmit={onSubmit}
-            >
-              <div className="space-y-4">
-                <FormField
-                  error={errors.inputAmount?.message}
-                  label="Montant saisi"
-                  registration={register('inputAmount', {
-                    setValueAs: toOptionalNumber,
-                  })}
-                  type="number"
+            <>
+              {review && review.scope === scope && (
+                <ConfirmDebit
+                  review={review}
+                  company={activeMembership?.companyName ?? ''}
+                  uncertain={intent.unresolved}
+                  stale={!!stale}
+                  disabled={isSubmitDisabled}
+                  dismiss={() => setReview(undefined)}
+                  confirm={() => void confirm()}
                 />
-
-                <div>
-                  <label
-                    className="block text-sm font-medium text-slate-700"
-                    htmlFor="inputCurrency"
-                  >
-                    Devise de saisie
-                  </label>
-                  <select
-                    className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
-                    id="inputCurrency"
-                    {...register('inputCurrency')}
-                  >
-                    {CURRENCIES.map((currency) => (
-                      <option key={currency} value={currency}>
-                        {currency}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.inputCurrency ? (
-                    <p className="mt-1 text-sm text-red-600">
-                      {errors.inputCurrency.message}
-                    </p>
-                  ) : null}
-                </div>
-
-                <FormField
-                  error={errors.beneficiaryName?.message}
-                  label="Nom du bénéficiaire"
-                  registration={register('beneficiaryName')}
-                />
-
-                <div>
-                  <label
-                    className="block text-sm font-medium text-slate-700"
-                    htmlFor="description"
-                  >
-                    Description
-                  </label>
-                  <textarea
-                    className="mt-1 min-h-24 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
-                    id="description"
-                    maxLength={255}
-                    {...register('description')}
-                  />
-                  {errors.description ? (
-                    <p className="mt-1 text-sm text-red-600">
-                      {errors.description.message}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-
-              {isExchangeRateMissing ? (
-                <p className="mt-4 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                  {EXCHANGE_RATE_NOT_CONFIGURED_MESSAGE}
-                </p>
-              ) : null}
-
-              <button
-                className="mt-6 h-10 rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={isSubmitDisabled}
-                type="submit"
+              )}
+              <form
+                hidden={review?.scope === scope}
+                className="max-w-2xl rounded border border-slate-200 bg-white p-4 shadow-sm"
+                onSubmit={onSubmit}
               >
-                {isPending ? 'Création…' : intent.unresolved
-                  ? 'Réessayer avec la même intention' : 'Créer une transaction'}
-              </button>
-            </form>
+                <div className="space-y-4">
+                  <FormField
+                    error={errors.inputAmount?.message}
+                    label="Montant saisi"
+                    registration={register('inputAmount', {
+                      setValueAs: toOptionalNumber,
+                    })}
+                    type="number"
+                  />
+
+                  <div>
+                    <label
+                      className="block text-sm font-medium text-slate-700"
+                      htmlFor="inputCurrency"
+                    >
+                      Devise de saisie
+                    </label>
+                    <select
+                      className="mt-1 h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
+                      id="inputCurrency"
+                      {...register('inputCurrency')}
+                    >
+                      {CURRENCIES.map((currency) => (
+                        <option key={currency} value={currency}>
+                          {currency}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.inputCurrency ? (
+                      <p className="mt-1 text-sm text-red-600">
+                        {errors.inputCurrency.message}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <FormField
+                    error={errors.beneficiaryName?.message}
+                    label="Nom du bénéficiaire"
+                    registration={register('beneficiaryName')}
+                  />
+
+                  <div>
+                    <label
+                      className="block text-sm font-medium text-slate-700"
+                      htmlFor="description"
+                    >
+                      Description
+                    </label>
+                    <textarea
+                      className="mt-1 min-h-24 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
+                      id="description"
+                      maxLength={255}
+                      {...register('description')}
+                    />
+                    {errors.description ? (
+                      <p className="mt-1 text-sm text-red-600">
+                        {errors.description.message}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                {estimate && (
+                  <p role="status" className="mt-4 rounded bg-slate-50 px-3 py-3 text-sm">
+                    Débit du compte <strong>{money(estimate.partnerAmount, estimate.partnerCurrency)}</strong>
+                  </p>
+                )}
+                {amount > 0 && !unavailable && !estimate && (
+                  <p role="alert" className="mt-4 text-sm text-red-800">
+                    Montant hors limites ou arrondi à zéro. Vérifiez le montant saisi.
+                  </p>
+                )}
+                {isExchangeRateMissing ? (
+                  <p className="mt-4 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    {EXCHANGE_RATE_NOT_CONFIGURED_MESSAGE}
+                  </p>
+                ) : null}
+
+                <button
+                  className="mt-6 h-10 rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={isSubmitDisabled || (amount > 0 && !estimate)}
+                  type="submit"
+                >
+                  {isPending ? 'Création…' : intent.unresolved
+                    ? 'Réessayer avec la même intention' : 'Créer une transaction'}
+                </button>
+              </form>
+            </>
           )}
         </>
       ) : null}
     </section>
+  )
+}
+
+function debit(amount: number, from: TransactionCurrency, partnerCurrency: TransactionCurrency, rate: number): DebitApproval | null {
+  if (!Number.isFinite(amount) || amount <= 0 || amount > Number.MAX_SAFE_INTEGER) return null
+  const partnerAmount = from === partnerCurrency ? amount : exchangeAmount(amount, from, rate, 'half-up')
+  return partnerAmount === null ? null : { rate, partnerCurrency, partnerAmount }
+}
+
+function money(amount: number, currency: TransactionCurrency) {
+  return new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: 17 }).format(amount) + ' ' + currency
+}
+
+function ConfirmDebit({ review, company, uncertain, stale, disabled, dismiss, confirm }: {
+  review: Review
+  company: string
+  uncertain: boolean
+  stale: boolean
+  disabled: boolean
+  dismiss: () => void
+  confirm: () => void
+}) {
+  const { payload, approval } = review
+  const title = useRef<HTMLHeadingElement>(null)
+  const titleId = useId()
+  useLayoutEffect(() => { title.current?.focus() }, [])
+  return (
+    <div role="dialog" aria-labelledby={titleId} onKeyDown={event => {
+      if (event.key === 'Escape') dismiss()
+    }} className="max-w-2xl space-y-4 rounded border border-slate-300 bg-white p-4 shadow-sm">
+      <h2 ref={title} tabIndex={-1} id={titleId} className="text-lg font-semibold text-slate-950">
+        Confirmer la transaction
+      </h2>
+      <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+        <div><dt className="text-slate-600">Entreprise</dt><dd className="break-words font-medium">{company}</dd></div>
+        <div><dt className="text-slate-600">Bénéficiaire</dt><dd className="break-words font-medium">{payload.beneficiaryName}</dd></div>
+        <div><dt className="text-slate-600">Montant saisi</dt><dd>{money(payload.inputAmount, payload.inputCurrency)}</dd></div>
+        <div><dt className="text-slate-600">Taux présenté</dt><dd>5 000 FCFA = {money(approval.rate, 'GNF')}</dd></div>
+        <div className="rounded bg-slate-50 px-3 py-3 sm:col-span-2">
+          <dt className="text-slate-600">Débit du compte</dt>
+          <dd className="text-xl font-semibold">{money(approval.partnerAmount, approval.partnerCurrency)}</dd>
+        </div>
+      </dl>
+      {uncertain && (
+        <p className="text-sm text-amber-900">
+          Si l’envoi précédent a été enregistré, vous retrouverez son montant et son taux d’origine, sans nouveau débit.
+        </p>
+      )}
+      {stale && (
+        <p role="alert" className="text-sm text-amber-900">
+          Les conditions ont changé ou sont indisponibles. Revoyez votre saisie avant de confirmer.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="min-h-11 rounded border border-slate-300 px-4 font-medium" onClick={dismiss}>
+          Revoir la saisie
+        </button>
+        <button type="button" disabled={disabled || stale} onClick={confirm}
+          className="min-h-11 rounded bg-slate-950 px-4 font-medium text-white disabled:opacity-60">
+          Confirmer le débit
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -397,6 +534,13 @@ function getErrorMessage(error: unknown): string | null {
     error.errorCode === 'EXCHANGE_RATE_NOT_CONFIGURED'
   ) {
     return EXCHANGE_RATE_NOT_CONFIGURED_MESSAGE
+  }
+
+  if (error instanceof AppApiError && error.errorCode === 'FINANCIAL_TERMS_CHANGED') {
+    return 'Le taux ou le débit a changé. Aucun débit effectué. Vérifiez le nouveau montant et confirmez à nouveau.'
+  }
+  if (error instanceof AppApiError && error.errorCode === 'INVALID_RATE') {
+    return 'Taux invalide. Aucun débit effectué.'
   }
 
   if (error instanceof Error) {

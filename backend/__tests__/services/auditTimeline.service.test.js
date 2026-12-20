@@ -72,6 +72,20 @@ describe("audit timeline service", () => {
     });
   });
 
+  it("qualifies unverified financial traces without treating security events as transfers", async () => {
+    const rows = [
+      { collectionName: "CompanyCashMovement", action: "COMPANY_CASH_DEPOSIT" },
+      { collectionName: "User", action: "SECURITY_TRANSACTION_PIN_SETUP" },
+    ];
+    const query = createAuditLogListQuery(rows);
+    jest.spyOn(AuditLog, "find").mockReturnValue(query);
+    jest.spyOn(AuditLog, "countDocuments").mockResolvedValue(2);
+    const result = await listAuditTimelineLogs({ companyId: new mongoose.Types.ObjectId() });
+    expect(result.logs[0].outcome).toBe("legacy");
+    expect(result.logs[1].outcome).toBeUndefined();
+    expect(rows[0].outcome).toBeUndefined();
+  });
+
   it("caps list limits and counts security events for visible filters", async () => {
     const companyId = new mongoose.Types.ObjectId();
     const query = createAuditLogListQuery([]);

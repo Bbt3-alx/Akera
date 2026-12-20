@@ -12,6 +12,7 @@ export type CorrespondentWithdrawalStatus =
   | 'canceled'
 
 export type CorrespondentSummary = {
+  partnerReference?: string | null
   membershipId: string
   name: string | null
   email: string | null
@@ -52,6 +53,7 @@ export type CorrespondentTransaction = RateSnapshot & {
   beneficiaryPhone?: string | null
   status: CorrespondentTransactionStatus
   correspondentMembership: string
+  partnerReference?: string | null
   correspondentName?: string | null
   correspondentEmail?: string | null
   note?: string | null
@@ -83,6 +85,7 @@ export type CorrespondentWithdrawal = RateSnapshot & {
   beneficiaryPhone?: string | null
   status: CorrespondentWithdrawalStatus
   correspondentMembership: string
+  partnerReference?: string | null
   correspondentName?: string | null
   correspondentEmail?: string | null
   note?: string | null

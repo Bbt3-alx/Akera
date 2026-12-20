@@ -1,3 +1,4 @@
+import { partnerReference } from "../utils/partnerReference.js";
 import { getConfirmationVersion } from "../utils/confirmationVersion.js";
 
 export function serializeCorrespondentDelivery(delivery) {
@@ -30,6 +31,7 @@ export function serializeCorrespondentDelivery(delivery) {
     counterCurrency: delivery.counterCurrency,
     rateNote: delivery.rateNote,
     correspondentMembership: serializeId(correspondentMembership),
+    partnerReference: partnerReference(serializeId(correspondentMembership)),
     correspondentName: resolveUserName(correspondentUser),
     correspondentEmail: correspondentUser?.email,
     createdBy: serializeId(createdByUser),

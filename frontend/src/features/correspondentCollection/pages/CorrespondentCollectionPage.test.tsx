@@ -445,6 +445,63 @@ describe('CorrespondentCollectionPage', () => {
     expect(html).not.toContain('Le montant doit être un nombre entier FCFA/GNF.')
   })
 
+  it('distinguishes equal-name equal-balance accounts and keeps full names private when absent', () => {
+    const a = 'PT-1234-5678-0001-0001'
+    const b = 'PT-1234-5678-0001-0002'
+    const c = 'PT-1234-5678-0001-0003'
+    const name = 'Élise ' + 'Konaté'.repeat(20)
+    mocks.useMe.mockReturnValue({ data: { memberships: [createMembership('manager')] } })
+    mocks.useCorrespondents.mockReturnValue({ data: [
+      createCorrespondent({ name, partnerReference: a }),
+      createCorrespondent({ name, membershipId: '2', partnerReference: b }),
+      createCorrespondent({ name: 'kalil@example.com', membershipId: '3', partnerReference: c }),
+    ] })
+    const html = renderPage('/app/correspondent-collections?tab=create-withdrawal')
+    expect(html).toContain('Rechercher un correspondant')
+    for (const ref of [a, b, c]) expect(html).toContain(ref)
+    expect(html).toContain(name)
+    expect(html).not.toContain('kalil@example.com')
+  })
+
+  it('does not silently substitute another sole active partner after data refresh', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    mocks.useMe.mockReturnValue({ data: { memberships: [createMembership('manager')] } })
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const update = async (id: string) => {
+      mocks.useCorrespondents.mockReturnValue({ data: [createCorrespondent({ membershipId: id })] })
+      await act(() => root.render(
+        <MemoryRouter initialEntries={['/app/correspondent-collections?tab=create-withdrawal']}>
+          <CorrespondentCollectionPage />
+        </MemoryRouter>,
+      ))
+    }
+    try {
+      await update('first')
+      const select = host.querySelector('select')!
+      expect(select.value).toBe('first')
+      const input = host.querySelector<HTMLInputElement>('input[inputmode=numeric]')!
+      await act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '500')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await update('second')
+      expect(select.value).toBe('')
+    } finally {
+      await act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('shows the chosen public reference even after the partner leaves the active list', () => {
+    const partnerReference = 'PT-AFFE-1111-2222-3333'
+    const withdrawal = { ...createWithdrawal(), partnerReference, correspondentName: 'Awa Démo' }
+    const html = renderToString(<WithdrawalSuccessCard correspondent={null} withdrawal={withdrawal} />)
+    expect(html).toContain(partnerReference)
+    expect(html).toContain('Awa Démo')
+    expect(html).not.toContain(withdrawal.correspondentMembership)
+  })
+
   it('renders withdrawal creation success confirmation without backend terminology', () => {
     const html = renderToString(
       <WithdrawalSuccessCard

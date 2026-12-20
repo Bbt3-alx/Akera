@@ -198,12 +198,12 @@ describe('correspondent collection view model', () => {
       getCorrespondentVisibleIdentity(
         createCorrespondent({ name: 'Kalil Diallo', email: 'kalil@example.com' }),
       ),
-    ).toEqual({ primary: 'Kalil Diallo', secondary: 'kalil@example.com' })
+    ).toEqual({ primary: 'Kalil Diallo', secondary: null })
     expect(
       getCorrespondentVisibleIdentity(
         createCorrespondent({ name: null, email: 'kalil@example.com' }),
       ),
-    ).toEqual({ primary: 'kalil@example.com', secondary: null })
+    ).toEqual({ primary: 'Correspondant sans nom', secondary: null })
     expect(
       getCorrespondentVisibleIdentity(
         createCorrespondent({ name: null, email: null, membershipId: 'raw-id' }),
@@ -297,7 +297,7 @@ describe('correspondent collection view model', () => {
           errorCode: 'INSUFFICIENT_CORRESPONDENT_AVAILABLE_BALANCE',
         }),
       ),
-    ).toBe('Solde disponible du correspondant insuffisant.')
+    ).toBe('Compte indisponible ou solde insuffisant. Actualisez les correspondants avant de poursuivre.')
     expect(
       getCorrespondentErrorMessage(
         new AppApiError({

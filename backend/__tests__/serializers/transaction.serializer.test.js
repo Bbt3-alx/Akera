@@ -84,6 +84,7 @@ describe("transaction serializer", () => {
       archived: false,
       createdAt: "2026-06-11T09:00:00.000Z",
       updatedAt: "2026-06-11T10:30:00.000Z",
+      partnerReference: expect.stringMatching(/^PT(?:-[0-9A-F]{4}){4}$/),
       partner: {
         membershipId: "membership-1",
         userId: "user-1",

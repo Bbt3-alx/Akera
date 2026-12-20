@@ -108,6 +108,7 @@ describe("transaction controller helpers", () => {
       const res = createResponse();
 
       await getTransactionByCode(req, res);
+      expect(res.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
 
       expect(findOne).toHaveBeenCalledWith({
         transactionCode: "AKR-000004",
@@ -141,6 +142,7 @@ describe("transaction controller helpers", () => {
       const res = createResponse();
 
       await getTransactionByCode(req, res);
+      expect(res.set).toHaveBeenCalledWith("Cache-Control", "private, no-store");
 
       expect(findOne).toHaveBeenCalledWith({
         transactionCode: "AKR-000005",
@@ -363,6 +365,7 @@ function createRequest({
 
 function createResponse() {
   const res = {
+    set: jest.fn(() => res),
     status: jest.fn(() => res),
     json: jest.fn(() => res),
   };

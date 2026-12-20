@@ -54,6 +54,8 @@ import {
   getCorrespondentById,
   getCorrespondentErrorMessage,
   getCorrespondentVisibleIdentity,
+  correspondentLabel,
+  filterCorrespondents,
   getTransactionStatusLabel,
   getPayoutAmountLabel,
   getTransactionStatusMessage,
@@ -206,7 +208,11 @@ export function CorrespondentCollectionPage() {
         />
       ) : null}
       {isManager && activeTab === 'create-withdrawal' ? (
-        <CreateWithdrawalSection correspondents={correspondents} />
+        <CreateWithdrawalSection
+          key={activeCompanyId}
+          correspondents={correspondents}
+          refresh={() => void correspondentsQuery.refetch()}
+        />
       ) : null}
       {isManager && activeTab === 'withdrawals' ? (
         <WithdrawalsSection
@@ -636,7 +642,7 @@ export function PaymentResult({ transaction }: { transaction: CorrespondentTrans
       }
     >
       <Detail label="Bénéficiaire" value={transaction.beneficiaryName} />
-      <Detail label="Correspondant" value={transaction.correspondentName ?? transaction.correspondentEmail ?? 'Correspondant sans nom'} />
+      <Detail label="Correspondant" value={correspondentLabel(transaction)} />
       <Detail label="Fonds détenus" value={formatCorrespondentAmount(transaction.amount, transaction.currency)} />
       {getTransactionRateLabel(transaction) ? (
         <Detail label="Taux utilisé" value={getTransactionRateLabel(transaction)} />
@@ -733,11 +739,9 @@ export function TransactionsSection({
                         <span className="block text-sm font-semibold text-slate-950">
                           {transaction.beneficiaryName}
                         </span>
-                        <span className="block truncate text-xs text-slate-500">
+                        <span className="block text-xs text-slate-600">
                           {transaction.transactionCode} ·{' '}
-                          {transaction.correspondentName ??
-                            transaction.correspondentEmail ??
-                            'Correspondant sans nom'}
+                          {correspondentLabel(transaction)}
                         </span>
                       </span>
                       <span className="sm:text-right">
@@ -828,7 +832,7 @@ function TransactionCorrespondentFilter({
         <option value="">Tous les correspondants</option>
         {correspondents.map((correspondent) => (
           <option key={correspondent.membershipId} value={correspondent.membershipId}>
-            {getCorrespondentVisibleIdentity(correspondent).primary}
+            {correspondentLabel(correspondent)}
           </option>
         ))}
       </select>
@@ -866,11 +870,7 @@ function TransactionDetailPanel({
         <Detail label="Bénéficiaire" value={transaction.beneficiaryName} />
         <Detail
           label="Correspondant"
-          value={
-            transaction.correspondentName ??
-            transaction.correspondentEmail ??
-            'Correspondant sans nom'
-          }
+          value={correspondentLabel(transaction)}
         />
         <Detail
           label={getPayoutAmountLabel(transaction.status)}
@@ -1071,11 +1071,13 @@ function RequestTransactionModificationForm({
 
 function CreateWithdrawalSection({
   correspondents,
+  refresh,
 }: {
   correspondents: CorrespondentSummary[]
+  refresh: () => void
 }) {
-  const [selectedCorrespondentIdInput, setSelectedCorrespondentIdInput] =
-    useState('')
+  const [search, setSearch] = useState('')
+  const [choice, setChoice] = useState<string | null>(null)
   const [form, setForm] = useState({
     amount: '',
     beneficiaryName: '',
@@ -1090,11 +1092,23 @@ function CreateWithdrawalSection({
     setAmountTouched(false)
     setSubmitted(false)
   })
-  const selectedCorrespondentId = getAutoSelectedCorrespondentId({
-    correspondents,
-    selectedCorrespondentId: selectedCorrespondentIdInput,
-  })
-  const correspondent = getCorrespondentById(correspondents, selectedCorrespondentId)
+  // Only auto-select an initially unique account. Filtering or a refresh must
+  // never silently replace the destination on a partially completed form.
+  const matches = filterCorrespondents(correspondents, search)
+  const selected = choice ?? getAutoSelectedCorrespondentId({ correspondents })
+  const candidate = getCorrespondentById(matches, selected)
+  // Never authorize an ambiguous legacy choice or a duplicate public reference.
+  const ambiguous = candidate && correspondents.some(other =>
+    other.membershipId !== candidate.membershipId &&
+    (candidate.partnerReference
+      ? candidate.partnerReference === other.partnerReference
+      : correspondentLabel(candidate) === correspondentLabel(other)),
+  )
+  const correspondent = ambiguous ? null : candidate
+  const choose = (id: string) => {
+    setChoice(id)
+    setForm(current => ({ ...current, transactionPin: '' }))
+  }
   const parsedAmount = parseCorrespondentAmountInput(form.amount)
   const warning = getWithdrawalWarning({
     amount: parsedAmount.amount,
@@ -1146,15 +1160,42 @@ function CreateWithdrawalSection({
         />
       ) : null}
       {intent.status !== 'confirmed' ? (
-      <form className="grid gap-4 md:grid-cols-2" inert={intent.busy || intent.blocked} onSubmit={onSubmit}>
+      <form
+        className="grid gap-4 md:grid-cols-2"
+        inert={intent.busy || intent.blocked}
+        onChangeCapture={() => { if (choice === null) setChoice(selected) }}
+        onSubmit={onSubmit}
+      >
+        <label className="block text-sm font-medium text-slate-700">
+          Rechercher un correspondant
+          <input
+            type="search"
+            autoComplete="off"
+            className="mt-1 h-11 w-full px-3"
+            placeholder="Nom ou référence PT"
+            value={search}
+            onChange={event => {
+              setSearch(event.target.value)
+              choose('')
+            }}
+          />
+        </label>
         <CorrespondentSelect
-          correspondents={correspondents}
-          onChange={setSelectedCorrespondentIdInput}
-          value={selectedCorrespondentId}
+          correspondents={matches}
+          onChange={choose}
+          value={candidate?.membershipId ?? ''}
         />
+        {matches.length === 0 && <p role="status">Aucun correspondant trouvé.</p>}
+        {ambiguous && <p role="alert">Compte ambigu. Faites vérifier la référence avant de continuer.</p>}
+        {mutation.isError && (
+          <button type="button" className="min-h-11 text-left text-sm underline"
+            onClick={() => { choose(''); refresh() }}>
+            Actualiser les correspondants
+          </button>
+        )}
         {correspondent ? (
           <ReadOnlyField
-            label={`Disponible chez ${getCorrespondentVisibleIdentity(correspondent).primary}`}
+            label={`Disponible chez ${correspondentLabel(correspondent)}`}
             value={formatCorrespondentAmount(
               correspondent.balance,
               correspondent.currency,
@@ -1242,9 +1283,7 @@ function WithdrawalsSection({
               </p>
               <p className="text-sm text-slate-600">
                 {withdrawal.beneficiaryName} ·{' '}
-                {withdrawal.correspondentName ??
-                  withdrawal.correspondentEmail ??
-                  'Correspondant sans nom'}
+                {correspondentLabel(withdrawal)}
               </p>
             </div>
             <div className="text-left md:text-right">
@@ -1324,7 +1363,7 @@ function ConfirmWithdrawalForm({
       {correspondent ? (
         <ReadOnlyField
           label="Correspondant"
-          value={getCorrespondentVisibleIdentity(correspondent).primary}
+          value={correspondentLabel(correspondent)}
         />
       ) : null}
       <p className="text-sm text-slate-700 md:col-span-3">Attendez la confirmation du retrait avant de remettre les fonds.</p>
@@ -1616,13 +1655,7 @@ export function WithdrawalSuccessCard({
         />
         <Detail
           label="Correspondant"
-          value={
-            correspondent
-              ? getCorrespondentVisibleIdentity(correspondent).primary
-              : withdrawal.correspondentName ??
-                withdrawal.correspondentEmail ??
-                'Correspondant sans nom'
-          }
+          value={correspondentLabel(correspondent ?? withdrawal)}
         />
         <Detail label="Bénéficiaire" value={withdrawal.beneficiaryName} />
         <Detail
@@ -1718,7 +1751,7 @@ function CorrespondentSelect({
 
           return (
             <option key={correspondent.membershipId} value={correspondent.membershipId}>
-              {identity.primary} · {correspondent.currency}
+              {identity.secondary && identity.secondary + ' · '}{correspondent.currency} · {identity.primary}
             </option>
           )
         })}

@@ -1,3 +1,4 @@
+import { transactionAudit } from "../middlewares/transactionAudit.js";
 import { closeIntent } from "../controllers/financialIntent.controller.js";
 import {
   createTransaction,
@@ -38,7 +39,7 @@ const requireTransfers = requireCompanyModule(COMPANY_MODULES.TRANSFERS);
 router.post(
   "/",
   requireTransfers,
-  audit("TRANSACTION_CREATE", "Transaction"),
+  transactionAudit("TRANSACTION_CREATE"),
   catchAsync(createTransaction),
 );
 
@@ -53,7 +54,7 @@ router.post(
 router.post(
   "/pay/:transactionCode",
   requireTransfers,
-  audit("TRANSACTION_PAY", "Transaction"),
+  transactionAudit("TRANSACTION_PAY"),
   catchAsync(payTransaction),
 );
 router.post("/intent/close", requireTransfers, catchAsync(closeIntent("transaction")));
@@ -79,7 +80,7 @@ router.put("/:id/edit", legacyTransactionRouteDisabled);
 router.put(
   "/:transactionCode/cancel",
   requireTransfers,
-  audit("TRANSACTION_CANCEL", "Transaction"),
+  transactionAudit("TRANSACTION_CANCEL"),
   catchAsync(cancelPendingTransaction),
 );
 
@@ -88,7 +89,7 @@ router.post(
   "/:transactionCode/reverse",
   requireTransfers,
   requireManagerContext,
-  audit("TRANSACTION_REVERSE", "Transaction"),
+  transactionAudit("TRANSACTION_REVERSE"),
   verifyTransactionPin,
   catchAsync(reverseCompletedTransaction),
 );

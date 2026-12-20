@@ -1,3 +1,4 @@
+import { partnerLabel } from '../../../shared/financial/partnerIdentity.ts'
 import { AgentMetrics } from '../../remoteAgentPayout/pages/AgentMetrics.tsx'
 import { ManagerOverview } from './ManagerOverview.tsx'
 import { formatRole } from '../../auth/formatRole.ts'
@@ -1075,7 +1076,7 @@ function RecentTransactionItem({
               </>
             ) : (
               <>
-                {getPartnerDisplay(transaction) || 'Partenaire inconnu'}
+                {partnerLabel(transaction)}
                 {' - '}
                 Bénéficiaire {transaction.beneficiaryName}
               </>
@@ -1259,17 +1260,6 @@ function StateMessage({
       <p className="mt-2 text-sm text-slate-600">{children}</p>
     </div>
   )
-}
-
-function getPartnerDisplay(transaction: DashboardTransaction) {
-  const name = transaction.partner?.name?.trim()
-  const email = transaction.partner?.email?.trim()
-
-  if (name && email) {
-    return `${name} (${email})`
-  }
-
-  return name || email || null
 }
 
 function formatAmount(

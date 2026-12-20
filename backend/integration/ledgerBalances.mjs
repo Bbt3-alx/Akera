@@ -207,6 +207,7 @@ test("an FX transfer, retry and manager cancellation reconcile to the same partn
   const scope = { companyId: company.id, membershipId: partner.id };
   const submit = () => createTransactionService({
     ...scope, userId: partner.user, payload: {
+      approval: { rate: 85000, partnerCurrency: "GNF", partnerAmount: 1700 },
       idempotencyKey: "transfer", inputAmount: 100, inputCurrency: "FCFA", beneficiaryName: "Test",
     },
   });

@@ -1,3 +1,4 @@
+import { partnerReference } from "../utils/partnerReference.js";
 import { getConfirmationVersion } from "../utils/confirmationVersion.js";
 
 export function serializeCorrespondentCollection(collection) {
@@ -38,6 +39,7 @@ export function serializeCorrespondentCollection(collection) {
     counterCurrency: collection.counterCurrency,
     rateNote: collection.rateNote,
     correspondentMembership: serializeId(correspondentMembership),
+    partnerReference: partnerReference(serializeId(correspondentMembership)),
     correspondentName: resolveUserName(correspondentUser),
     correspondentEmail: correspondentUser?.email,
     createdBy: serializeId(createdByUser),
@@ -79,6 +81,7 @@ export function serializeCorrespondentSummary(membership) {
 
   return {
     membershipId: serializeId(membership._id ?? membership.id),
+    partnerReference: partnerReference(serializeId(membership._id ?? membership.id)),
     name: resolveUserName(user),
     email: user?.email ?? null,
     currency: membership.currency,

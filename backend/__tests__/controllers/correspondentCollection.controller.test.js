@@ -137,6 +137,7 @@ describe("correspondent collection controller", () => {
       success: true,
       data: [
         {
+          partnerReference: expect.stringMatching(/^PT(?:-[0-9A-F]{4}){4}$/),
           membershipId: ids.correspondentMembershipId.toHexString(),
           name: "Kalil Diallo",
           email: "kalil@example.com",

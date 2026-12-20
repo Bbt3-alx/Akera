@@ -113,6 +113,7 @@ it('uses the frontend client across login, company switches, transfer, payment a
   const recover = () => http.get('/transactions/intent', { headers: { 'Idempotency-Key': idempotencyKey } })
   await expect(recover()).rejects.toMatchObject({ statusCode: 404, errorCode: 'FINANCIAL_INTENT_NOT_FOUND' })
   const transfer = await createTransaction({
+    approval: { rate: 85000, partnerCurrency: 'FCFA', partnerAmount: 1000 },
     inputAmount: 17000, inputCurrency: 'GNF', beneficiaryName: 'Test Recipient', idempotencyKey,
   })
   expect(transfer).toMatchObject({ status: 'pending', partnerAmount: 1000 })

@@ -158,6 +158,7 @@ test("receipt downloads must match the selected transfer, its company and the PD
 
   async function transfer(name) {
     const result = await partner.call(a.id, "post", "/transactions").send({
+      approval: { rate: 85000, partnerCurrency: "FCFA", partnerAmount: 100 },
       beneficiaryName: name, inputAmount: 100, inputCurrency: "FCFA", idempotencyKey: name,
     }).expect(201);
     return result.body.data.transaction;
@@ -176,6 +177,35 @@ test("receipt downloads must match the selected transfer, its company and the PD
   const mismatch = await download(a, pending.transactionCode).expect(409);
   assert.equal(mismatch.body.errorCode, "RECEIPT_TRANSACTION_MISMATCH");
   await download(a, paid.transactionCode).expect(200).expect("Content-Type", /application\/pdf/);
+
+  const paymentBytes = (await download(a, paid.transactionCode).expect(200)).body;
+  const byCode = (person, tenant) =>
+    person.call(tenant.id, "get", "/transactions/code/" + paid.transactionCode);
+  const employee = await actor();
+  await join(employee, a, "employee");
+  const stranger = await actor();
+  await join(stranger, a, "partner");
+  for (const allowed of [manager, employee, partner]) {
+    const read = await byCode(allowed, a).expect(200).expect("Cache-Control", /no-store/);
+    assert.deepEqual(read.body.data.receipt, receipt);
+    assert.equal(read.body.data.receipt.amount, 100);
+    assert.equal(read.body.data.receipt.currency, "FCFA");
+    assert.equal(read.body.data.receipt.verificationTokenHash, undefined);
+    const pdf = await allowed.call(a.id, "get", "/transactions/receipt/" + receipt.id)
+      .query({ transactionCode: paid.transactionCode }).expect(200);
+    assert.ok(pdf.body.equals(paymentBytes));
+  }
+  await byCode(stranger, a).expect(404);
+  await byCode(manager, b).expect(404);
+  await stranger.call(a.id, "get", "/transactions/receipt/" + receipt.id).expect(404);
+  const detail = await manager.call(a.id, "get", "/transactions/id/" + paid.id).expect(200);
+  assert.equal(detail.body.data.receipt.receiptNumber, receipt.receiptNumber);
+  const beforePayment = await manager.call(a.id, "get", "/transactions/code/" + pending.transactionCode).expect(200);
+  assert.ok(!beforePayment.body.data.receipt);
+  assert.equal(await Receipt.countDocuments({ company: a.id }), 1);
+  await Receipt.updateOne({ _id: receipt.id }, { $set: { "snapshot.companyAmount": 999 } });
+  assert.ok(!(await byCode(manager, a).expect(200)).body.data.receipt);
+  await download(a, paid.transactionCode).expect(409);
 
   // An inconsistent stored snapshot must not be served even with the matching transaction ID.
   await Receipt.updateOne({ _id: receipt.id }, { $set: { "snapshot.transactionCode": pending.transactionCode } });
@@ -260,6 +290,7 @@ test("disabled transfers cannot debit a partner even with valid membership", asy
     company: tenant.id, rate: 85000, from: "FCFA", to: "GNF", setBy: tenant.manager,
   });
   await member.call(tenant.id, "post", "/transactions").send({
+    approval: { rate: 85000, partnerCurrency: "FCFA", partnerAmount: 100 },
     beneficiaryName: "Test", inputAmount: 100, inputCurrency: "FCFA", idempotencyKey: "transfer",
   }).expect(403);
   assert.equal((await CompanyMembership.findById(membership.id)).balance, 500);
@@ -341,7 +372,10 @@ const operations = [
   {
     kind: "transaction", path: "/transactions", model: Transaction,
     owner: f => f.partner, role: "partner", account: f => f.sender, delta: -14_800,
-    fields: () => ({ inputAmount: 14_800, inputCurrency: "FCFA" }),
+    fields: () => ({
+      inputAmount: 14_800, inputCurrency: "FCFA",
+      approval: { rate: 82_000, partnerCurrency: "FCFA", partnerAmount: 14_800 },
+    }),
   },
   {
     kind: "collection", path: "/correspondent-collections", model: CorrespondentCollection,
@@ -414,7 +448,10 @@ for (const op of operations) {
     assert.equal(await Receipt.countDocuments(scope), 0);
     await assertJournal(tenant, op.delta ? 2 : 0);
 
-    const independent = result(await submit({ idempotencyKey: intentKey(tenant, owner, op.kind) }).expect(201));
+    const independent = result(await submit({
+      idempotencyKey: intentKey(tenant, owner, op.kind),
+      ...(op.kind === "transaction" ? { approval: { ...op.fields(f).approval, rate: 99_000 } } : {}),
+    }).expect(201));
     assert.notEqual(independent.id, first.id);
     assert.notEqual(independent.transactionCode ?? independent.deliveryCode, first.transactionCode ?? first.deliveryCode);
     assert.equal(await op.model.countDocuments(scope), 2);
@@ -456,6 +493,7 @@ test("payment recovery is read-only, returns one receipt and forbids a second ma
   const other = await actor();
   await join(other, tenant, "manager");
   const created = await partner.call(tenant.id, "post", "/transactions").send({
+    approval: { rate: 82_000, partnerCurrency: "FCFA", partnerAmount: 5000 },
     inputAmount: 5000, inputCurrency: "FCFA", beneficiaryName: "Test R08",
     idempotencyKey: intentKey(tenant, partner, "transaction"),
   }).expect(201);

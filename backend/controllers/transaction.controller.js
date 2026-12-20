@@ -1,3 +1,4 @@
+import { matchesPayment } from "../utils/receiptConsistency.js";
 import {
   createCollectionTransactionService,
   createTransactionService,
@@ -66,7 +67,7 @@ export const getPaymentStatus = async (req, res) => {
   const receipt = transaction.status === "completed"
     ? await findReceiptForTransaction(transaction, companyId)
     : null;
-  if (receipt?.snapshot?.transactionCode && receipt.snapshot.transactionCode !== transaction.transactionCode) {
+  if (receipt && !matchesPayment(receipt, transaction)) {
     throw new ApiError(409, "Receipt does not match transaction", "RECEIPT_TRANSACTION_MISMATCH");
   }
   res.json({
@@ -133,6 +134,24 @@ export const getMyTransactions = async (req, res) => {
 
 export const getPartnerTransactions = getMyTransactions;
 
+async function sendTransactionDetail(res, transaction) {
+  res.set("Cache-Control", "private, no-store");
+  const data = serializeTransaction(transaction);
+  // Reuse the transaction read permissions. Never issue a new document on GET.
+  if (transaction.status === "completed") {
+    const receipt = await findReceiptForTransaction(transaction, transaction.company);
+    if (receipt && matchesPayment(receipt, transaction) &&
+        receipt.snapshot?.transactionCode === transaction.transactionCode &&
+        receipt.snapshot?.companyAmount === transaction.companyAmount &&
+        receipt.snapshot?.companyCurrency === transaction.companyCurrency) {
+      data.receipt = serializeReceipt(receipt);
+    } else if (receipt) {
+      data.receiptUnavailable = true;
+    }
+  }
+  res.status(200).json({ success: true, data });
+}
+
 export const getTransactionById = async (req, res) => {
   const transaction = await getTransactionByIdForContext({
     companyId: req.context.companyId,
@@ -141,10 +160,7 @@ export const getTransactionById = async (req, res) => {
     id: req.params.id,
   });
 
-  res.status(200).json({
-    success: true,
-    data: serializeTransaction(transaction),
-  });
+  await sendTransactionDetail(res, transaction);
 };
 
 export const getTransaction = getTransactionById;
@@ -157,10 +173,7 @@ export const getTransactionByCode = async (req, res) => {
     transactionCode: req.params.transactionCode,
   });
 
-  res.status(200).json({
-    success: true,
-    data: serializeTransaction(transaction),
-  });
+  await sendTransactionDetail(res, transaction);
 };
 
 export const getTrialBalance = async (req, res) => {
@@ -186,6 +199,7 @@ export const legacyTransactionRouteDisabled = (req, res) => {
 // Controller to handle transaction creation
 export const createTransaction = async (req, res) => {
   const transaction = await createTransactionService({
+    recordOutcome: res.locals.recordOutcome,
     companyId: req.context.companyId,
     membershipId: req.context.membershipId,
     userId: req.user.id,
@@ -196,17 +210,6 @@ export const createTransaction = async (req, res) => {
     transaction,
     companyId: req.context.companyId,
   });
-
-  res.locals.audit = {
-    targetId: transaction._id,
-    targetCode: transaction.transactionCode,
-    metadata: {
-      status: transaction.status,
-      inputAmount: transaction.inputAmount,
-      inputCurrency: transaction.inputCurrency,
-      beneficiaryName: transaction.beneficiaryName,
-    },
-  };
 
   res.status(201).json({
     success: true,
@@ -252,6 +255,7 @@ export const createCollectionTransaction = async (req, res) => {
 // Controller to handle transaction payment
 export const payTransaction = async (req, res) => {
   const result = await payTransactionService({
+    recordOutcome: res.locals.recordOutcome,
     companyId: req.context.companyId,
     transactionCode: req.params.transactionCode,
     managerId: req.user.id,
@@ -261,20 +265,6 @@ export const payTransaction = async (req, res) => {
     result,
     companyId: req.context.companyId,
   });
-  const transaction = result?.transaction ?? result;
-  const receipt = result?.receipt;
-
-  res.locals.audit = {
-    targetId: transaction._id,
-    targetCode: transaction.transactionCode,
-    metadata: {
-      status: transaction.status,
-      companyAmount: transaction.companyAmount,
-      companyCurrency: transaction.companyCurrency,
-      receiptId: receipt?._id,
-      receiptNumber: receipt?.receiptNumber,
-    },
-  };
 
   res.json({
     success: true,
@@ -289,6 +279,7 @@ export const cancelPendingTransaction = async (req, res) => {
   const reason = normalizeCancelReason(req.body?.reason);
 
   const transaction = await cancelPendingTransactionService({
+    recordOutcome: res.locals.recordOutcome,
     companyId,
     transactionCode,
     managerId: req.user.id,
@@ -299,15 +290,6 @@ export const cancelPendingTransaction = async (req, res) => {
     transaction,
     companyId,
   });
-
-  res.locals.audit = {
-    targetId: transaction._id,
-    targetCode: transaction.transactionCode,
-    metadata: {
-      status: transaction.status,
-      reason,
-    },
-  };
 
   res.status(200).json({
     success: true,
@@ -322,6 +304,7 @@ export const reverseCompletedTransaction = async (req, res) => {
   const reason = normalizeReverseReason(req.body?.reason);
 
   const transaction = await reverseCompletedTransactionService({
+    recordOutcome: res.locals.recordOutcome,
     companyId,
     transactionCode,
     managerId: req.user.id,
@@ -332,15 +315,6 @@ export const reverseCompletedTransaction = async (req, res) => {
     transaction,
     companyId,
   });
-
-  res.locals.audit = {
-    targetId: transaction._id,
-    targetCode: transaction.transactionCode,
-    metadata: {
-      status: transaction.status,
-      reason,
-    },
-  };
 
   return res.status(200).json({
     success: true,

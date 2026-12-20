@@ -109,6 +109,7 @@ describe("dashboard service", () => {
             companyAmount: 1000,
             companyCurrency: "FCFA",
             beneficiaryName: "Mamadou Camara",
+            partnerReference: expect.stringMatching(/^PT(?:-[0-9A-F]{4}){4}$/),
             partner: {
               membershipId: ids.membershipId.toHexString(),
               userId: ids.partnerId.toHexString(),

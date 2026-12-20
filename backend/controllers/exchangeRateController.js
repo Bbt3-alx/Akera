@@ -9,10 +9,11 @@ export const getExchangeRate = async (req, res) => {
     companyId: req.context.companyId,
   });
 
-  res.status(200).json({
-    success: true,
-    data: serializeCompanyExchangeRate(exchangeRate),
-  });
+  const data = serializeCompanyExchangeRate(exchangeRate);
+  if (data && req.context.role === "partner") {
+    data.partnerCurrency = req.context.membershipCurrency;
+  }
+  res.status(200).json({ success: true, data });
 };
 
 export const updateExchangeRate = async (req, res) => {

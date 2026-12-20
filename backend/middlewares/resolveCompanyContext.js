@@ -52,6 +52,7 @@ const resolveCompanyContext = async (req, res, next) => {
     req.context = {
       companyId: company._id,
       membershipId: membership._id,
+      membershipCurrency: membership.currency,
       role: membership.role,
       permissions: membership.permissions || [],
       company: {

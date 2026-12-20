@@ -1,3 +1,4 @@
+import { partnerName } from '../../shared/financial/partnerIdentity.ts'
 import { exchangeAmount, FCFA_BASE, isValidRate } from '../../../../shared/exchange.js'
 import { formatExchangeRate } from '../exchangeRates/formatExchangeRate.ts'
 import type { AuthRole } from '../auth/types.ts'
@@ -147,7 +148,7 @@ const CORRESPONDENT_ERROR_MESSAGES: Record<string, string> = {
   CORRESPONDENT_MEMBERSHIP_NOT_FOUND: 'Correspondant actif introuvable.',
   INVALID_CORRESPONDENT_MEMBERSHIP: 'Sélectionnez un correspondant actif.',
   INSUFFICIENT_CORRESPONDENT_AVAILABLE_BALANCE:
-    'Solde disponible du correspondant insuffisant.',
+    'Compte indisponible ou solde insuffisant. Actualisez les correspondants avant de poursuivre.',
   CORRESPONDENT_COLLECTION_NOT_FOUND: 'Code de transaction introuvable.',
   CORRESPONDENT_DELIVERY_NOT_FOUND: 'Retrait introuvable.',
   CORRESPONDENT_COLLECTION_ALREADY_PAID: 'Transaction déjà payée.',
@@ -359,14 +360,30 @@ export function formatCorrespondentRate({
 }
 
 export function getCorrespondentVisibleIdentity(
-  correspondent: Pick<CorrespondentSummary, 'email' | 'name'>,
+  correspondent: Pick<CorrespondentSummary, 'name' | 'partnerReference'>,
 ): CorrespondentVisibleIdentity {
-  const name = correspondent.name?.trim()
-  const email = correspondent.email?.trim()
-  const primary = name || email || 'Correspondant sans nom'
-  const secondary = email && email !== primary ? email : null
+  return {
+    primary: partnerName(correspondent.name, 'Correspondant sans nom'),
+    secondary: correspondent.partnerReference ?? null,
+  }
+}
 
-  return { primary, secondary }
+export function correspondentLabel(account: CorrespondentSummary | CorrespondentTransaction | CorrespondentWithdrawal) {
+  const name = 'name' in account ? account.name : account.correspondentName
+  const { primary, secondary } = getCorrespondentVisibleIdentity({
+    name: name ?? null, partnerReference: account.partnerReference,
+  })
+  return [primary, secondary, account.currency].filter(Boolean).join(' · ')
+}
+
+function normalizeSearch(value: string) {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[\s-]/g, '')
+}
+
+export function filterCorrespondents(accounts: CorrespondentSummary[], search: string) {
+  const query = normalizeSearch(search)
+  if (!query) return accounts
+  return accounts.filter(account => normalizeSearch(correspondentLabel(account)).includes(query))
 }
 
 export function buildCorrespondentOverview({

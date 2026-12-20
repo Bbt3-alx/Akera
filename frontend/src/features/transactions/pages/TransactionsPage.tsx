@@ -1,3 +1,4 @@
+import { partnerLabel } from '../../../shared/financial/partnerIdentity.ts'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -211,10 +212,8 @@ export function TransactionsPage() {
                         code={transaction.transactionCode}
                       />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-700">
-                      {isPartnerView
-                        ? activeCompanyName
-                        : transaction.partner?.name || 'Partenaire inconnu'}
+                    <td className="min-w-56 max-w-72 px-4 py-3 text-slate-700 [overflow-wrap:anywhere]">
+                      {isPartnerView ? activeCompanyName : partnerLabel(transaction)}
                     </td>
                     <td className="max-w-64 break-words px-4 py-3 text-slate-700">
                       {transaction.beneficiaryName}

@@ -40,7 +40,19 @@ export type AuditTimelineActor = {
   name: string | null
 }
 
+export type AuditOutcome = 'recorded' | 'replay' | 'attempt' | 'rejected' | 'unknown' | 'legacy'
+
+export type Posting = {
+  accountCode: string
+  currency: string
+  debit: number
+  credit: number
+}
+
 export type AuditTimelineEvent = {
+  outcome?: AuditOutcome
+  entries?: Posting[]
+  httpStatus?: number
   action: AuditAction
   actionLabel: string
   actor: AuditTimelineActor
@@ -51,10 +63,11 @@ export type AuditTimelineEvent = {
   id: string
   occurredAt: string
   targetCode?: string
-  targetId: string
+  targetId?: string
 }
 
 export type AuditTimelineFilters = {
+  outcome?: AuditOutcome
   action?: string
   collectionName?: string
   from?: string

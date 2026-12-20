@@ -3,6 +3,7 @@ export type ExchangeRateCurrency = 'FCFA' | 'GNF'
 export type CompanyExchangeRate = {
   id: string
   company: string
+  partnerCurrency?: ExchangeRateCurrency
   rate: number
   from: 'FCFA'
   to: 'GNF'

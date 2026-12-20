@@ -44,7 +44,15 @@ const auditLogSchema = new Schema({
     ],
   },
   collectionName: { type: String, required: true },
-  targetId: { type: Schema.Types.ObjectId, required: true },
+  targetId: {
+    type: Schema.Types.ObjectId,
+    required() {
+      return this.collectionName !== "Transaction" || !["attempt", "rejected", "unknown"].includes(this.outcome);
+    },
+  },
+  outcome: { type: String, enum: ["attempt", "rejected", "unknown", "recorded", "replay"] },
+  httpStatus: Number,
+  ledgerEntryIds: { type: [{ type: Schema.Types.ObjectId, ref: "LedgerEntry" }], default: undefined },
   targetCode: { type: String },
   userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
   details: { type: Schema.Types.Mixed },

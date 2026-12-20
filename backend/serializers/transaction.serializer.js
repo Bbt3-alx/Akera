@@ -1,3 +1,4 @@
+import { partnerReference } from "../utils/partnerReference.js";
 const TRANSACTION_FIELDS = [
   "_id",
   "id",
@@ -58,6 +59,7 @@ export function serializeTransaction(transaction) {
   }
 
   serialized.partner = serializePartner(transaction);
+  serialized.partnerReference = partnerReference(serialized.membership);
 
   return serialized;
 }

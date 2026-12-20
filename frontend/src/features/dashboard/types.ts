@@ -30,6 +30,7 @@ export type DashboardTransaction = {
   companyAmount: number
   companyCurrency: DashboardCurrency
   beneficiaryName: string
+  partnerReference?: string | null
   partner?: {
     id?: string
     membershipId?: string

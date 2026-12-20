@@ -81,6 +81,7 @@ async function fixture({ reserved = 0, cash = 1500 } = {}) {
   const partnerContext = { companyId, membershipId: partner._id, userId: partner.user };
   const transfer = (key = "tx") => createTransactionService({
     ...partnerContext, payload: {
+      approval: { rate: 85000, partnerCurrency: "FCFA", partnerAmount: 1000 },
       inputAmount: 1000, inputCurrency: "FCFA", beneficiaryName: "Test recipient", idempotencyKey: key,
     },
   });

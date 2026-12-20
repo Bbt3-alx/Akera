@@ -1,3 +1,4 @@
+import { partnerLabel } from '../../../shared/financial/partnerIdentity.ts'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -22,8 +23,11 @@ export function TransactionActions({ transaction }: { transaction: Transaction }
     item.companyId === activeCompanyId && item.status === 'active',
   )
 
-  if (membership?.role !== 'manager' || transaction.company !== activeCompanyId) {
-    return null
+  if (!membership || transaction.company !== activeCompanyId) return null
+  if (membership.role !== 'manager') {
+    if (membership.role !== 'employee' &&
+        !(membership.role === 'partner' && transaction.createdBy === me?.user.id)) return null
+    return <StoredReceipt key={JSON.stringify([transaction.company, transaction.transactionCode])} transaction={transaction} />
   }
 
   // Reset the dialog, mutation observers and PDF when navigating between cached records.
@@ -86,6 +90,7 @@ function ActionPanel({ transaction, companyName }: PanelProps) {
       {success && status === 'completed' && !confirming ? (
         <PaymentResult transaction={transaction} receipt={mutation.data?.receipt} />
       ) : null}
+      {!payment.uncertain && !success && !confirming && <StoredReceipt transaction={transaction} />}
       {success && status === 'canceled' ? (
         <div role="status" className="rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
           Transaction annulée
@@ -192,7 +197,7 @@ function Confirmation({
       <dl className="space-y-2">
         <Detail label="Entreprise" value={companyName} />
         <Detail label="Code" value={transaction.transactionCode} />
-        <Detail label="Partenaire" value={transaction.partner?.name || 'Partenaire inconnu'} />
+        <Detail label="Partenaire" value={partnerLabel(transaction)} />
         <Detail label="Bénéficiaire" value={transaction.beneficiaryName} />
         <Detail
           label="Montant"
@@ -259,7 +264,7 @@ function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
       <dt className="text-slate-500">{label}</dt>
-      <dd className="break-words font-medium text-slate-950 sm:text-right">{value}</dd>
+      <dd className="min-w-0 font-medium text-slate-950 [overflow-wrap:anywhere] sm:text-right">{value}</dd>
     </div>
   )
 }
@@ -279,13 +284,25 @@ function ActionError({ error }: { error: unknown }) {
   )
 }
 
-function PaymentResult({ transaction, receipt }: {
+function StoredReceipt({ transaction }: { transaction: Transaction }) {
+  if (transaction.status !== 'completed') return null
+  if (transaction.receiptUnavailable) {
+    return <p role="alert">Le reçu ne correspond pas à cette transaction. Contactez un gestionnaire.</p>
+  }
+  if (!transaction.receipt) return null
+  return <PaymentResult transaction={transaction} receipt={transaction.receipt} historical />
+}
+
+function PaymentResult({ transaction, receipt, historical }: {
+  historical?: boolean
   transaction: Transaction
   receipt?: TransactionReceipt | null
 }) {
   const download = useDownloadReceipt()
   if (receipt && (
     !receipt.id || !receipt.receiptNumber ||
+    (historical && (receipt.amount !== transaction.companyAmount ||
+      receipt.currency !== transaction.companyCurrency)) ||
     receipt.company !== transaction.company ||
     receipt.transaction !== (transaction.id ?? transaction._id)
   )) {
@@ -294,11 +311,19 @@ function PaymentResult({ transaction, receipt }: {
 
   return (
     <div role="status" className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-left text-sm text-emerald-800">
-      <p className="font-medium">Paiement effectué.</p>
-      <p>Le statut confirme l’écriture comptable. Vérifiez séparément la remise des espèces.</p>
+      {historical ? (
+        <p className="font-medium">Reçu du paiement initial</p>
+      ) : (
+        <>
+          <p className="font-medium">Paiement effectué.</p>
+          <p>Le statut confirme l’écriture comptable. Vérifiez séparément la remise des espèces.</p>
+        </>
+      )}
       {receipt ? (
         <div className="mt-2 space-y-2">
-          <p>Reçu <strong>{receipt.receiptNumber}</strong> généré.</p>
+          <p>Reçu <strong>{receipt.receiptNumber}</strong>{historical
+            ? ' · ' + receipt.amount.toLocaleString('fr-FR', { maximumFractionDigits: 8 }) + ' ' + receipt.currency
+            : ' généré.'}</p>
           <button
             type="button"
             className="min-h-10 rounded border border-emerald-300 bg-white px-3 font-medium text-slate-950 disabled:opacity-60"

@@ -12,6 +12,7 @@ import CompanyMembership from "../models/CompanyMembership.js";
 import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
 import LedgerEntry from "../models/LedgerEntry.js";
 import { convert } from "../utils/convertAmount.js";
+import { isValidRate } from "../../shared/exchange.js";
 import { generateTransactionCode } from "../utils/generateTransactionCode.js";
 import { ApiError } from "../middlewares/errorHandler.js";
 import { runTransaction } from "../utils/dbTransaction.js";
@@ -92,7 +93,10 @@ export async function findReadableTransactionReference({ companyId, userId, role
 
   if (!filter) return null;
 
-  return Transaction.findOne(filter, "transactionCode").lean();
+  return Transaction.findOne(filter, [
+    "transactionCode", "status", "inputAmount", "inputCurrency", "companyAmount",
+    "companyCurrency", "partnerAmount", "partnerCurrency", "beneficiaryName", "exchangeRate",
+  ].join(" ")).lean();
 }
 
 export async function getTrialBalanceForCompany({ companyId, role }) {
@@ -155,6 +159,7 @@ export async function getTrialBalanceForCompany({ companyId, role }) {
 
 // Service to create a transaction
 export async function createTransactionService({
+  recordOutcome,
   companyId,
   membershipId,
   userId,
@@ -190,6 +195,7 @@ export async function createTransactionService({
     }).session(session);
     if (existing) {
       assertSameTransactionInput(existing, idempotencyHash);
+      await recordOutcome?.({ session, transaction: existing, replay: true });
       return existing;
     }
     // A collision retry is read-only, even if the winning row has disappeared.
@@ -214,6 +220,9 @@ export async function createTransactionService({
     }
 
     const rate = rateDoc.rate;
+    if (!isValidRate(rate) || rateDoc.from !== "FCFA" || rateDoc.to !== "GNF") {
+      throw new ApiError(400, "Invalid exchange rate", "INVALID_RATE");
+    }
 
     const partnerAmount = convert({
       amount: inputAmount,
@@ -228,6 +237,30 @@ export async function createTransactionService({
       to: company.baseCurrency,
       rate,
     });
+
+    // A replay above returns the committed terms, regardless of today's price.
+    // Only new postings require consent to the actual rate and exact debit.
+    const { approval } = payload;
+    if (!isValidRate(approval?.rate) || !Number.isFinite(approval.partnerAmount) ||
+        approval.partnerAmount <= 0 || !["FCFA", "GNF"].includes(approval.partnerCurrency)) {
+      throw new ApiError(400, "Approval of the rate and debit is required", "INVALID_FINANCIAL_APPROVAL");
+    }
+    if (rate !== approval.rate || membership.currency !== approval.partnerCurrency ||
+        partnerAmount !== approval.partnerAmount) {
+      throw new ApiError(409, "Rate or debit changed", "FINANCIAL_TERMS_CHANGED");
+    }
+
+    // A snapshot read alone would not detect a concurrent write. Updating the
+    // same rate document forces a write conflict and a fresh transaction retry.
+    // Do not change the timestamp displayed as the manager's last price edit.
+    const locked = await CompanyExchangeRate.updateOne(
+      { _id: rateDoc._id, company: companyId, rate, from: "FCFA", to: "GNF" },
+      { $inc: { approvedTransfers: 1 } },
+      { session, timestamps: false },
+    );
+    if (locked.modifiedCount !== 1) {
+      throw new ApiError(409, "Rate or debit changed", "FINANCIAL_TERMS_CHANGED");
+    }
 
     // Create transaction
     const [transaction] = await Transaction.create(
@@ -259,7 +292,7 @@ export async function createTransactionService({
     );
 
     // Ledger append-only
-    await writeJournalEntries({
+    const entries = await writeJournalEntries({
       companyId,
       transactionId: transaction._id,
       userId,
@@ -301,6 +334,7 @@ export async function createTransactionService({
       throw new ApiError(400, "Insufficient balance", "INSUFFICIENT_BALANCE");
     }
 
+    await recordOutcome?.({ session, transaction, entries });
     return transaction;
   };
 
@@ -515,6 +549,7 @@ export async function createCollectionTransactionService({
 
 // Service to pay a transaction
 export async function payTransactionService({
+  recordOutcome,
   companyId,
   transactionCode,
   managerId,
@@ -571,6 +606,7 @@ export async function payTransactionService({
         if (String(existing.processedBy) !== String(managerId)) {
           throw new ApiError(409, "Payment was processed by another user", "PAYMENT_ACTOR_MISMATCH");
         }
+        await recordOutcome?.({ session, transaction: existing, replay: true });
         return existing;
       }
 
@@ -578,7 +614,7 @@ export async function payTransactionService({
     }
 
     // Ledger entry append-only
-    await writeJournalEntries({
+    const entries = await writeJournalEntries({
       companyId,
       transactionId: transaction._id,
       userId: managerId,
@@ -644,12 +680,14 @@ export async function payTransactionService({
       session,
     });
 
+    await recordOutcome?.({ session, transaction, entries, receipt });
     return { transaction, receipt };
   });
 }
 
 // Service to cancel a pending transaction
 export async function cancelPendingTransactionService({
+  recordOutcome,
   companyId,
   transactionCode,
   managerId,
@@ -731,7 +769,7 @@ export async function cancelPendingTransactionService({
     }
 
     // Reverse ledger
-    await writeJournalEntries({
+    const entries = await writeJournalEntries({
       companyId,
       transactionId: transaction._id,
       userId: managerId,
@@ -761,12 +799,14 @@ export async function cancelPendingTransactionService({
 
     await transaction.save({ session });
 
+    await recordOutcome?.({ session, transaction, entries });
     return transaction;
   });
 }
 
 // Service to reverse a completed transaction
 export async function reverseCompletedTransactionService({
+  recordOutcome,
   companyId,
   transactionCode,
   managerId,
@@ -889,7 +929,7 @@ export async function reverseCompletedTransactionService({
     }
 
     // Reverse accounting entries
-    await writeJournalEntries({
+    const entries = await writeJournalEntries({
       companyId,
       transactionId: transaction._id,
       userId: managerId,
@@ -948,6 +988,7 @@ export async function reverseCompletedTransactionService({
       transaction,
     });
 
+    await recordOutcome?.({ session, transaction, entries });
     return transaction;
   })
 }

@@ -461,3 +461,44 @@ it('keeps a stale tab from offering a second payout when another tab resolves th
   await until(() => expect(container.textContent).toContain('RCPT-A'))
   expect(requests.filter(path => path.endsWith('/pay/A'))).toHaveLength(1)
 })
+
+function historical() {
+  const tx = transfer('A')
+  return { ...tx, status: 'completed' as const, receipt: {
+    id: 'pdf-A', receiptNumber: 'RCPT-A', transaction: tx._id, company: 'Alpha',
+    amount: 500, currency: 'FCFA' as const, createdAt: '2026-12-10', downloadUrl: '/unused',
+  } }
+}
+
+it('recovers the historical receipt on the detail page without reporting a fresh payment', async () => {
+  client.setQueryData(transactionKeys.detail('Alpha', 'A'), historical())
+  await render('/detail/A')
+  expect(container.textContent).toContain('RCPT-A')
+  expect(container.textContent).not.toContain('Paiement effectué.')
+  failDownload = true
+  await click('Télécharger le reçu')
+  await until(() => expect(container.textContent).toContain('Impossible de télécharger'))
+  expect(requests).toEqual(['Alpha /transactions/receipt/pdf-A?transactionCode=A'])
+})
+
+it('keeps receipt access for the authorized owner without enabling manager actions', async () => {
+  client.setQueryData(AUTH_ME_QUERY_KEY, {
+    user: { id: 'agent' },
+    memberships: [{ companyId: 'Alpha', status: 'active', role: 'partner' }],
+  })
+  client.setQueryData(transactionKeys.detail('Alpha', 'A'), historical())
+  await render()
+  await search('A')
+  expect(button('Télécharger le reçu')).toBeDefined()
+  expect(button('Contrepasser')).toBeUndefined()
+})
+
+it.each([{ transaction: 'Alpha-B' }, { amount: 501 }, { currency: 'GNF' }, { company: 'Beta' }])(
+  'rejects inconsistent archived receipt metadata %j', async change => {
+    const tx = historical()
+    client.setQueryData(transactionKeys.detail('Alpha', 'A'), { ...tx, receipt: { ...tx.receipt, ...change } })
+    await render('/detail/A')
+    expect(container.textContent).toContain('ne correspond pas')
+    expect(button('Télécharger le reçu')).toBeUndefined()
+  },
+)

@@ -1,12 +1,15 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
+import { JournalEvidence, OutcomeFilter } from '../evidence.tsx'
 import { useAuditTimeline } from '../hooks.ts'
 import type { AuditTimelineEvent, AuditTimelineFilters } from '../types.ts'
 import {
   AUDIT_ACTION_OPTIONS,
   AUDIT_COLLECTION_OPTIONS,
+  eventOutcome,
+  eventTitle,
   formatTimelineDate,
   getActorDisplayName,
   getAuditActionLabel,
@@ -32,10 +35,8 @@ export function AuditTimelinePage() {
   const [selectedLogId, setSelectedLogId] = useState<string | null>(null)
   const timelineQuery = useAuditTimeline(filters)
   const logs = timelineQuery.data?.logs ?? []
-  const selectedLog = useMemo(
-    () => logs.find((log) => log.id === selectedLogId) ?? logs[0] ?? null,
-    [logs, selectedLogId],
-  )
+  const selectedLog = logs.find(log => log.id === selectedLogId) ?? logs[0] ?? null
+  const pagination = timelineQuery.data?.pagination
   const summary = timelineQuery.data?.summary ?? {
     security: 0,
     today: 0,
@@ -73,7 +74,8 @@ export function AuditTimelinePage() {
             Journal d’audit
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600">
-            Consultez les événements de l’entreprise accessibles aux gestionnaires.
+            Ce journal compte les demandes et les événements. Seules les écritures
+            comptables confirment les mouvements de fonds.
           </p>
         </div>
         <button
@@ -93,7 +95,7 @@ export function AuditTimelinePage() {
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-5">
+        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
           <SelectFilter
             label="Action"
             onChange={(value) => updateFilter('action', value)}
@@ -118,6 +120,10 @@ export function AuditTimelinePage() {
               </option>
             ))}
           </SelectFilter>
+          <OutcomeFilter
+            value={filters.outcome ?? ''}
+            onChange={value => updateFilter('outcome', value)}
+          />
           <TextFilter
             label="Du"
             onChange={(value) => updateFilter('from', value)}
@@ -147,15 +153,37 @@ export function AuditTimelinePage() {
         <InlineState title="Aucun événement ne correspond aux filtres." />
       ) : (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-          <section className="space-y-3">
+          <section aria-label="Événements" className="min-w-0 space-y-3">
             {logs.map((log) => (
               <TimelineEventCard
                 isSelected={selectedLog?.id === log.id}
                 key={log.id}
                 log={log}
-                onSelect={() => setSelectedLogId(log.id)}
+                onSelect={() => {
+                  setSelectedLogId(log.id)
+                  document.getElementById('audit-details')?.focus()
+                }}
               />
             ))}
+            {pagination && pagination.pages > 1 && (
+              <nav aria-label="Pages du journal" className="flex flex-wrap items-center justify-between gap-3">
+                {[-1, 1].map(step => (
+                  <button
+                    key={step}
+                    type="button"
+                    className="min-h-11 rounded border border-slate-300 px-3 text-sm disabled:opacity-50"
+                    disabled={step < 0 ? pagination.page <= 1 : pagination.page >= pagination.pages}
+                    onClick={() => {
+                      setSelectedLogId(null)
+                      setFilters(current => ({ ...current, page: pagination.page + step }))
+                    }}
+                  >
+                    {step < 0 ? 'Page précédente' : 'Page suivante'}
+                  </button>
+                ))}
+                <span className="text-sm">Page {pagination.page} sur {pagination.pages}</span>
+              </nav>
+            )}
           </section>
           <AuditDetailPanel log={selectedLog} />
         </div>
@@ -182,10 +210,12 @@ function TimelineEventCard({
   log: AuditTimelineEvent
   onSelect: () => void
 }) {
-  const chips = getMetadataChips(log)
+  const outcome = eventOutcome(log)
+  const chips = !outcome || outcome === 'recorded' ? getMetadataChips(log) : []
 
   return (
     <article
+      data-outcome={outcome}
       className={`rounded-lg border bg-white p-4 shadow-sm transition ${
         isSelected ? 'border-slate-950 ring-1 ring-slate-950' : 'border-slate-200'
       }`}
@@ -196,7 +226,7 @@ function TimelineEventCard({
             {formatTimelineDate(log.occurredAt)}
           </div>
           <h2 className="mt-2 text-base font-semibold text-slate-950">
-            {getAuditActionLabel(log.action, log.actionLabel)}
+            {eventTitle(log)}
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             {getActorDisplayName(log)}
@@ -205,6 +235,8 @@ function TimelineEventCard({
         </div>
         <button
           className="rounded border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+          aria-controls="audit-details"
+          aria-pressed={isSelected}
           onClick={onSelect}
           type="button"
         >
@@ -237,12 +269,12 @@ function AuditDetailPanel({ log }: { log: AuditTimelineEvent | null }) {
   }
 
   return (
-    <aside className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm xl:sticky xl:top-6 xl:self-start">
+    <aside id="audit-details" tabIndex={-1} aria-live="polite" className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 shadow-sm xl:sticky xl:top-6 xl:self-start">
       <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
         Détails de l’événement
       </div>
       <h2 className="mt-2 text-lg font-semibold text-slate-950">
-        {getAuditActionLabel(log.action, log.actionLabel)}
+        {eventTitle(log)}
       </h2>
       <dl className="mt-4 space-y-3 text-sm">
         <DetailRow label="Référence" value={getTimelineReference(log)} />
@@ -251,8 +283,17 @@ function AuditDetailPanel({ log }: { log: AuditTimelineEvent | null }) {
         <DetailRow label="Auteur" value={getActorDisplayName(log)} />
         <DetailRow label="Date et heure" value={formatTimelineDate(log.occurredAt)} />
       </dl>
-      <DetailSection title="Métadonnées" value={log.details} />
-      <DetailSection title="Modifications" value={log.changes} />
+      <JournalEvidence log={log} />
+      {log.collectionName === 'FinancialIntentClosure' ? (
+        <p className="mt-4 rounded bg-slate-100 p-3 text-sm text-slate-800">
+          Le serveur a bloqué toute exécution tardive de cette tentative.
+        </p>
+      ) : (
+        <>
+          <DetailSection title={eventOutcome(log) === 'legacy' ? 'Données de la demande' : 'Métadonnées'} value={log.details} />
+          <DetailSection title="Modifications" value={log.changes} />
+        </>
+      )}
     </aside>
   )
 }
@@ -270,7 +311,7 @@ function DetailSection({ title, value }: { title: string; value: unknown }) {
           ))}
         </dl>
       ) : (
-        <p className="mt-2 text-sm text-slate-500">Non {title.toLowerCase()}.</p>
+        <p className="mt-2 text-sm text-slate-500">Aucune donnée à afficher.</p>
       )}
     </div>
   )

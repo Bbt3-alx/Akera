@@ -79,7 +79,13 @@ export function serializeAuditTimelineLog(log) {
   return {
     id: serializeId(log._id ?? log.id),
     action: log.action,
-    actionLabel: getAuditActionLabel(log.action),
+    actionLabel: (log.collectionName === "Transaction" || log.outcome) && log.outcome !== "recorded"
+      ? "Financial request" : getAuditActionLabel(log.action),
+    ...((log.collectionName === "Transaction" || log.outcome) && {
+      outcome: log.outcome ?? "legacy",
+      httpStatus: log.httpStatus,
+      entries: log.entries,
+    }),
     category: getAuditActionCategory(log.action),
     collectionName: log.collectionName,
     targetId: serializeId(log.targetId),

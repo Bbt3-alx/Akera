@@ -61,6 +61,7 @@ describe("correspondent delivery serializer", () => {
       counterCurrency: "FCFA",
       rateNote: "Kalil sold GNF to Abdoulaye",
       correspondentMembership: "partner-membership-1",
+      partnerReference: expect.stringMatching(/^PT(?:-[0-9A-F]{4}){4}$/),
       correspondentName: "Kalil Diallo",
       correspondentEmail: "kalil@example.com",
       createdBy: "manager-user-1",

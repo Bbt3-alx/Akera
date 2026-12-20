@@ -1,3 +1,4 @@
+import { partnerLabel } from '../../../shared/financial/partnerIdentity.ts'
 import { usePaymentIntent } from '../paymentIntent.ts'
 import { getTransactionStatusLabel } from '../viewModel.ts'
 import type { ReactNode } from 'react'
@@ -112,15 +113,9 @@ export function TransactionDetailsPage() {
             <DetailItem
               label={isPartnerView ? 'Entreprise' : 'Partenaire'}
               value={
-                isPartnerView ? activeCompanyName : getPartnerName(data.partner)
+                isPartnerView ? activeCompanyName : partnerLabel(data)
               }
             />
-            {!isPartnerView ? (
-              <DetailItem
-                label="Adresse e-mail du partenaire"
-                value={data.partner?.email || 'Indisponible'}
-              />
-            ) : null}
             <DetailItem label="Bénéficiaire" value={data.beneficiaryName} />
             <DetailItem
               label="Code de transaction"
@@ -176,11 +171,6 @@ export function TransactionDetailsPage() {
                 value={data.description}
               />
             ) : null}
-            <DetailItem
-              className="sm:col-span-2 lg:col-span-3"
-              label="Identifiant de transaction"
-              value={data.id || data._id}
-            />
           </dl>
         </div>
       ) : null}
@@ -198,7 +188,7 @@ function DetailItem({ className, label, value }: DetailItemProps) {
   return (
     <div className={['bg-white p-4', className].filter(Boolean).join(' ')}>
       <dt className="text-xs font-medium uppercase text-slate-500">{label}</dt>
-      <dd className="mt-1 break-words font-medium text-slate-950">{value}</dd>
+      <dd className="mt-1 font-medium text-slate-950 [overflow-wrap:anywhere]">{value}</dd>
     </div>
   )
 }
@@ -228,10 +218,6 @@ function StatusBadge({ status }: { status: TransactionStatus }) {
       {getTransactionStatusLabel(status)}
     </span>
   )
-}
-
-function getPartnerName(partner?: { name: string } | null) {
-  return partner?.name || 'Partenaire inconnu'
 }
 
 function formatAmount(amount: number, currency: TransactionCurrency) {

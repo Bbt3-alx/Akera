@@ -1,3 +1,4 @@
+import { partnerLabel } from '../../../shared/financial/partnerIdentity.ts'
 import { usePaymentIntent, unresolvedPayments } from '../paymentIntent.ts'
 import { getTransactionStatusLabel } from '../viewModel.ts'
 import { useState } from 'react'
@@ -198,7 +199,7 @@ export function TransactionSearchPage() {
             <DetailItem
               label={isPartnerView ? 'Entreprise' : 'Partenaire'}
               value={
-                isPartnerView ? activeCompanyName : getPartnerName(data.partner)
+                isPartnerView ? activeCompanyName : partnerLabel(data)
               }
             />
             <DetailItem label="Bénéficiaire" value={data.beneficiaryName} />
@@ -244,7 +245,7 @@ function DetailItem({ className, label, value }: DetailItemProps) {
   return (
     <div className={['bg-white p-4', className].filter(Boolean).join(' ')}>
       <dt className="text-xs font-medium uppercase text-slate-500">{label}</dt>
-      <dd className="mt-1 font-medium text-slate-950">{value}</dd>
+      <dd className="mt-1 font-medium text-slate-950 [overflow-wrap:anywhere]">{value}</dd>
     </div>
   )
 }
@@ -303,8 +304,4 @@ function getErrorMessage(error: unknown) {
 
 function isTransactionSearchRole(role: AuthRole | undefined) {
   return role === 'manager' || role === 'employee' || role === 'partner'
-}
-
-function getPartnerName(partner?: { name: string } | null) {
-  return partner?.name || 'Partenaire inconnu'
 }

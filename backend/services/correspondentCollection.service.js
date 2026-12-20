@@ -1,3 +1,4 @@
+import { partnerReference } from "../utils/partnerReference.js";
 import { assertIntentScope, runCorrespondentCreation } from "../utils/financialIntent.js";
 import { assertConfirmationVersion } from "../utils/confirmationVersion.js";
 import crypto from "node:crypto";
@@ -1257,6 +1258,7 @@ function matchesCorrespondentSearch(membership, search) {
   const searchable = [
     resolveUserName(user),
     user?.email,
+    partnerReference(membership._id),
     membership.currency,
     membership.status,
   ]

@@ -9,6 +9,9 @@ const companyExchangeRatesSchema = new Schema(
       index: true,
       unique: true,
     },
+    // A real write serializes a partner transfer with a concurrent rate edit.
+    // Distinct from the manager's price and timestamps.
+    approvedTransfers: { type: Number, select: false },
     rate: {
       type: Number,
       required: true,

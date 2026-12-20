@@ -27,6 +27,7 @@ before(async () => {
   process.env.JWT_SECRET = randomBytes(32).toString("hex");
   replica = await MongoMemoryReplSet.create({
     binary: { version: process.env.MONGOMS_VERSION || "7.0.26" },
+    instanceOpts: [{ launchTimeout: 60_000 }],
     replSet: {
       count: 1,
       args: process.platform === "win32" ? [] : ["--nounixsocket"],
@@ -66,6 +67,7 @@ async function partner(balance = 5000, currency = "FCFA") {
       .set("x-company-id", company.id)
       .send({
         idempotencyKey: "same-key", inputAmount: 1000,
+        approval: { rate: 85000, partnerCurrency: currency, partnerAmount: Number(fields.inputAmount ?? 1000) },
         inputCurrency: "FCFA", beneficiaryName: "Test Recipient", ...fields,
       }),
   };
@@ -165,7 +167,8 @@ test("a zero conversion leaves no posting and a decimal half unit rounds up on r
     const invalid = await submit({ inputCurrency: "GNF", inputAmount: 1 }).expect(400);
     assert.equal(invalid.body.errorCode, "INVALID_CONVERTED_AMOUNT");
     await checkPosting(membership, 0);
-    const fields = { inputCurrency: "GNF", inputAmount: 128138 };
+    const fields = { inputCurrency: "GNF", inputAmount: 128138,
+      approval: { rate: 82008.32, partnerCurrency: "FCFA", partnerAmount: 7813 } };
     const original = await submit(fields).expect(201);
     assert.equal(original.body.data.transaction.companyAmount, 7813);
     assert.equal(original.body.data.transaction.exchangeRate, 82008.32);
@@ -207,11 +210,94 @@ test("a correspondent retry preserves the saved quote and credits the account on
 
 test("an FX rate change never reprices a committed retry", async () => {
   const { submit, membership } = await partner();
-  const fields = { inputCurrency: "GNF", inputAmount: 17000 };
+  const fields = { inputCurrency: "GNF", inputAmount: 17000,
+    approval: { rate: 85000, partnerCurrency: "FCFA", partnerAmount: 1000 } };
   const original = await submit(fields).expect(201);
   await CompanyExchangeRate.updateOne({ company: company._id }, { rate: 90000 });
   const retry = await submit(fields).expect(201);
   assert.equal(retry.body.data.transaction.id, original.body.data.transaction.id);
   assert.equal(retry.body.data.transaction.exchangeRate, 85000);
   await checkPosting(membership, 1000, 17000);
+});
+
+const approved = { rate: 82_000, partnerCurrency: "FCFA", partnerAmount: 5_000 };
+const transfer = { inputCurrency: "GNF", inputAmount: 82_000, approval: approved };
+const setRate = (rate) => CompanyExchangeRate.updateOne(
+  { company: company._id }, { rate, from: "FCFA", to: "GNF" },
+);
+
+test("AK-05 refuses an unapproved debit, allows reconfirmation then preserves that exact debit on retry", async () => {
+  const { submit, membership } = await partner(20_000);
+  await setRate(80_000);
+  const conflict = await submit(transfer).expect(409);
+  assert.equal(conflict.body.errorCode, "FINANCIAL_TERMS_CHANGED");
+  await checkPosting(membership, 0);
+  const approval = { ...approved, rate: 80_000, partnerAmount: 5_125 };
+  const result = await submit({ ...transfer, approval }).expect(201);
+  assert.equal(result.body.data.transaction.partnerAmount, 5_125);
+  await setRate(82_000);
+  for (const change of [approved, approval, undefined]) {
+    const retry = await submit({ ...transfer, approval: change }).expect(201);
+    assert.equal(retry.body.data.transaction.id, result.body.data.transaction.id);
+    assert.equal(retry.body.data.transaction.exchangeRate, 80_000);
+    assert.equal(retry.body.data.transaction.partnerAmount, 5_125);
+  }
+  await checkPosting(membership, 5_125, 82_000);
+});
+
+test("AK-05 rejects missing, malformed or manipulated approvals even on a same-currency transfer", async () => {
+  const { submit, membership } = await partner(20_000);
+  await setRate(82_000);
+  for (const approval of [null, undefined, {}, { ...approved, rate: "82000" }]) {
+    const refusal = await submit({ ...transfer, approval }).expect(400);
+    assert.equal(refusal.body.errorCode, "INVALID_FINANCIAL_APPROVAL");
+  }
+  for (const change of [{ partnerAmount: 1 }, { rate: 85_000 }, { partnerCurrency: "GNF" }]) {
+    const refusal = await submit({ ...transfer, approval: { ...approved, ...change } }).expect(409);
+    assert.equal(refusal.body.errorCode, "FINANCIAL_TERMS_CHANGED");
+  }
+  await submit({ approval: { ...approved, rate: 81_000, partnerAmount: 1000 } }).expect(409);
+  await checkPosting(membership, 0);
+});
+
+test("AK-05 serializes a concurrent rate update in another session after the transaction snapshot", async (t) => {
+  const { submit, membership } = await partner(20_000);
+  await setRate(82_000);
+  const execute = mongoose.Query.prototype.exec;
+  let changed = false;
+  t.mock.method(mongoose.Query.prototype, "exec", async function (...args) {
+    const result = await execute.apply(this, args);
+    if (!changed && this.model === CompanyExchangeRate && this.op === "findOne" && this.getOptions().session) {
+      changed = true;
+      await setRate(80_000);
+    }
+    return result;
+  });
+  const refusal = await submit(transfer).expect(409);
+  assert.equal(changed, true);
+  assert.equal(refusal.body.errorCode, "FINANCIAL_TERMS_CHANGED");
+  await checkPosting(membership, 0);
+});
+
+test("AK-05 blocks invalid and missing rates and still replays the original when no rate remains", async () => {
+  const old = await partner(20_000);
+  const fresh = await partner(20_000);
+  await setRate(82_000);
+  const original = await old.submit(transfer).expect(201);
+  const query = { company: company._id };
+  const valid = await CompanyExchangeRate.findOne(query).lean();
+  try {
+    await setRate(0);
+    await fresh.submit({ approval: approved }).expect(400);
+    await CompanyExchangeRate.updateOne(query, { rate: 82_000, from: "GNF", to: "FCFA" });
+    await fresh.submit(transfer).expect(400);
+    await CompanyExchangeRate.deleteOne(query);
+    await fresh.submit(transfer).expect(400);
+    const saved = await old.submit(transfer).expect(201);
+    assert.equal(saved.body.data.transaction.id, original.body.data.transaction.id);
+    await checkPosting(fresh.membership, 0);
+    await checkPosting(old.membership, 5_000, 82_000);
+  } finally {
+    await CompanyExchangeRate.replaceOne(query, valid, { upsert: true });
+  }
 });

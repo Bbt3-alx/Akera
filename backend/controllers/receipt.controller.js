@@ -1,3 +1,4 @@
+import { matchesPayment } from '../utils/receiptConsistency.js';
 import Receipt from '../models/Receipt.js';
 import mongoose from 'mongoose';
 import { verifyReceiptReference } from '../services/receipt.service.js';
@@ -18,7 +19,7 @@ export const downloadReceipt = async (req, res) => {
   const { companyId, role } = req.context;
   const receipt = await Receipt.findOne(
     { _id: req.params.id, company: companyId },
-    "transaction snapshot.transactionCode pdfPath",
+    "transaction snapshot signatureHash pdfPath",
   ).lean();
 
   const transaction = await findReadableTransactionReference({
@@ -37,6 +38,7 @@ export const downloadReceipt = async (req, res) => {
   const expectedCode = req.query.transactionCode;
   const snapshotCode = receipt.snapshot?.transactionCode;
   if (
+    !matchesPayment(receipt, transaction) ||
     (expectedCode !== undefined && expectedCode !== transaction.transactionCode) ||
     (snapshotCode !== undefined && snapshotCode !== transaction.transactionCode)
   ) {
