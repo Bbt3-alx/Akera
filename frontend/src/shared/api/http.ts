@@ -1,5 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
+import { revokeCachedAccess } from '../../features/auth/companyAccess.ts'
 import { checkSession, lockSession } from '../../features/auth/session.ts'
 import { useAuthStore } from '../../features/auth/store.ts'
 import { useCompaniesStore } from '../../features/companies/store.ts'
@@ -37,7 +38,10 @@ function accept(config: InternalAxiosRequestConfig | undefined, error?: AppApiEr
   if (!token || !error) return
 
   const code = error.errorCode
-  if (error.statusCode === 401 && code === 'TOKEN_EXPIRED') {
+  if (error.statusCode === 403 && code === 'COMPANY_ACCESS_DENIED') {
+    const company = config.headers.get('x-company-id')
+    if (typeof company === 'string') revokeCachedAccess(company)
+  } else if (error.statusCode === 401 && code === 'TOKEN_EXPIRED') {
     lockSession(token, 'expired')
   } else if ((error.statusCode === 401 && (
     ['TOKEN_REVOKED', 'TOKEN_INVALID', 'TOKEN_MISSING', 'AUTH_HEADER_INVALID'].includes(code ?? '') ||

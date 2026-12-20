@@ -12,8 +12,9 @@ import {
 } from './api.ts'
 import { validateDraft } from '../transactions/sessionDraft.ts'
 import { useAuthStore } from './store.ts'
+import { AUTH_ME_QUERY_KEY } from './companyAccess.ts'
 
-export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const
+export { AUTH_ME_QUERY_KEY }
 
 export function useLogin() {
   const queryClient = useQueryClient()
@@ -35,12 +36,16 @@ export function useLogin() {
   })
 }
 
-export function useMe() {
+export function useMe(monitorAccess = false) {
   const accessToken = useAuthStore((state) => state.accessToken)
 
   return useReadQuery({
     queryKey: AUTH_ME_QUERY_KEY,
     queryFn: getMe,
+    // One observer per protected workspace. Never poll in a hidden tab,
+    // after a refusal or on an unsupported cached session.
+    refetchInterval: query => monitorAccess && query.state.data && !query.state.error ? 60_000 : false,
+    refetchOnWindowFocus: monitorAccess,
     enabled: Boolean(accessToken),
   })
 }

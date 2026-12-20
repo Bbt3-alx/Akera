@@ -1,6 +1,8 @@
 import { isRateLimited } from '../api/rateLimit.ts'
 import { ReadFailure } from '../components/ReadFailure.tsx'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { clearCompanyQueries } from '../../features/companies/hooks.ts'
 import { Navigate, useLocation } from 'react-router-dom'
 
 import { useMe } from '../../features/auth/hooks.ts'
@@ -23,7 +25,16 @@ export function ProtectedRoute({
   const clearActiveCompanyId = useCompaniesStore(
     (state) => state.clearActiveCompanyId,
   )
-  const meQuery = useMe()
+  const client = useQueryClient()
+  const meQuery = useMe(requireCompany)
+  const lost = requireCompany && activeCompanyId && meQuery.data &&
+    !meQuery.data.memberships.some(m => m.companyId === activeCompanyId && m.status === 'active')
+  const gate = useConnectionGate(requireCompany, meQuery)
+
+  useEffect(() => {
+    if (lost) clearCompanyQueries(client)
+  }, [lost, client])
+
   const unverifiedEmail =
     meQuery.data?.user.isVerified === false ? meQuery.data.user.email : null
 
@@ -40,7 +51,17 @@ export function ProtectedRoute({
     return <Navigate to={destination} replace />
   }
 
-  if (meQuery.isPending) return <LoadingScreen />
+  if (gate === 'offline') {
+    return <p role="status" className="p-6">Hors connexion. Vos accès seront vérifiés à la reconnexion.</p>
+  }
+  if (lost) {
+    return <Navigate to="/select-company" state={{ accessLost: true }} replace />
+  }
+  if (meQuery.isPending || (gate === 'checking' && !meQuery.isError)) return <LoadingScreen />
+  if (gate === 'checking' && meQuery.isError) {
+    return <ReadFailure label="Vérification des accès indisponible" error={meQuery.error}
+      fallback="Impossible de vérifier vos accès après la reconnexion." busy={meQuery.isFetching} retry={() => meQuery.refetch()} />
+  }
   if (!meQuery.data && isRateLimited(meQuery.error)) {
     return <ReadFailure label="Vérification des accès indisponible" error={meQuery.error}
       busy={meQuery.isFetching} retry={() => meQuery.refetch()} />
@@ -76,6 +97,40 @@ export function ProtectedRoute({
       {children}
     </>
   )
+}
+
+// Never restore a cached private page just because connectivity returned.
+// A new profile read must finish first, including after a manual 429 retry.
+function useConnectionGate(enabled: boolean, me: ReturnType<typeof useMe>) {
+  const [offline, setOffline] = useState(() => !navigator.onLine)
+  const [previous, setPrevious] = useState(() => offline ? me.dataUpdatedAt : null)
+  const { refetch, dataUpdatedAt, error } = me
+  useEffect(() => {
+    if (!enabled) return
+    let disconnected = offline
+    function disconnect() {
+      if (navigator.onLine) return
+      disconnected = true
+      setOffline(true)
+    }
+    function reconnect() {
+      if (!disconnected || !navigator.onLine) return
+      disconnected = false
+      setPrevious(dataUpdatedAt)
+      setOffline(false)
+      if (!isRateLimited(error)) void refetch()
+    }
+    window.addEventListener('offline', disconnect)
+    window.addEventListener('online', reconnect)
+    return () => {
+      window.removeEventListener('offline', disconnect)
+      window.removeEventListener('online', reconnect)
+    }
+  }, [enabled, offline, dataUpdatedAt, error, refetch])
+
+  if (!enabled) return 'open'
+  if (offline) return 'offline'
+  return dataUpdatedAt === previous ? 'checking' : 'open'
 }
 
 function LoadingScreen() {

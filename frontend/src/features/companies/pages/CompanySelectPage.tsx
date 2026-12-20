@@ -16,11 +16,19 @@ import type {
   InvitationCompany,
 } from '../../invitations/types.ts'
 import { AppApiError } from '../../../shared/api/types.ts'
-import { useCompaniesStore } from '../store.ts'
+import { storedCompanyId, useCompaniesStore } from '../store.ts'
 
 export function CompanySelectPage() {
   const navigate = useNavigate()
-  const companyChanged = useLocation().state?.companyChanged === true
+  const { state } = useLocation()
+  const companyChanged = state?.companyChanged === true
+  const accessLost = state?.accessLost === true
+  const lossNotice = accessLost && (
+    <p role="alert" className="mb-4 rounded bg-amber-50 p-3 text-sm text-amber-950">
+      Vous n’avez plus accès à cette entreprise. Vérifiez le résultat des opérations déjà envoyées
+      avant toute nouvelle tentative.
+    </p>
+  )
   const queryClient = useQueryClient()
   const accessToken = useAuthStore((state) => state.accessToken)
   const setActiveCompanyId = useCompaniesStore(
@@ -42,9 +50,19 @@ export function CompanySelectPage() {
   )
   const invitationListError = getErrorMessage(myInvitationsQuery.error)
 
+  // Clear only after the redirect commits. Otherwise an intermediate
+  // no-selection redirect could auto-open the remaining company.
+  useEffect(() => {
+    if (!accessLost) return
+    const { activeCompanyId, clearActiveCompanyId } = useCompaniesStore.getState()
+    if (!activeCompanyId || memberships?.some(m => m.companyId === activeCompanyId && m.status === 'active')) return
+    if (storedCompanyId() === activeCompanyId) clearActiveCompanyId()
+    else useCompaniesStore.setState({ activeCompanyId: null })
+  }, [accessLost, memberships])
+
   useEffect(() => {
     if (
-      !companyChanged && onlyCompanyId &&
+      !accessLost && !companyChanged && onlyCompanyId &&
       !myInvitationsQuery.isLoading &&
       !hasPendingInvitations
     ) {
@@ -52,6 +70,7 @@ export function CompanySelectPage() {
       navigate('/app', { replace: true })
     }
   }, [
+    accessLost,
     companyChanged,
     hasPendingInvitations,
     myInvitationsQuery.isLoading,
@@ -106,6 +125,7 @@ export function CompanySelectPage() {
     return (
       <CompanySelectShell>
         <div className="w-full">
+          {lossNotice}
           <h1 className="text-2xl font-semibold">
             {hasPendingInvitations
               ? 'Invitations en attente'
@@ -157,13 +177,14 @@ export function CompanySelectPage() {
     )
   }
 
-  if (!companyChanged && memberships.length === 1 && !hasPendingInvitations) {
+  if (!accessLost && !companyChanged && memberships.length === 1 && !hasPendingInvitations) {
     return <CompanySelectShell>Redirection…</CompanySelectShell>
   }
 
   return (
     <CompanySelectShell>
       <div className="w-full">
+        {lossNotice}
         {companyChanged && (
           <p role="alert" className="mb-4 rounded bg-amber-50 p-3 text-sm text-amber-900">
             L’entreprise a changé dans un autre onglet. Sélectionnez votre entreprise
