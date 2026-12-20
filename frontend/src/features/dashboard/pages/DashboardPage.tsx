@@ -1,3 +1,5 @@
+import { isRateLimited } from '../../../shared/api/rateLimit.ts'
+import { ReadFailure } from '../../../shared/components/ReadFailure.tsx'
 import { partnerLabel } from '../../../shared/financial/partnerIdentity.ts'
 import { AgentMetrics } from '../../remoteAgentPayout/pages/AgentMetrics.tsx'
 import { ManagerOverview } from './ManagerOverview.tsx'
@@ -128,7 +130,7 @@ export function DashboardPage() {
   }
 
   if (isCorrespondentOnly && activeMembership) {
-    return <CorrespondentDashboard activeMembership={activeMembership} />
+    return <CorrespondentDashboard activeMembership={activeMembership} userId={data?.user.id} />
   }
 
   if (isRemoteAgentPrimary && activeMembership) {
@@ -250,27 +252,34 @@ function TransferDashboard() {
 
 function CorrespondentDashboard({
   activeMembership,
+  userId,
 }: {
+  userId?: string
   activeMembership: Membership
 }) {
+  const scope = JSON.stringify([userId, activeMembership.membershipId, activeMembership.role])
   const isManager = activeMembership.role === 'manager'
   const isPartner = activeMembership.role === 'partner'
   const transactionPinStatusQuery = useTransactionPinStatus(
     Boolean(isManager || isPartner),
+    scope,
   )
   const correspondentsQuery = useCorrespondents(
     undefined,
     Boolean(isManager || isPartner),
+    scope,
   )
   const transactionsQuery = useCorrespondentTransactions(
     undefined,
     Boolean(isManager || isPartner),
     true,
+    scope,
   )
   const withdrawalsQuery = useCorrespondentWithdrawals(
     undefined,
     Boolean(isManager || isPartner),
     true,
+    scope,
   )
   const correspondents = correspondentsQuery.data ?? EMPTY_CORRESPONDENTS
   const transactions =
@@ -318,6 +327,13 @@ function CorrespondentDashboard({
         Calcul des transactions, retraits et soldes correspondants.
       </StateMessage>
     )
+  }
+
+  const limited = [transactionPinStatusQuery, correspondentsQuery, transactionsQuery, withdrawalsQuery]
+    .find(query => isRateLimited(query.error))
+  if (limited) {
+    return <ReadFailure error={limited.error} busy={limited.isFetching}
+      label="Résumé des correspondants indisponible" retry={() => limited.refetch()} />
   }
 
   if (error) {

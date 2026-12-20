@@ -473,6 +473,12 @@ export function getCorrespondentErrorMessage(error: unknown): string {
     return error.message
   }
 
+  if (error && typeof error === 'object' && 'statusCode' in error) {
+    if (error.statusCode === 429) return 'Trop de demandes. Vérifiez le statut de l’opération avant toute nouvelle tentative.'
+    if (error.statusCode === 401) return 'Identifiez-vous à nouveau pour continuer.'
+    if (error.statusCode === 403) return 'Vous n’avez pas accès à cette opération.'
+  }
+
   if (isConnectivityError(error)) {
     return 'Serveur indisponible. Vérifiez que l’API est démarrée et réessayez.'
   }

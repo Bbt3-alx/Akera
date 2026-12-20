@@ -1,4 +1,5 @@
-import { createContext, useContext, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { onlineManager } from '@tanstack/react-query'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { ArrowDownToLine, ArrowLeftRight, LayoutGrid, ListChecks, PenLine, ScanLine, Search, ShieldCheck } from 'lucide-react'
 import { OperationReview, OperationStatus, SecondaryAction } from '../components/OperationReview.tsx'
@@ -6,6 +7,9 @@ import './correspondents.css'
 import { ReceiptActions } from '../components/ReceiptActions.tsx'
 
 import { FinancialIntentNotice } from '../../../shared/financial/FinancialIntentNotice.tsx'
+import { isRateLimited } from '../../../shared/api/rateLimit.ts'
+import { ReadFailure } from '../../../shared/components/ReadFailure.tsx'
+import type { Membership } from '../../auth/types.ts'
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
 import { useCurrentExchangeRate } from '../../exchangeRates/hooks.ts'
@@ -74,6 +78,14 @@ const EMPTY_TRANSACTIONS: CorrespondentTransaction[] = []
 const EMPTY_WITHDRAWALS: CorrespondentWithdrawal[] = []
 const EMPTY_MODIFICATION_REQUESTS: CorrespondentModificationRequest[] = []
 
+type QuoteDraft = {
+  amount: string
+  inputCurrency: 'FCFA' | 'GNF'
+  inputSide: 'account' | 'company'
+  originalRate?: number
+}
+const EMPTY_QUOTE: QuoteDraft = { amount: '', inputCurrency: 'GNF', inputSide: 'account' }
+
 type TransactionFilters = {
   correspondentMembershipId: string
   search: string
@@ -81,13 +93,6 @@ type TransactionFilters = {
 }
 
 export function CorrespondentCollectionPage() {
-  const [isPinSetupOpen, setIsPinSetupOpen] = useState(false)
-  const [transactionFilters, setTransactionFilters] = useState<{
-    correspondentMembershipId: string
-    search: string
-    status: '' | CorrespondentTransactionStatus
-  }>({ correspondentMembershipId: '', search: '', status: '' })
-  const [searchParams, setSearchParams] = useSearchParams()
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const meQuery = useMe()
   const activeMembership = meQuery.data?.memberships.find(
@@ -95,40 +100,70 @@ export function CorrespondentCollectionPage() {
       membership.companyId === activeCompanyId &&
       membership.status === 'active',
   )
-  const isManager = activeMembership?.role === 'manager'
-  const isPartner = activeMembership?.role === 'partner'
-  const requestedTab = searchParams.get('tab')
-  const activeTab = resolveCorrespondentTab(activeMembership?.role, requestedTab)
-  const correspondentsQuery = useCorrespondents(
-    undefined,
-    Boolean(isManager || isPartner),
+  if (meQuery.isLoading) {
+    return <StateMessage title="Chargement">Préparation du module.</StateMessage>
+  }
+  if (activeMembership?.role !== 'manager' && activeMembership?.role !== 'partner') {
+    return (
+      <StateMessage title="Accès indisponible">
+        Ce module est réservé aux gestionnaires et aux correspondants actifs.
+      </StateMessage>
+    )
+  }
+
+  const scope = JSON.stringify([meQuery.data?.user?.id, activeMembership.membershipId, activeMembership.role])
+  return (
+    <CorrespondentWorkspace
+      key={JSON.stringify([activeCompanyId, scope])}
+      activeMembership={activeMembership}
+      scope={scope}
+    />
   )
+}
+
+function CorrespondentWorkspace({ activeMembership, scope }: { activeMembership: Membership; scope: string }) {
+  // Only amount options survive a tab change. The workspace is keyed by actor and company.
+  const [draft, setDraft] = useState(EMPTY_QUOTE)
+  const [isPinSetupOpen, setIsPinSetupOpen] = useState(false)
+  const [transactionFilters, setTransactionFilters] = useState<TransactionFilters>({
+    correspondentMembershipId: '', search: '', status: '',
+  })
+  const [search, setSearch] = useState('')
+  useEffect(() => {
+    if (search === transactionFilters.search) return
+    const timer = setTimeout(() => setSearch(transactionFilters.search), 300)
+    return () => clearTimeout(timer)
+  }, [search, transactionFilters.search])
+
+  const [searchParams, setSearchParams] = useSearchParams()
+  const isManager = activeMembership.role === 'manager'
+  const activeTab = resolveCorrespondentTab(activeMembership.role, searchParams.get('tab'))
+  const overviewActive = activeTab === 'overview'
+  const createActive = activeTab === 'create-transaction'
+  const accountsActive = overviewActive || activeTab === 'transactions' || activeTab === 'create-withdrawal'
+  const transactionsActive = overviewActive || activeTab === 'transactions' || activeTab === 'my-transactions'
+  const withdrawalsActive = overviewActive || activeTab === 'withdrawals' || activeTab === 'my-withdrawals'
+  const requestsActive = activeTab === 'modification-requests'
+  const filtering = !overviewActive && search !== transactionFilters.search
+
+  const correspondentsQuery = useCorrespondents(undefined, accountsActive, scope)
   const transactionsQuery = useCorrespondentTransactions(
-    activeTab === 'overview' ? undefined : {
+    overviewActive ? undefined : {
       ...LIST_PARAMS,
-      correspondentMembershipId:
-        isManager && transactionFilters.correspondentMembershipId
-          ? transactionFilters.correspondentMembershipId
-          : undefined,
-      search: transactionFilters.search || undefined,
+      correspondentMembershipId: isManager && transactionFilters.correspondentMembershipId || undefined,
+      search: search || undefined,
       status: transactionFilters.status || undefined,
     },
-    Boolean(isManager || isPartner),
-    activeTab === 'overview',
+    transactionsActive && !filtering,
+    overviewActive,
+    scope,
   )
   const withdrawalsQuery = useCorrespondentWithdrawals(
-    activeTab === 'overview' ? undefined : LIST_PARAMS,
-    Boolean(isManager || isPartner),
-    activeTab === 'overview',
+    overviewActive ? undefined : LIST_PARAMS, withdrawalsActive, overviewActive, scope,
   )
-  const modificationRequestsQuery = useCorrespondentModificationRequests(
-    LIST_PARAMS,
-    Boolean(isManager || isPartner),
-  )
-  const transactionPinStatusQuery = useTransactionPinStatus(
-    Boolean(isManager || isPartner),
-  )
-  const exchangeRateQuery = useCurrentExchangeRate(Boolean(isPartner))
+  const modificationRequestsQuery = useCorrespondentModificationRequests(LIST_PARAMS, requestsActive, scope)
+  const transactionPinStatusQuery = useTransactionPinStatus(createActive, scope)
+  const exchangeRateQuery = useCurrentExchangeRate(createActive, scope)
   const correspondents = correspondentsQuery.data ?? EMPTY_CORRESPONDENTS
   const transactions = transactionsQuery.data?.data ?? EMPTY_TRANSACTIONS
   const withdrawals = withdrawalsQuery.data?.data ?? EMPTY_WITHDRAWALS
@@ -143,13 +178,16 @@ export function CorrespondentCollectionPage() {
       }),
     [correspondents, transactions, withdrawals],
   )
-  const isLoading =
-    meQuery.isLoading ||
-    correspondentsQuery.isLoading ||
-    transactionsQuery.isLoading ||
-    withdrawalsQuery.isLoading ||
-    modificationRequestsQuery.isLoading ||
-    transactionPinStatusQuery.isLoading
+  const visibleReads = [
+    { enabled: accountsActive, label: 'Correspondants indisponibles', query: correspondentsQuery },
+    { enabled: transactionsActive && !filtering, label: 'Transactions indisponibles', query: transactionsQuery },
+    { enabled: withdrawalsActive, label: 'Retraits indisponibles', query: withdrawalsQuery },
+    { enabled: requestsActive, label: 'Demandes indisponibles', query: modificationRequestsQuery },
+    { enabled: createActive, label: 'Statut du PIN indisponible', query: transactionPinStatusQuery },
+  ].filter(read => read.enabled)
+  const loading = visibleReads.some(({ query }) => query.isLoading)
+  const incomplete = loading || visibleReads.some(({ query }) => query.error)
+  const skipResults = filtering || transactionsQuery.isLoading || Boolean(transactionsQuery.error)
 
   const handleTabChange = (tab: CorrespondentTab) => {
     const nextSearchParams = new URLSearchParams(searchParams)
@@ -157,20 +195,8 @@ export function CorrespondentCollectionPage() {
     setSearchParams(nextSearchParams)
   }
 
-  if (meQuery.isLoading) {
-    return <StateMessage title="Chargement">Préparation du module.</StateMessage>
-  }
-
-  if (!isManager && !isPartner) {
-    return (
-      <StateMessage title="Accès indisponible">
-        Ce module est réservé aux gestionnaires et aux correspondants actifs.
-      </StateMessage>
-    )
-  }
-
   return (
-    <ConfirmationScope key={JSON.stringify([activeCompanyId, meQuery.data?.user?.id, activeTab])}>
+    <ConfirmationScope key={activeTab}>
       <header className="co-heading">
         <h1>{CORRESPONDENT_UI_TEXT.navLabel}</h1>
         <p>{CORRESPONDENT_UI_TEXT.pageTitle} · {activeMembership?.companyName}</p>
@@ -182,88 +208,53 @@ export function CorrespondentCollectionPage() {
         tabs={isManager ? CORRESPONDENT_MANAGER_TABS : CORRESPONDENT_PARTNER_TABS}
       />
 
-      {isLoading ? (
+      {loading ? (
         <StateMessage title="Chargement">Données en cours de chargement.</StateMessage>
       ) : null}
-      <QueryErrors
-        errors={[
-          correspondentsQuery.error,
-          transactionsQuery.error,
-          withdrawalsQuery.error,
-          modificationRequestsQuery.error,
-          transactionPinStatusQuery.error,
-        ]}
-      />
+      {visibleReads.map(({ label, query }) => query.error ? (
+        <ReadFailure key={label} label={label} error={query.error} busy={query.isFetching}
+          retry={() => query.refetch({ cancelRefetch: false })} fallback={getCorrespondentErrorMessage(query.error)} />
+      ) : null)}
 
-      {isManager && activeTab === 'overview' ? (
-        <OverviewSection overview={overview} />
+      {createActive && !transactionPinStatusQuery.data?.configured && exchangeRateQuery.error ? (
+        <ReadFailure error={exchangeRateQuery.error} label="Taux indisponible" busy={exchangeRateQuery.isFetching}
+          retry={() => exchangeRateQuery.refetch({ cancelRefetch: false })} />
       ) : null}
-      {isManager && activeTab === 'pay-by-code' ? <PayByCodeSection key={activeCompanyId} /> : null}
-      {isManager && activeTab === 'transactions' ? (
+      {overviewActive && !incomplete ? <OverviewSection overview={overview} /> : null}
+      {activeTab === 'pay-by-code' ? <PayByCodeSection scope={scope} /> : null}
+      {transactionsActive && !overviewActive ? (
         <TransactionsSection
-          correspondents={correspondents}
+          correspondents={correspondentsQuery.error ? EMPTY_CORRESPONDENTS : correspondents}
           filters={transactionFilters}
-          isManager
+          isManager={isManager}
           onFiltersChange={setTransactionFilters}
           transactions={transactions}
+          skipResults={skipResults}
         />
       ) : null}
-      {isManager && activeTab === 'create-withdrawal' ? (
+      {activeTab === 'create-withdrawal' ? (
         <CreateWithdrawalSection
-          key={activeCompanyId}
-          correspondents={correspondents}
-          refresh={() => void correspondentsQuery.refetch()}
+          correspondents={correspondentsQuery.error ? EMPTY_CORRESPONDENTS : correspondents}
+          refresh={incomplete ? undefined : () => void correspondentsQuery.refetch({ cancelRefetch: false })}
         />
       ) : null}
-      {isManager && activeTab === 'withdrawals' ? (
-        <WithdrawalsSection
-          correspondents={correspondents}
-          isManager={isManager}
-          withdrawals={withdrawals}
-        />
+      {withdrawalsActive && !overviewActive && !incomplete ? (
+        <WithdrawalsSection isManager={isManager} withdrawals={withdrawals} />
       ) : null}
-      {isManager && activeTab === 'modification-requests' ? (
-        <ModificationRequestsSection
-          isManager={isManager}
-          requests={modificationRequests}
-        />
+      {requestsActive && !incomplete ? (
+        <ModificationRequestsSection isManager={isManager} requests={modificationRequests} />
       ) : null}
-
-      {isPartner && activeTab === 'create-transaction' ? (
+      {createActive ? (
         <CreateTransactionSection
-          correspondents={correspondents}
-          exchangeRate={exchangeRateQuery.data ?? null}
-          isExchangeRateLoading={exchangeRateQuery.isLoading}
+          draft={draft}
+          setDraft={setDraft}
+          membershipId={activeMembership.membershipId}
+          rateQuery={exchangeRateQuery}
           isPinSetupOpen={isPinSetupOpen}
           onClosePinSetup={() => setIsPinSetupOpen(false)}
           onOpenPinSetup={() => setIsPinSetupOpen(true)}
-          onPinConfigured={() => {
-            setIsPinSetupOpen(false)
-            void transactionPinStatusQuery.refetch()
-          }}
-          pinConfigured={transactionPinStatusQuery.data?.configured ?? false}
-        />
-      ) : null}
-      {isPartner && activeTab === 'my-transactions' ? (
-        <TransactionsSection
-          correspondents={correspondents}
-          filters={transactionFilters}
-          isManager={false}
-          onFiltersChange={setTransactionFilters}
-          transactions={transactions}
-        />
-      ) : null}
-      {isPartner && activeTab === 'my-withdrawals' ? (
-        <WithdrawalsSection
-          correspondents={correspondents}
-          isManager={false}
-          withdrawals={withdrawals}
-        />
-      ) : null}
-      {isPartner && activeTab === 'modification-requests' ? (
-        <ModificationRequestsSection
-          isManager={false}
-          requests={modificationRequests}
+          onPinConfigured={() => setIsPinSetupOpen(false)}
+          pinConfigured={transactionPinStatusQuery.error ? undefined : transactionPinStatusQuery.data?.configured}
         />
       ) : null}
     </ConfirmationScope>
@@ -324,87 +315,114 @@ function OverviewSection({ overview }: { overview: ReturnType<typeof buildCorres
 }
 
 function CreateTransactionSection({
-  correspondents,
-  exchangeRate,
-  isExchangeRateLoading,
+  draft,
+  setDraft,
+  membershipId,
+  rateQuery,
   isPinSetupOpen,
   onClosePinSetup,
   onOpenPinSetup,
   onPinConfigured,
   pinConfigured,
 }: {
-  correspondents: CorrespondentSummary[]
-  exchangeRate: { rate: number } | null
-  isExchangeRateLoading: boolean
+  draft: QuoteDraft
+  setDraft: (next: QuoteDraft) => void
+  membershipId: string
+  rateQuery: ReturnType<typeof useCurrentExchangeRate>
   isPinSetupOpen: boolean
   onClosePinSetup: () => void
   onOpenPinSetup: () => void
   onPinConfigured: () => void
-  pinConfigured: boolean
+  pinConfigured?: boolean
 }) {
   const [form, setForm] = useState({
-    amount: '',
-    beneficiaryName: '',
-    beneficiaryPhone: '',
-    inputCurrency: 'GNF' as 'FCFA' | 'GNF',
-    inputSide: 'account' as 'account' | 'company',
-    note: '',
-    transactionPin: '',
+    beneficiaryName: '', beneficiaryPhone: '', note: '', transactionPin: '',
   })
   const [formError, setFormError] = useState<string | null>(null)
-  const selectedCorrespondentId = getAutoSelectedCorrespondentId({
-    correspondents,
-    selectedCorrespondentId: correspondents[0]?.membershipId,
+  const checking = useRef(false)
+  const [verifying, setVerifying] = useState(false)
+  const [decision, setDecision] = useState<{ rate?: number; changed: boolean; accepted?: string }>({
+    rate: draft.originalRate ?? rateQuery.data?.rate, changed: false,
   })
-  const correspondent = getCorrespondentById(correspondents, selectedCorrespondentId)
-  const accountCurrency = correspondent?.currency ?? 'GNF'
-  const parsedAmount = parseCorrespondentAmountInput(form.amount)
+  const current = rateQuery.data?.rate
+  // Retain the prior rate only to detect a change. Failed reads cannot authorize payment.
+  const exchangeRate = rateQuery.error || rateQuery.isFetching ? null : rateQuery.data
+  const terms = JSON.stringify([current, draft.amount, draft.inputCurrency, draft.inputSide])
+  function updateQuote(patch: Partial<QuoteDraft>) {
+    setDraft({ ...draft, ...patch, originalRate: draft.originalRate ?? current })
+    setForm(previous => ({ ...previous, transactionPin: '' }))
+  }
+  const review = decision.changed && decision.accepted !== terms
+  if (current && current !== decision.rate) {
+    setDecision({ rate: current, changed: decision.rate !== undefined })
+  }
+  if (form.transactionPin && (rateQuery.error || !pinConfigured || current !== decision.rate)) {
+    setForm({ ...form, transactionPin: '' })
+  }
+  useEffect(() => {
+    const unsubscribe = onlineManager.subscribe(online => {
+      if (!online) checking.current = false
+    })
+    return () => {
+      checking.current = false
+      unsubscribe()
+    }
+  }, [])
+  const parsedAmount = parseCorrespondentAmountInput(draft.amount)
   const transactionPreview = calculateCorrespondentTransactionPreview({
     inputAmount: parsedAmount.amount,
-    inputCurrency: form.inputCurrency,
-    inputSide: form.inputSide,
+    inputCurrency: draft.inputCurrency,
+    inputSide: draft.inputSide,
     rateValue: exchangeRate?.rate,
   })
-  const rateMissing = !isExchangeRateLoading && !exchangeRate
+  const rateMissing = !rateQuery.error && !rateQuery.isFetching && !rateQuery.isLoading && !exchangeRate
   const { intent, mutation } = useCreateCorrespondentTransaction(() => {
-    setForm({
-      amount: '',
-      beneficiaryName: '',
-      beneficiaryPhone: '',
-      inputCurrency: accountCurrency,
-      inputSide: 'account',
-      note: '',
-      transactionPin: '',
-    })
+    setDraft(EMPTY_QUOTE)
+    setForm({ beneficiaryName: '', beneficiaryPhone: '', note: '', transactionPin: '' })
     setFormError(null)
+    setDecision({ rate: current, changed: false })
   })
   const pinRequiredContent = getTransactionPinRequiredContent()
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (intent.blocked || intent.busy || !form.transactionPin) return
+    if (intent.blocked || intent.busy || checking.current || verifying || !form.transactionPin ||
+        !pinConfigured || !exchangeRate || review) return
     setForm(current => ({ ...current, transactionPin: '' }))
     setFormError(null)
     mutation.reset()
 
-    if (rateMissing) {
-      setFormError(CORRESPONDENT_RATE_MISSING_MESSAGE)
+    if (parsedAmount.error || !parsedAmount.amount || !transactionPreview) {
+      setFormError(parsedAmount.error ?? CORRESPONDENT_AMOUNT_INTEGER_MESSAGE)
       return
     }
 
-    if (parsedAmount.error || !parsedAmount.amount) {
-      setFormError(parsedAmount.error)
-      return
+    // A replay is tied to its original key and terms. A new instruction must
+    // still match the displayed quote just before leaving this screen.
+    if (!intent.unresolved) {
+      if (!onlineManager.isOnline() || navigator.onLine === false) {
+        setFormError('Hors connexion. Vérifiez le taux après reconnexion et validez à nouveau.')
+        return
+      }
+      checking.current = true
+      setVerifying(true)
+      try {
+        const latest = await rateQuery.refetch({ cancelRefetch: false })
+        if (!checking.current || latest.error || latest.data?.rate !== exchangeRate.rate) return
+      } finally {
+        checking.current = false
+        setVerifying(false)
+      }
     }
 
     const fields = {
       amount: parsedAmount.amount,
       beneficiaryName: form.beneficiaryName.trim(),
       beneficiaryPhone: optionalString(form.beneficiaryPhone),
-      correspondentMembershipId: selectedCorrespondentId || undefined,
+      correspondentMembershipId: membershipId,
       inputAmount: parsedAmount.amount,
-      inputCurrency: form.inputCurrency,
-      inputSide: form.inputSide,
+      inputCurrency: draft.inputCurrency,
+      inputSide: draft.inputSide,
       note: optionalString(form.note),
     }
     await intent.submit(fields, idempotencyKey =>
@@ -415,7 +433,7 @@ function CreateTransactionSection({
   return (
     <section className="space-y-4">
       <PanelTitle>{CORRESPONDENT_UI_TEXT.createTransaction}</PanelTitle>
-      {!pinConfigured ? (
+      {pinConfigured === false ? (
         <>
           <TransactionPinRequiredCard
             actionLabel={pinRequiredContent.actionLabel}
@@ -437,7 +455,7 @@ function CreateTransactionSection({
       />
       {intent.result ? <TransactionSuccessCard transaction={intent.result} /> : null}
       {pinConfigured && intent.status !== 'confirmed' ? (
-        <form className="grid gap-4 md:grid-cols-2" inert={intent.busy || intent.blocked} onSubmit={onSubmit}>
+        <form className="grid gap-4 md:grid-cols-2" inert={intent.busy || intent.blocked || verifying} onSubmit={onSubmit}>
         <FieldSlot column="primary" desktopClassName="md:col-start-1 md:row-start-1">
           <TextField
             label="Nom du bénéficiaire"
@@ -457,25 +475,20 @@ function CreateTransactionSection({
           <TextField
             inputMode="numeric"
             label="Montant saisi"
-            onChange={(value) => setForm((current) => ({ ...current, amount: value }))}
+            onChange={(amount) => updateQuote({ amount })}
             required
-            value={form.amount}
+            value={draft.amount}
           />
         </FieldSlot>
         <FieldSlot column="secondary" desktopClassName="md:col-start-2 md:row-start-1">
           <SegmentedChoice
             label="Nature du montant"
-            onChange={(value) =>
-              setForm((current) => ({
-                ...current,
-                inputSide: value as 'account' | 'company',
-              }))
-            }
+            onChange={value => updateQuote({ inputSide: value as QuoteDraft['inputSide'] })}
             options={[
               { label: 'Devise compte', value: 'account' },
               { label: 'Devise entreprise', value: 'company' },
             ]}
-            value={form.inputSide}
+            value={draft.inputSide}
           />
         </FieldSlot>
         <FieldSlot column="primary" desktopClassName="md:col-start-1 md:row-start-3">
@@ -490,7 +503,7 @@ function CreateTransactionSection({
                     transactionPreview.payoutAmount,
                     transactionPreview.payoutCurrency,
                   )} à payer`
-                : CORRESPONDENT_GNF_ONLY_MESSAGE
+                : !exchangeRate ? 'Conversion indisponible' : CORRESPONDENT_GNF_ONLY_MESSAGE
             }
           />
         </FieldSlot>
@@ -501,11 +514,37 @@ function CreateTransactionSection({
               exchangeRate
                 ? transactionPreview?.formula ??
                   formatCorrespondentRate({ rateValue: exchangeRate.rate })
-                : isExchangeRateLoading
+                : rateQuery.isFetching || rateQuery.isLoading
                   ? 'Chargement du taux'
-                  : CORRESPONDENT_RATE_MISSING_MESSAGE
+                  : rateQuery.error ? 'Taux non confirmé' : CORRESPONDENT_RATE_MISSING_MESSAGE
             }
           />
+          {rateQuery.error ? (
+            <ReadFailure error={rateQuery.error} label="Taux indisponible" busy={rateQuery.isFetching}
+              fallback="Taux indisponible. Vérifiez votre connexion."
+              retry={() => rateQuery.refetch({ cancelRefetch: false })} />
+          ) : (
+            <button type="button" disabled={rateQuery.isFetching || verifying}
+              className="min-h-11 text-sm underline disabled:opacity-60"
+              onClick={() => {
+                setForm(current => ({ ...current, transactionPin: '' }))
+                void rateQuery.refetch({ cancelRefetch: false })
+              }}>
+              Actualiser le taux
+            </button>
+          )}
+          {exchangeRate && review ? (
+            <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              <p role="alert">Le taux a changé. Vérifiez les montants avant de saisir à nouveau votre PIN.</p>
+              <button type="button" className="min-h-11 font-medium underline disabled:opacity-60"
+                disabled={!transactionPreview} onClick={() => {
+                  setDecision({ ...decision, accepted: terms })
+                  setForm(current => ({ ...current, transactionPin: '' }))
+                }}>
+                Accepter le nouveau taux
+              </button>
+            </div>
+          ) : null}
         </FieldSlot>
         <FieldSlot column="secondary" desktopClassName="md:col-start-2 md:row-start-4">
           <TextField
@@ -516,6 +555,7 @@ function CreateTransactionSection({
         </FieldSlot>
         <FieldSlot column="primary" desktopClassName="md:col-start-1 md:row-start-4">
           <PinField
+            disabled={!exchangeRate || review}
             onChange={(value) => setForm((current) => ({ ...current, transactionPin: value }))}
             value={form.transactionPin}
           />
@@ -523,24 +563,19 @@ function CreateTransactionSection({
         <FieldSlot column="secondary" desktopClassName="md:col-start-2 md:row-start-5">
           <SegmentedChoice
             label="Devise saisie"
-            onChange={(value) =>
-              setForm((current) => ({
-                ...current,
-                inputCurrency: value as 'FCFA' | 'GNF',
-              }))
-            }
+            onChange={value => updateQuote({ inputCurrency: value as QuoteDraft['inputCurrency'] })}
             options={[
               { label: 'GNF', value: 'GNF' },
               { label: 'FCFA', value: 'FCFA' },
             ]}
-            value={form.inputCurrency}
+            value={draft.inputCurrency}
           />
         </FieldSlot>
         <FormFeedback
           error={formError ?? (rateMissing ? CORRESPONDENT_RATE_MISSING_MESSAGE : null)}
         />
-        <SubmitButton disabled={intent.blocked || intent.busy || rateMissing || !form.transactionPin}>
-          {intent.busy ? 'Traitement en cours…' : intent.unresolved
+        <SubmitButton disabled={intent.blocked || intent.busy || verifying || !exchangeRate || review || !form.transactionPin}>
+          {intent.busy || verifying ? 'Traitement en cours…' : intent.unresolved
             ? 'Réessayer avec la même intention' : CORRESPONDENT_UI_TEXT.createTransaction}
         </SubmitButton>
       </form>
@@ -554,12 +589,12 @@ function paymentIdentity(tx: CorrespondentTransaction) {
     tx.payoutAmount, tx.payoutCurrency, tx.status])
 }
 
-function PayByCodeSection() {
+function PayByCodeSection({ scope }: { scope: string }) {
   const { state } = useLocation()
   const initialCode: string = typeof state?.lookupCode === 'string' ? state.lookupCode : ''
   const [codeInput, setCodeInput] = useState(initialCode)
   const [lookupCode, setLookupCode] = useState(initialCode)
-  const transactionQuery = useCorrespondentTransaction(lookupCode, Boolean(lookupCode))
+  const transactionQuery = useCorrespondentTransaction(lookupCode, Boolean(lookupCode), scope)
   const { error, isFetching } = transactionQuery
   // A fresh verification must not keep a cached payment or its PIN on screen.
   const transaction = error || isFetching ? undefined : transactionQuery.data
@@ -567,7 +602,7 @@ function PayByCodeSection() {
   const onLookup = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const code = codeInput.trim()
-    if (!code || isFetching) return
+    if (!code || isFetching || (code === lookupCode && isRateLimited(error))) return
     if (code === lookupCode) {
       void transactionQuery.refetch({ cancelRefetch: false })
     } else {
@@ -595,13 +630,16 @@ function PayByCodeSection() {
           required
           value={codeInput}
         />
-        <SubmitButton disabled={!codeInput.trim() || isFetching}>
+        <SubmitButton disabled={!codeInput.trim() || isFetching || isRateLimited(error)}>
           <Search size={17} />
           {isFetching ? 'Recherche…' : lookupCode ? 'Rechercher à nouveau' : 'Rechercher'}
         </SubmitButton>
       </form>
       <span role="status" className="sr-only">{isFetching ? 'Recherche en cours…' : transaction ? 'Transaction trouvée.' : ''}</span>
-      {!isFetching && error && <FormFeedback error={getCorrespondentLookupErrorMessage(error)} />}
+      {isRateLimited(error) ? (
+        <ReadFailure error={error} label="Recherche indisponible" busy={isFetching}
+          retry={() => transactionQuery.refetch({ cancelRefetch: false })} />
+      ) : !isFetching && error && <FormFeedback error={getCorrespondentLookupErrorMessage(error)} />}
       {transaction && lookupCode && codeInput.trim() === lookupCode ? (
         <PaymentResult key={paymentIdentity(transaction)} transaction={transaction} />
       ) : null}
@@ -670,12 +708,14 @@ export function TransactionsSection({
   filters,
   isManager,
   onFiltersChange,
+  skipResults,
   transactions,
 }: {
   correspondents: CorrespondentSummary[]
   filters: TransactionFilters
   isManager: boolean
   onFiltersChange: (filters: TransactionFilters) => void
+  skipResults?: boolean
   transactions: CorrespondentTransaction[]
 }) {
   const [selectedTransactionId, setSelectedTransactionId] = useState<string | null>(
@@ -717,7 +757,7 @@ export function TransactionsSection({
         ) : null}
       </div>
 
-      {transactions.length === 0 ? (
+      {skipResults ? null : transactions.length === 0 ? (
         <StateMessage title="Aucune transaction">Aucun élément à afficher.</StateMessage>
       ) : (
         <div
@@ -1085,7 +1125,7 @@ function CreateWithdrawalSection({
   refresh,
 }: {
   correspondents: CorrespondentSummary[]
-  refresh: () => void
+  refresh?: () => void
 }) {
   const [search, setSearch] = useState('')
   const [choice, setChoice] = useState<string | null>(null)
@@ -1196,9 +1236,9 @@ function CreateWithdrawalSection({
           onChange={choose}
           value={candidate?.membershipId ?? ''}
         />
-        {matches.length === 0 && <p role="status">Aucun correspondant trouvé.</p>}
+        {refresh && matches.length === 0 && <p role="status">Aucun correspondant trouvé.</p>}
         {ambiguous && <p role="alert">Compte ambigu. Faites vérifier la référence avant de continuer.</p>}
-        {mutation.isError && (
+        {mutation.isError && refresh && (
           <button type="button" className="min-h-11 text-left text-sm underline"
             onClick={() => { choose(''); refresh() }}>
             Actualiser les correspondants
@@ -1264,11 +1304,9 @@ function CreateWithdrawalSection({
 }
 
 function WithdrawalsSection({
-  correspondents,
   isManager,
   withdrawals,
 }: {
-  correspondents: CorrespondentSummary[]
   isManager: boolean
   withdrawals: CorrespondentWithdrawal[]
 }) {
@@ -1312,10 +1350,6 @@ function WithdrawalsSection({
           {withdrawal.status === 'pending' && !isManager ? (
             <ConfirmWithdrawalForm
               key={withdrawal.confirmationVersion}
-              correspondent={getCorrespondentById(
-                correspondents,
-                withdrawal.correspondentMembership,
-              )}
               withdrawal={withdrawal}
             />
           ) : null}
@@ -1331,10 +1365,8 @@ function WithdrawalsSection({
 }
 
 function ConfirmWithdrawalForm({
-  correspondent,
   withdrawal,
 }: {
-  correspondent: CorrespondentSummary | null
   withdrawal: CorrespondentWithdrawal
 }) {
   const confirmWithdrawal = useConfirmCorrespondentWithdrawal()
@@ -1371,12 +1403,6 @@ function ConfirmWithdrawalForm({
 
   return (
     <form className="mt-4 grid gap-3 md:grid-cols-3" onSubmit={onSubmit}>
-      {correspondent ? (
-        <ReadOnlyField
-          label="Correspondant"
-          value={correspondentLabel(correspondent)}
-        />
-      ) : null}
       <p className="text-sm text-slate-700 md:col-span-3">Attendez la confirmation du retrait avant de remettre les fonds.</p>
       <PinField onChange={enterPin} value={transactionPin} />
       <SubmitButton
@@ -1890,9 +1916,11 @@ function TextField({
 }
 
 function PinField({
+  disabled,
   onChange,
   value,
 }: {
+  disabled?: boolean
   onChange: (value: string) => void
   value: string
 }) {
@@ -1904,6 +1932,7 @@ function PinField({
         className="mt-1 h-10 w-full rounded border border-slate-300 px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:ring-2 focus:ring-slate-950/10"
         inputMode="numeric"
         onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
         placeholder="6 chiffres"
         pattern="[0-9]{6}"
         type="password"
@@ -2007,16 +2036,6 @@ function FormFeedback({
   }
 
   return null
-}
-
-function QueryErrors({ errors }: { errors: unknown[] }) {
-  const error = errors.find(Boolean)
-
-  return error ? (
-    <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-      {getCorrespondentErrorMessage(error)}
-    </p>
-  ) : null
 }
 
 function StateMessage({

@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
 import { useFinancialIntent } from '../../shared/financial/useFinancialIntent.ts'
 import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
@@ -111,11 +112,12 @@ export const correspondentCollectionKeys = {
 export function useCorrespondents(
   params?: CorrespondentSelectorParams,
   enabled = true,
+  scope?: string,
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
-    queryKey: correspondentCollectionKeys.correspondents(activeCompanyId, params),
+  return useReadQuery({
+    queryKey: [...correspondentCollectionKeys.correspondents(activeCompanyId, params), scope],
     queryFn: () => listCorrespondents(params),
     enabled: Boolean(activeCompanyId && enabled),
   })
@@ -125,12 +127,13 @@ export function useCorrespondentTransactions(
   params?: CorrespondentListParams,
   enabled = true,
   overview = false,
+  scope?: string,
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const key = correspondentCollectionKeys.transactionList(activeCompanyId, params)
 
-  return useQuery({
-    queryKey: overview ? [...key, 'overview'] : key,
+  return useReadQuery({
+    queryKey: overview ? [...key, 'overview', scope] : [...key, scope],
     queryFn: ({ signal }) => overview
       ? loadOverview((page) => listCorrespondentTransactions({ ...params, page, limit: 100 }), signal)
       : listCorrespondentTransactions(params),
@@ -138,14 +141,11 @@ export function useCorrespondentTransactions(
   })
 }
 
-export function useCorrespondentTransaction(code?: string, enabled = true) {
+export function useCorrespondentTransaction(code?: string, enabled = true, scope?: string) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
-    queryKey: correspondentCollectionKeys.transactionDetail(
-      activeCompanyId,
-      code ?? '',
-    ),
+  return useReadQuery({
+    queryKey: [...correspondentCollectionKeys.transactionDetail(activeCompanyId, code ?? ''), scope],
     queryFn: ({ signal }) => getCorrespondentTransaction(code ?? '', signal),
     staleTime: 0,
     networkMode: 'always',
@@ -159,12 +159,13 @@ export function useCorrespondentWithdrawals(
   params?: CorrespondentListParams,
   enabled = true,
   overview = false,
+  scope?: string,
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const key = correspondentCollectionKeys.withdrawalList(activeCompanyId, params)
 
-  return useQuery({
-    queryKey: overview ? [...key, 'overview'] : key,
+  return useReadQuery({
+    queryKey: overview ? [...key, 'overview', scope] : [...key, scope],
     queryFn: ({ signal }) => overview
       ? loadOverview((page) => listCorrespondentWithdrawals({ ...params, page, limit: 100 }), signal)
       : listCorrespondentWithdrawals(params),
@@ -172,14 +173,11 @@ export function useCorrespondentWithdrawals(
   })
 }
 
-export function useCorrespondentWithdrawal(code?: string, enabled = true) {
+export function useCorrespondentWithdrawal(code?: string, enabled = true, scope?: string) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
-    queryKey: correspondentCollectionKeys.withdrawalDetail(
-      activeCompanyId,
-      code ?? '',
-    ),
+  return useReadQuery({
+    queryKey: [...correspondentCollectionKeys.withdrawalDetail(activeCompanyId, code ?? ''), scope],
     queryFn: () => getCorrespondentWithdrawal(code ?? ''),
     enabled: Boolean(activeCompanyId && code && enabled),
   })
@@ -188,14 +186,12 @@ export function useCorrespondentWithdrawal(code?: string, enabled = true) {
 export function useCorrespondentModificationRequests(
   params?: CorrespondentListParams,
   enabled = true,
+  scope?: string,
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
-    queryKey: correspondentCollectionKeys.modificationRequests(
-      activeCompanyId,
-      params,
-    ),
+  return useReadQuery({
+    queryKey: [...correspondentCollectionKeys.modificationRequests(activeCompanyId, params), scope],
     queryFn: () => listCorrespondentModificationRequests(params),
     enabled: Boolean(activeCompanyId && enabled),
   })
