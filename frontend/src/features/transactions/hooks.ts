@@ -55,7 +55,7 @@ export const transactionKeys = {
     [...transactionKeys.all(activeCompanyId), 'trialBalance'] as const,
 }
 
-export function useTransactions(params?: ListTransactionsParams) {
+export function useTransactions(params?: ListTransactionsParams, view?: readonly unknown[]) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const { data: me, isLoading: isMeLoading } = useMe()
   const activeRole = me?.memberships.find(
@@ -66,7 +66,9 @@ export function useTransactions(params?: ListTransactionsParams) {
   const listScope = getTransactionListScope(activeRole)
 
   return useQuery({
-    queryKey: transactionKeys.list(activeCompanyId, listScope, params),
+    queryKey: [...transactionKeys.list(activeCompanyId, listScope, params), ...(view ?? [])],
+    ...(params?.history && { retry: (count: number, error: Error) =>
+      count < 1 && !('statusCode' in error && error.statusCode === 409) }),
     queryFn: () => listTransactions(params, listScope ?? 'company'),
     enabled: Boolean(activeCompanyId && listScope && !isMeLoading),
   })

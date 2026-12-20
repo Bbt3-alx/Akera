@@ -1,8 +1,9 @@
+import { ReturnToTransactions } from '../components/ReturnToTransactions.tsx'
 import { partnerLabel } from '../../../shared/financial/partnerIdentity.ts'
 import { usePaymentIntent } from '../paymentIntent.ts'
 import { getTransactionStatusLabel } from '../viewModel.ts'
 import type { ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 
 import { formatExchangeRate } from '../../exchangeRates/formatExchangeRate.ts'
 import { useMe } from '../../auth/hooks.ts'
@@ -57,12 +58,7 @@ export function TransactionDetailsPage() {
           </p>
         </div>
 
-        <Link
-          className="inline-flex h-10 w-full items-center justify-center rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto"
-          to="/app/transactions"
-        >
-          Retour à la liste
-        </Link>
+        <ReturnToTransactions />
       </div>
 
       {!decodedTransactionCode ? (

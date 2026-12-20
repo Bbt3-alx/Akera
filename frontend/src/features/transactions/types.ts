@@ -60,6 +60,8 @@ export type TransactionReceipt = {
 }
 
 export type TransactionsPagination = {
+  history?: string
+  newer?: number
   page?: number
   limit?: number
   total?: number
@@ -67,6 +69,11 @@ export type TransactionsPagination = {
 }
 
 export type ListTransactionsParams = {
+  history?: string
+  beneficiary?: string
+  partner?: string
+  from?: string
+  until?: string
   page?: number
   limit?: number
   status?: TransactionStatus

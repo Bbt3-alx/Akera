@@ -46,6 +46,14 @@ export async function listTransactions(
   scope: ListTransactionsScope = 'company',
 ): Promise<ListTransactionsResponse> {
   const endpoint = scope === 'mine' ? '/transactions/mine' : '/transactions'
+  if (params?.beneficiary || params?.partner) {
+    // Read-only POST keeps personal names out of URLs and navigation history.
+    const response = await http.post<ListTransactionsApiResponse, ListTransactionsApiResponse>(
+      '/transactions/history/search', params,
+    )
+    return unwrapListTransactionsResponse(response)
+  }
+
   const response = await http.get<
     ListTransactionsApiResponse,
     ListTransactionsApiResponse
@@ -175,6 +183,8 @@ function normalizePagination(
   }
 
   return {
+    history: pagination.history,
+    newer: pagination.newer,
     page: pagination.page,
     limit: pagination.limit,
     total: pagination.total,

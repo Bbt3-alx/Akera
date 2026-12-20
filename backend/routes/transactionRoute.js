@@ -63,6 +63,7 @@ router.get("/payment/:transactionCode", requireTransfers, requireManagerContext,
 router.get("/receipt/:id", catchAsync(downloadReceipt));
 // ROUTE TO RETRIEVE ALL THE TRANSACTION BELONG TO A COMPANY
 router.get("/", catchAsync(getTransactions));
+router.post("/history/search", catchAsync(getTransactions));
 
 // ROUTE TO RETRIEVE ALL TRANSACTIONS OF A PARTNER
 router.get("/mine", catchAsync(getMyTransactions));

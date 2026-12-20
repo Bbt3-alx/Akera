@@ -1,4 +1,5 @@
 import { assertIntentScope, reserveCreation, runIntentTransaction } from "../utils/financialIntent.js";
+import { readHistory, historyOrder } from "./transactionHistory.js";
 import Transaction from "../models/Transaction.js";
 import {
   assertSameTransactionInput,
@@ -1011,11 +1012,16 @@ export async function finalizeReversedTransaction({
 }
 
 async function listTransactions({ filter, query }) {
+  if (query.history !== undefined) {
+    const result = await readHistory(filter, query);
+    await Transaction.populate(result.transactions, [transactionPartnerPopulate, transactionCreatedByPopulate]);
+    return result;
+  }
   const { page, limit } = normalizePagination(query);
 
   const [transactions, total] = await Promise.all([
     Transaction.find(filter)
-      .sort({ createdAt: -1 })
+      .sort(historyOrder)
       .skip((page - 1) * limit)
       .limit(limit)
       .populate(transactionPartnerPopulate)

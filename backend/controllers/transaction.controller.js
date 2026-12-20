@@ -78,18 +78,23 @@ export const getPaymentStatus = async (req, res) => {
 
 export const getTransactions = async (req, res) => {
   const { companyId, role } = req.context;
+  // Named searches are read-only. Keep names out of URLs and reject
+  // unscoped input using the same authenticated context as GET.
+  const query = req.method === "POST"
+    ? { ...req.body, history: req.body?.history ?? "start" }
+    : req.query;
   let result;
 
   if (role === "partner") {
     result = await listMyTransactions({
       companyId,
       userId: req.user.id,
-      query: req.query,
+      query,
     });
   } else if (role === "manager" || role === "employee") {
     result = await listCompanyTransactions({
       companyId,
-      query: req.query,
+      query,
     });
   } else {
     throw new ApiError(

@@ -1,3 +1,4 @@
+import { ReturnToTransactions } from '../components/ReturnToTransactions.tsx'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -168,12 +169,7 @@ export function CreateTransactionPage() {
           </p>
         </div>
 
-        <Link
-          className="inline-flex h-10 items-center rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-          to="/app/transactions"
-        >
-          Retour à la liste
-        </Link>
+        <ReturnToTransactions />
       </div>
 
       {isCheckingAccess ? (

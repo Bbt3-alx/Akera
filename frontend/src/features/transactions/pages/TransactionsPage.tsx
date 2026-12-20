@@ -1,7 +1,10 @@
 import { partnerLabel } from '../../../shared/financial/partnerIdentity.ts'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { AppApiError } from '../../../shared/api/types.ts'
+import { useHistoryScope } from '../components/useHistoryScope.ts'
+import { Link, useLocation } from 'react-router-dom'
 
 import { useMe } from '../../auth/hooks.ts'
 import { getEnabledModulesForMembership } from '../../companies/companyModules.ts'
@@ -36,19 +39,95 @@ const STATUS_STYLES: Record<TransactionStatus, string> = {
 
 type StatusFilter = (typeof STATUS_FILTERS)[number]['value']
 
+type Filters = { beneficiary: string; partner: string; day: string }
+type View = {
+  status: StatusFilter
+  filters: Filters
+  page: number
+  history: string
+  generation: number
+}
+type SavedView = View & { top: number; left: number }
+const empty = { beneficiary: '', partner: '', day: '' }
+const initial: View = { status: 'all', filters: empty, page: 1, history: 'start', generation: 0 }
+const fieldClass = 'h-10 w-full min-w-0 rounded border border-slate-300 bg-white px-3 text-sm text-slate-900'
+const buttonClass = 'min-h-10 rounded border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60'
+
+function dateBounds(day: string) {
+  if (!day) return {}
+  const from = new Date(day + 'T00:00:00')
+  if (!Number.isFinite(from.getTime())) return { from: day }
+  const until = new Date(from)
+  until.setDate(until.getDate() + 1)
+  return { from: from.toISOString(), until: until.toISOString() }
+}
+
 export function TransactionsPage() {
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const status = statusFilter === 'all' ? undefined : statusFilter
+  const scope = useHistoryScope()
+  const { key } = useLocation()
+  return <HistoryList key={scope + key} scope={scope} entry={key} />
+}
+
+function HistoryList({ scope, entry }: { scope: string; entry: string }) {
+  const client = useQueryClient()
+  const viewKey = ['history-view', scope, entry]
+  // Only a navigation key goes into browser history. Names remain in the
+  // current authenticated query cache, cleared by the R10-A session lock.
+  const [saved] = useState(() => client.getQueryData<SavedView>(viewKey))
+  const [view, setView] = useState<View>(saved ?? initial)
+  const [fields, setFields] = useState(view.filters)
+  const table = useRef<HTMLDivElement>(null)
+  const restoring = useRef(saved)
+  const { status: statusFilter, page, filters, history, generation } = view
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const { data: me, isLoading: isMeLoading } = useMe()
-  const { data, error, isError, isFetching, isLoading, refetch } =
-    useTransactions({
-      page: 1,
-      limit: 10,
-      status,
-    })
+  const { data, error, isError, isFetching, isLoading } = useTransactions({
+    page, history, limit: 10,
+    status: statusFilter === 'all' ? undefined : statusFilter,
+    beneficiary: filters.beneficiary || undefined,
+    partner: filters.partner || undefined,
+    ...dateBounds(filters.day),
+  }, [scope, entry, generation])
   const transactions = data?.data ?? []
-  const totalTransactions = data?.pagination?.total
+  const pagination = data?.pagination
+  const total = pagination?.total ?? 0
+  const pages = pagination?.pages ?? 0
+  const newer = pagination?.newer ?? 0
+  const first = (page - 1) * (pagination?.limit ?? 10) + 1
+  const hasFilter = statusFilter !== 'all' || Boolean(filters.day || filters.beneficiary || filters.partner)
+
+  useLayoutEffect(() => {
+    if (!data || !restoring.current) return
+    const position = restoring.current
+    if (table.current) table.current.scrollLeft = position.left
+    window.scrollTo(0, position.top)
+    restoring.current = undefined
+  }, [data])
+
+  function restart(status: StatusFilter, applied = filters) {
+    restoring.current = undefined
+    setView({ ...initial, status, filters: applied, generation: generation + 1 })
+  }
+
+  function applyFilters() {
+    restart(statusFilter, {
+      beneficiary: fields.beneficiary.trim(), partner: isPartnerView ? '' : fields.partner.trim(), day: fields.day,
+    })
+  }
+
+  function changePage(target: number) {
+    if (!pagination?.history || target < 1 || target > pages || target === page) return
+    setView({ ...view, page: target, history: pagination.history })
+  }
+
+  function remember(event: MouseEvent<HTMLElement>) {
+    if (!(event.target instanceof Element) || !event.target.closest('a') || !pagination) return
+    client.setQueryDefaults(['history-view'], { gcTime: 15 * 60 * 1000 })
+    client.setQueryData<SavedView>(viewKey, {
+      ...view, history: pagination.history ?? history, top: window.scrollY, left: table.current?.scrollLeft ?? 0,
+    })
+  }
+
   const activeMembership = me?.memberships.find(
     (membership) =>
       membership.companyId === activeCompanyId &&
@@ -79,8 +158,8 @@ export function TransactionsPage() {
   const showCreateTransaction = canCreateTransaction && !isCorrespondentOnlyCompany
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <section className="space-y-5" onClickCapture={remember}>
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-slate-950">
             Transactions
@@ -90,9 +169,9 @@ export function TransactionsPage() {
           </p>
         </div>
 
-        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center md:w-auto">
+        <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end xl:w-auto">
           {showCreateTransaction ? (
-            <Link
+            <Link state={{ historyEntry: entry }}
               className="inline-flex h-10 items-center justify-center rounded bg-slate-950 px-4 text-sm font-medium text-white transition hover:bg-slate-800"
               to="/app/transactions/new"
             >
@@ -101,7 +180,7 @@ export function TransactionsPage() {
           ) : null}
 
           {canSearchTransactions ? (
-            <Link
+            <Link state={{ historyEntry: entry }}
               className="inline-flex h-10 items-center justify-center rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
               to="/app/transactions/search"
             >
@@ -114,7 +193,7 @@ export function TransactionsPage() {
             <select
               className="h-10 w-full rounded border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-slate-500 focus:ring-2 focus:ring-slate-200 sm:min-w-40"
               onChange={(event) =>
-                setStatusFilter(event.target.value as StatusFilter)
+                restart(event.target.value as StatusFilter)
               }
               value={statusFilter}
             >
@@ -129,7 +208,7 @@ export function TransactionsPage() {
           <button
             className="h-10 rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
             disabled={isCheckingAccess || !canListTransactions || isFetching}
-            onClick={() => void refetch()}
+            onClick={() => restart(statusFilter)}
             type="button"
           >
             {isFetching ? 'Actualisation…' : 'Actualiser'}
@@ -137,14 +216,61 @@ export function TransactionsPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 px-4 py-3 text-sm text-slate-600">
-          10 transactions au maximum
-          {typeof totalTransactions === 'number'
-            ? ` of ${totalTransactions}`
-            : ''}
+      {canListTransactions ? (
+        <div role="search" aria-label="Filtrer les transactions" className="flex flex-wrap items-end gap-3"
+          onKeyDown={event => {
+            if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              applyFilters()
+            }
+          }}>
+          <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium text-slate-700" style={{ flexBasis: '10rem' }}>
+            Date de création
+            <input className={fieldClass} name="day" type="date" value={fields.day}
+              onChange={event => setFields({ ...fields, day: event.target.value })} />
+          </label>
+          <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium text-slate-700" style={{ flexBasis: '11rem' }}>
+            Bénéficiaire
+            <input className={fieldClass} name="beneficiary" autoComplete="off" maxLength={100} value={fields.beneficiary}
+              onChange={event => setFields({ ...fields, beneficiary: event.target.value })} />
+          </label>
+          {!isPartnerView ? (
+            <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium text-slate-700" style={{ flexBasis: '11rem' }}>
+              Partenaire
+              <input className={fieldClass} name="partner" autoComplete="off" maxLength={100} value={fields.partner}
+                onChange={event => setFields({ ...fields, partner: event.target.value })} />
+            </label>
+          ) : null}
+          <button type="button" className="h-10 rounded bg-slate-950 px-4 text-sm font-medium text-white hover:bg-slate-800"
+            onClick={applyFilters}>Filtrer</button>
+          <button type="button" className={buttonClass}
+            onClick={() => { setFields(empty); restart('all', empty) }}>Réinitialiser</button>
         </div>
+      ) : null}
 
+      <div className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
+        {pagination && !isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 text-sm text-slate-700">
+            <p role="status" aria-live="polite">
+              {total ? `${first} à ${first + transactions.length - 1} sur ${total}` : '0'} transaction{total > 1 ? 's' : ''}
+              {pages > 0 ? ` · Page ${page} sur ${pages}` : ''}
+            </p>
+            {pages > 1 ? (
+              <nav aria-label="Pages de transactions" className="flex flex-wrap gap-2">
+                <button type="button" className={buttonClass} disabled={isFetching || page === 1} onClick={() => changePage(1)}>Première</button>
+                <button type="button" className={buttonClass} disabled={isFetching || page === 1} onClick={() => changePage(page - 1)}>Précédente</button>
+                <button type="button" className={buttonClass} disabled={isFetching || page === pages} onClick={() => changePage(page + 1)}>Suivante</button>
+                <button type="button" className={buttonClass} disabled={isFetching || page === pages} onClick={() => changePage(pages)}>Dernière</button>
+              </nav>
+            ) : null}
+            {newer > 0 ? (
+              <p role="status" className="w-full font-medium">
+                {newer === 1 ? 'Une nouvelle transaction est disponible.' : `${newer} nouvelles transactions sont disponibles.`}
+                {' '}Cliquez sur « Actualiser » pour les afficher en première page.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         {isCheckingAccess || isLoading ? (
           <StateMessage title="Chargement des transactions">
             Recherche des dernières transactions.
@@ -168,11 +294,11 @@ export function TransactionsPage() {
         !isLoading &&
         !isError &&
         transactions.length === 0 ? (
-          <StateMessage title={emptyState.title}>
+          <StateMessage title={hasFilter ? 'Aucune transaction pour ces filtres' : emptyState.title}>
             <>
-              {emptyState.description}
-              {emptyState.actionTo ? (
-                <Link
+              {hasFilter ? 'Modifiez les filtres ou réinitialisez la recherche.' : emptyState.description}
+              {!hasFilter && emptyState.actionTo ? (
+                <Link state={{ historyEntry: entry }}
                   className="mt-4 inline-flex h-9 items-center justify-center rounded border border-slate-300 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
                   to={emptyState.actionTo}
                 >
@@ -188,7 +314,7 @@ export function TransactionsPage() {
         !isLoading &&
         !isError &&
         transactions.length > 0 ? (
-          <div className="overflow-x-auto">
+          <div ref={table} className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
                 <tr>
@@ -238,7 +364,7 @@ export function TransactionsPage() {
                       {formatDate(transaction.createdAt)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
-                      <Link
+                      <Link state={{ historyEntry: entry }}
                         className="inline-flex h-8 items-center rounded border border-slate-300 px-3 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                         to={`/app/transactions/${encodeURIComponent(
                           transaction.transactionCode,
@@ -273,7 +399,7 @@ function StateMessage({ children, title }: StateMessageProps) {
 }
 
 function formatAmount(amount: number, currency: TransactionCurrency) {
-  return `${new Intl.NumberFormat(undefined, {
+  return `${new Intl.NumberFormat('fr-FR', {
     maximumFractionDigits: 2,
   }).format(amount)} ${currency}`
 }
@@ -285,14 +411,15 @@ function formatDate(value: string) {
     return value
   }
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat('fr-FR', {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date)
 }
 
 function getErrorMessage(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : 'Vérifiez votre connexion et réessayez.'
+  if (error instanceof AppApiError && error.errorCode === 'HISTORY_CHANGED') {
+    return 'La liste a changé pendant la consultation. Cliquez sur « Actualiser » pour repartir de la première page.'
+  }
+  return 'Vérifiez votre connexion et cliquez sur « Actualiser ».'
 }
