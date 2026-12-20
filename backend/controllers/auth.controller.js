@@ -1,3 +1,4 @@
+import { revokeSession } from "../services/session.service.js";
 import {
   forgotPassword as forgotPasswordService,
   getAuthenticatedUser,
@@ -60,7 +61,8 @@ export const getMe = async (req, res) => {
   });
 };
 
-export const logout = (req, res) => {
+export const logout = async (req, res) => {
+  await revokeSession(req.authSession);
   res.clearCookie("token", {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

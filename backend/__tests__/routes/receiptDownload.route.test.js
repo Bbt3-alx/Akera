@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { Types } from "mongoose";
 import request from "supertest";
 import { errorHandler } from "../../middlewares/errorHandler.js";
 import CompanyMembership from "../../models/CompanyMembership.js";
+import RevokedSession from "../../models/RevokedSession.js";
 import Receipt from "../../models/Receipt.js";
 import Transaction from "../../models/Transaction.js";
 import User from "../../models/User.js";
@@ -49,6 +51,8 @@ function mockLookup(model, document) {
 }
 
 beforeEach(() => {
+  jest.replaceProperty(process, "env", { ...process.env, JWT_SECRET: randomUUID() });
+  jest.spyOn(RevokedSession.collection, "findOne").mockResolvedValue(null);
   mockLookup(Receipt, receipt);
   mockLookup(Transaction, transaction);
 });
@@ -71,6 +75,13 @@ function download({ role = "partner", user = owner, tenant = company, path = url
     .set("Authorization", "Bearer test")
     .set("x-company-id", tenant.toString());
 }
+
+it("denies a revoked session before looking up any receipt", async () => {
+  RevokedSession.collection.findOne.mockResolvedValue({ _id: "revoked" });
+  const response = await download().expect(401);
+  expect(response.body.errorCode).toBe("TOKEN_REVOKED");
+  expect(Receipt.collection.findOne).not.toHaveBeenCalled();
+});
 
 it("requires authentication before looking up a receipt", async () => {
   await request(app).get(url).expect(401);
