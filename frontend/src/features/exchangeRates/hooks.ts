@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
 import { useCompaniesStore } from '../companies/store.ts'
@@ -15,11 +16,12 @@ export const exchangeRateKeys = {
     [...exchangeRateKeys.all(activeCompanyId), 'current'] as const,
 }
 
-export function useCurrentExchangeRate(enabled = true) {
+export function useCurrentExchangeRate(enabled = true, scope?: string) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
-    queryKey: exchangeRateKeys.current(activeCompanyId),
+  return useReadQuery({
+    queryKey: [...exchangeRateKeys.current(activeCompanyId), ...(scope ? [scope] : [])],
+    ...(scope && { networkMode: 'always' as const, retry: false }),
     queryFn: getCurrentExchangeRate,
     enabled: Boolean(activeCompanyId && enabled),
   })

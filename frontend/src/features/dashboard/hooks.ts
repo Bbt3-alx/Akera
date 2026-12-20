@@ -1,5 +1,5 @@
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
 import {
-  useQuery,
   type QueryClient,
 } from '@tanstack/react-query'
 
@@ -16,7 +16,7 @@ export const dashboardKeys = {
 export function useCompanyDashboard() {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery(createCompanyDashboardQueryOptions(activeCompanyId))
+  return useReadQuery(createCompanyDashboardQueryOptions(activeCompanyId))
 }
 
 export function createCompanyDashboardQueryOptions(

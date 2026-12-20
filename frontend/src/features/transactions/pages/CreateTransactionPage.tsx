@@ -1,3 +1,5 @@
+import { isRateLimited } from '../../../shared/api/rateLimit.ts'
+import { ReadFailure } from '../../../shared/components/ReadFailure.tsx'
 import { ReturnToTransactions } from '../components/ReturnToTransactions.tsx'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
@@ -195,13 +197,16 @@ export function CreateTransactionPage() {
 
       {!isCheckingAccess && !meQuery.isError && canCreateTransaction ? (
         <>
-          <ExchangeRateCard
+          {isRateLimited(exchangeRateQuery.error) ? (
+            <ReadFailure label="Taux indisponible" error={exchangeRateQuery.error}
+              retry={() => exchangeRateQuery.refetch()} busy={exchangeRateQuery.isFetching} />
+          ) : <ExchangeRateCard
             exchangeRate={validRate ? currentExchangeRate : null}
             isError={exchangeRateQuery.isError || (!!currentExchangeRate && !validRate)}
             isFetching={exchangeRateQuery.isFetching}
             isLoading={exchangeRateQuery.isLoading}
             onRefresh={() => void exchangeRateQuery.refetch()}
-          />
+          />}
 
           <FinancialIntentNotice
             intent={intent}

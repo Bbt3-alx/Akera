@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
 import { useCompaniesStore } from '../companies/store.ts'
@@ -27,7 +28,7 @@ export const reconciliationKeys = {
 export function useReconciliationIssues(filters: ReconciliationFilters) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: reconciliationKeys.issues(activeCompanyId, filters),
     queryFn: () => listReconciliationIssues(filters),
     enabled: Boolean(activeCompanyId),

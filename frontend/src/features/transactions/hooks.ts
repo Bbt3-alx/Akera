@@ -1,6 +1,6 @@
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
 import {
   useIsMutating,
-  useQuery,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
@@ -65,10 +65,8 @@ export function useTransactions(params?: ListTransactionsParams, view?: readonly
   )?.role
   const listScope = getTransactionListScope(activeRole)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: [...transactionKeys.list(activeCompanyId, listScope, params), ...(view ?? [])],
-    ...(params?.history && { retry: (count: number, error: Error) =>
-      count < 1 && !('statusCode' in error && error.statusCode === 409) }),
     queryFn: () => listTransactions(params, listScope ?? 'company'),
     enabled: Boolean(activeCompanyId && listScope && !isMeLoading),
   })
@@ -78,7 +76,7 @@ export function useTransactionByCode(transactionCode?: string) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const enabled = Boolean(activeCompanyId && transactionCode)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: transactionKeys.detail(activeCompanyId, transactionCode ?? ''),
     queryFn: () => getTransactionByCode(transactionCode ?? ''),
     // Validate both fresh responses and cached entries before exposing them to either page.

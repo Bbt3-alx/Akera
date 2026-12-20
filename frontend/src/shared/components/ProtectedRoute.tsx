@@ -1,3 +1,5 @@
+import { isRateLimited } from '../api/rateLimit.ts'
+import { ReadFailure } from '../components/ReadFailure.tsx'
 import { useEffect, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 
@@ -39,6 +41,10 @@ export function ProtectedRoute({
   }
 
   if (meQuery.isPending) return <LoadingScreen />
+  if (!meQuery.data && isRateLimited(meQuery.error)) {
+    return <ReadFailure label="Vérification des accès indisponible" error={meQuery.error}
+      busy={meQuery.isFetching} retry={() => meQuery.refetch()} />
+  }
   if (!meQuery.data) {
     return (
       <div role="alert" className="p-6">

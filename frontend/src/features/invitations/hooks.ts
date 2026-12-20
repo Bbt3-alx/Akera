@@ -1,6 +1,6 @@
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
 import {
   useMutation,
-  useQuery,
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
@@ -47,7 +47,7 @@ export function useCompanyInvitations(
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: invitationKeys.companyList(activeCompanyId, status),
     queryFn: () => listCompanyInvitations(status),
     enabled: Boolean(activeCompanyId && enabled),
@@ -60,7 +60,7 @@ export function useCompanyInvitations(
 export function useMyInvitations(refresh = false) {
   const accessToken = useAuthStore((state) => state.accessToken)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: invitationKeys.myAll,
     queryFn: listMyInvitations,
     ...(refresh && { refetchOnWindowFocus: 'always' as const, refetchOnMount: 'always' as const }),
@@ -69,7 +69,7 @@ export function useMyInvitations(refresh = false) {
 }
 
 export function useResolvedInvitation(credential: string, enabled = true) {
-  return useQuery({
+  return useReadQuery({
     queryKey: invitationKeys.resolved(credential),
     queryFn: () => resolveInvitation(credential),
     enabled: Boolean(credential && enabled),

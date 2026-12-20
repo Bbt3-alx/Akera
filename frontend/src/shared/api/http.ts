@@ -72,6 +72,15 @@ http.interceptors.response.use(
 function toAppApiError(error: AxiosError<unknown>): AppApiError {
   const statusCode = error.response?.status ?? 0
   const data = error.response?.data
+  if (statusCode === 429) {
+    const delay = error.response?.headers?.['retry-after']
+    return new AppApiError({
+      statusCode,
+      errorCode: 'RATE_LIMITED',
+      message: 'Trop de demandes. Veuillez patienter avant de réessayer.',
+      retryAfter: typeof delay === 'string' ? delay : undefined,
+    })
+  }
 
   if (isApiErrorResponse(data)) {
     return new AppApiError({

@@ -1,3 +1,5 @@
+import { isRateLimited } from '../../../shared/api/rateLimit.ts'
+import { ReadFailure } from '../../../shared/components/ReadFailure.tsx'
 import { partnerLabel } from '../../../shared/financial/partnerIdentity.ts'
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ReactNode } from 'react'
@@ -81,7 +83,7 @@ function HistoryList({ scope, entry }: { scope: string; entry: string }) {
   const { status: statusFilter, page, filters, history, generation } = view
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const { data: me, isLoading: isMeLoading } = useMe()
-  const { data, error, isError, isFetching, isLoading } = useTransactions({
+  const { data, error, isError, isFetching, isLoading, refetch } = useTransactions({
     page, history, limit: 10,
     status: statusFilter === 'all' ? undefined : statusFilter,
     beneficiary: filters.beneficiary || undefined,
@@ -105,6 +107,7 @@ function HistoryList({ scope, entry }: { scope: string; entry: string }) {
   }, [data])
 
   function restart(status: StatusFilter, applied = filters) {
+    if (isRateLimited(error)) return
     restoring.current = undefined
     setView({ ...initial, status, filters: applied, generation: generation + 1 })
   }
@@ -195,6 +198,7 @@ function HistoryList({ scope, entry }: { scope: string; entry: string }) {
               onChange={(event) =>
                 restart(event.target.value as StatusFilter)
               }
+              disabled={isRateLimited(error)}
               value={statusFilter}
             >
               {STATUS_FILTERS.map((option) => (
@@ -207,7 +211,7 @@ function HistoryList({ scope, entry }: { scope: string; entry: string }) {
 
           <button
             className="h-10 rounded border border-slate-300 px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
-            disabled={isCheckingAccess || !canListTransactions || isFetching}
+            disabled={isCheckingAccess || !canListTransactions || isFetching || isRateLimited(error)}
             onClick={() => restart(statusFilter)}
             type="button"
           >
@@ -217,7 +221,7 @@ function HistoryList({ scope, entry }: { scope: string; entry: string }) {
       </div>
 
       {canListTransactions ? (
-        <div role="search" aria-label="Filtrer les transactions" className="flex flex-wrap items-end gap-3"
+        <fieldset disabled={isRateLimited(error)} role="search" aria-label="Filtrer les transactions" className="flex flex-wrap items-end gap-3"
           onKeyDown={event => {
             if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {
               event.preventDefault()
@@ -245,7 +249,7 @@ function HistoryList({ scope, entry }: { scope: string; entry: string }) {
             onClick={applyFilters}>Filtrer</button>
           <button type="button" className={buttonClass}
             onClick={() => { setFields(empty); restart('all', empty) }}>Réinitialiser</button>
-        </div>
+        </fieldset>
       ) : null}
 
       <div className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
@@ -283,7 +287,10 @@ function HistoryList({ scope, entry }: { scope: string; entry: string }) {
           </StateMessage>
         ) : null}
 
-        {!isCheckingAccess && canListTransactions && isError ? (
+        {!isCheckingAccess && canListTransactions && isRateLimited(error) ? (
+            <ReadFailure label="Historique indisponible" error={error}
+              busy={isFetching} retry={() => refetch()} />
+          ) : !isCheckingAccess && canListTransactions && isError ? (
           <StateMessage title="Impossible de charger les transactions">
             {getErrorMessage(error)}
           </StateMessage>

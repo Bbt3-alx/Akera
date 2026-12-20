@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
 
 import { useCompaniesStore } from '../companies/store.ts'
 import { listAuditTimelineEvents } from './api.ts'
@@ -16,7 +16,7 @@ export const auditTimelineKeys = {
 export function useAuditTimeline(filters: AuditTimelineFilters) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: auditTimelineKeys.list(activeCompanyId, filters),
     queryFn: () => listAuditTimelineEvents(filters),
     enabled: Boolean(activeCompanyId),

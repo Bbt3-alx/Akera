@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { useCompaniesStore } from '../companies/store.ts'
 import {
@@ -20,11 +21,11 @@ export const transactionPinKeys = {
     [...transactionPinKeys.all(activeCompanyId), 'status'] as const,
 }
 
-export function useTransactionPinStatus(enabled = true) {
+export function useTransactionPinStatus(enabled = true, scope?: string) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
-    queryKey: transactionPinKeys.status(activeCompanyId),
+  return useReadQuery({
+    queryKey: [...transactionPinKeys.status(activeCompanyId), ...(scope ? [scope] : [])],
     queryFn: getTransactionPinStatus,
     enabled: Boolean(activeCompanyId && enabled),
   })

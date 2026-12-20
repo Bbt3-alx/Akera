@@ -1,3 +1,5 @@
+import { isRateLimited } from '../../../shared/api/rateLimit.ts'
+import { ReadFailure } from '../../../shared/components/ReadFailure.tsx'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useForm, type UseFormRegisterReturn } from 'react-hook-form'
@@ -73,6 +75,11 @@ export function CompanyExchangeRatePage() {
         Vérification de vos droits dans l’entreprise.
       </StateMessage>
     )
+  }
+
+  if (isRateLimited(exchangeRateQuery.error)) {
+    return <ReadFailure label="Taux indisponible" error={exchangeRateQuery.error}
+      busy={exchangeRateQuery.isFetching} retry={() => exchangeRateQuery.refetch()} />
   }
 
   if (meQuery.isError) {

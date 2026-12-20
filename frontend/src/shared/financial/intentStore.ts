@@ -128,7 +128,7 @@ export function fingerprint(kind: CreationKind, id: string, payload: object) {
 // Only a definitive first refusal may release an identity. A later 4xx cannot
 // disprove a previous commit that lost its response.
 export function definiteRefusal(error: unknown) {
-  return error instanceof AppApiError && (
+  return error instanceof AppApiError && error.statusCode !== 429 && (
     ['COMPANY_OPERATION_OFFLINE', 'COMPANY_CONTEXT_CHANGED'].includes(error.errorCode ?? '') ||
     [400, 403, 422].includes(error.statusCode) ||
     ['INVALID_PIN', 'PIN_NOT_CONFIGURED', 'INSUFFICIENT_COMPANY_BALANCE',

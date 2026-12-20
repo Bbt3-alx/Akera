@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
 import { invalidateCompanyDashboard } from '../dashboard/hooks.ts'
@@ -99,7 +100,7 @@ export function useRemoteAgentGroups(
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const key = remoteAgentPayoutKeys.groupList(activeCompanyId, params)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: overview ? [...key, 'overview'] : key,
     queryFn: ({ signal }) => overview
       ? loadOverview((page) => listRemoteAgentGroups({ ...params, page, limit: 100 }), signal)
@@ -111,7 +112,7 @@ export function useRemoteAgentGroups(
 export function useMyRemoteAgentGroups(enabled = true) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: remoteAgentPayoutKeys.myGroups(activeCompanyId),
     queryFn: listMyRemoteAgentGroups,
     enabled: Boolean(activeCompanyId && enabled),
@@ -121,7 +122,7 @@ export function useMyRemoteAgentGroups(enabled = true) {
 export function useRemoteAgentGroup(groupId?: string, enabled = true) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: remoteAgentPayoutKeys.groupDetail(activeCompanyId, groupId ?? ''),
     queryFn: () => getRemoteAgentGroup(groupId ?? ''),
     enabled: Boolean(activeCompanyId && groupId && enabled),
@@ -141,7 +142,7 @@ export function useEligibleRemoteAgents(
     limit,
   }
 
-  return useQuery({
+  return useReadQuery({
     queryKey: remoteAgentPayoutKeys.eligibleAgents(activeCompanyId, params),
     queryFn: () => listEligibleRemoteAgents(params),
     enabled: Boolean(activeCompanyId && enabled),
@@ -154,7 +155,7 @@ export function useRemoteAgentPayouts(
 ) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: remoteAgentPayoutKeys.payoutList(activeCompanyId, params),
     queryFn: () => listRemoteAgentPayouts(params),
     enabled: Boolean(activeCompanyId && enabled),
@@ -169,7 +170,7 @@ export function useRemoteAgentOperations(
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const key = remoteAgentPayoutKeys.operationList(activeCompanyId, params)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: overview ? [...key, 'overview'] : key,
     queryFn: ({ signal }) => overview
       ? loadOverview((page) => listRemoteAgentOperations({ ...params, page, limit: 100 }), signal)

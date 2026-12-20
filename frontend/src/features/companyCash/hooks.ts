@@ -1,4 +1,5 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
+import { useQueryClient } from '@tanstack/react-query'
 import { AppApiError } from '../../shared/api/types.ts'
 import { useCompanyMutation } from '../../shared/api/useCompanyMutation.ts'
 
@@ -23,7 +24,7 @@ export const companyCashKeys = {
 export function useCompanyCash(enabled = true) {
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: companyCashKeys.current(activeCompanyId),
     queryFn: getCompanyCash,
     enabled: Boolean(activeCompanyId && enabled),

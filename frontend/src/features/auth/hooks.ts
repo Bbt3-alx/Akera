@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useReadQuery } from '../../shared/api/useReadQuery.ts'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import {
   forgotPassword,
@@ -37,7 +38,7 @@ export function useLogin() {
 export function useMe() {
   const accessToken = useAuthStore((state) => state.accessToken)
 
-  return useQuery({
+  return useReadQuery({
     queryKey: AUTH_ME_QUERY_KEY,
     queryFn: getMe,
     enabled: Boolean(accessToken),
