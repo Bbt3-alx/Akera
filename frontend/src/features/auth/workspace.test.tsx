@@ -133,6 +133,7 @@ it('hides offline data and requires fresh authority before resuming', async () =
   online = false
   await act(() => { window.dispatchEvent(new Event('offline')) })
   expect(host.textContent).not.toContain('Solde privé')
+  expect(host.textContent).toContain('Se déconnecter')
   revoke = true
   online = true
   await act(() => { window.dispatchEvent(new Event('online')) })

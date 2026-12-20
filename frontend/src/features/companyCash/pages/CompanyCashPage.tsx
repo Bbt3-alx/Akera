@@ -1,5 +1,6 @@
+import { OfflineWorkspace } from '../../companies/connection.ts'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { useForm, type UseFormRegisterReturn } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { z } from 'zod'
@@ -44,6 +45,7 @@ const companyCashDepositSchema = z.object({
 type CompanyCashDepositFormValues = z.infer<typeof companyCashDepositSchema>
 
 export function CompanyCashPage() {
+  const offline = useContext(OfflineWorkspace)
   const activeCompanyId = useCompaniesStore((state) => state.activeCompanyId)
   const meQuery = useMe()
   const activeMembership = meQuery.data?.memberships.find(
@@ -113,10 +115,14 @@ export function CompanyCashPage() {
 
       {!companyCashQuery.isLoading && !companyCashQuery.isError ? (
         <>
-          <CashSummary
-            balance={companyCashQuery.data?.balance ?? 0}
-            currency={companyCashQuery.data?.currency ?? null}
-          />
+          {offline ? (
+            <p role="status">Hors connexion. Solde masqué. Aucun dépôt ne peut être envoyé.</p>
+          ) : (
+            <CashSummary
+              balance={companyCashQuery.data?.balance ?? 0}
+              currency={companyCashQuery.data?.currency ?? null}
+            />
+          )}
           <DepositForm
             companyName={activeMembership.companyName}
             companyCurrency={companyCashQuery.data?.currency ?? null}
@@ -149,6 +155,7 @@ type DepositFormProps = {
 }
 
 function DepositForm({ companyName, companyCurrency }: DepositFormProps) {
+  const offline = useContext(OfflineWorkspace)
   const createDeposit = useCreateCompanyCashDeposit()
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [lastResult, setLastResult] =
@@ -311,7 +318,7 @@ function DepositForm({ companyName, companyCurrency }: DepositFormProps) {
         </p>
       ) : null}
 
-      {successMessage ? (
+      {!offline && successMessage ? (
         <div className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
           <p className="font-medium">{successMessage}</p>
           {successBalance ? (

@@ -5,6 +5,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { clearCompanyQueries } from '../../features/companies/hooks.ts'
 import { Navigate, useLocation } from 'react-router-dom'
 
+import { logout } from '../../features/auth/api.ts'
+import { OfflineWorkspace } from '../../features/companies/connection.ts'
 import { useMe } from '../../features/auth/hooks.ts'
 import { useAuthStore } from '../../features/auth/store.ts'
 import { useCompaniesStore } from '../../features/companies/store.ts'
@@ -51,11 +53,21 @@ export function ProtectedRoute({
     return <Navigate to={destination} replace />
   }
 
-  if (gate === 'offline') {
-    return <p role="status" className="p-6">Hors connexion. Vos accès seront vérifiés à la reconnexion.</p>
-  }
   if (lost) {
     return <Navigate to="/select-company" state={{ accessLost: true }} replace />
+  }
+
+  // The open cash form handles offline submission locally and clears the
+  // PIN. Keep that form and the switcher mounted, never a cached balance.
+  const offlineCash = location.pathname === '/app/company/cash' &&
+    meQuery.data?.memberships.some(m => m.companyId === activeCompanyId && m.role === 'manager')
+  if (gate === 'offline' && !offlineCash) {
+    return (
+      <main className="space-y-4 p-6">
+        <p role="status">Hors connexion. Vos accès seront vérifiés à la reconnexion.</p>
+        <button type="button" className="underline" onClick={() => void logout()}>Se déconnecter</button>
+      </main>
+    )
   }
   if (meQuery.isPending || (gate === 'checking' && !meQuery.isError)) return <LoadingScreen />
   if (gate === 'checking' && meQuery.isError) {
@@ -89,13 +101,13 @@ export function ProtectedRoute({
   }
 
   return (
-    <>
+    <OfflineWorkspace.Provider value={gate === 'offline'}>
       {isRateLimited(meQuery.error) && (
         <ReadFailure label="Vérification des accès indisponible" error={meQuery.error}
           busy={meQuery.isFetching} retry={() => meQuery.refetch()} />
       )}
       {children}
-    </>
+    </OfflineWorkspace.Provider>
   )
 }
 
