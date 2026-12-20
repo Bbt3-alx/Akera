@@ -286,7 +286,10 @@ export const router = createBrowserRouter([
         path: 'gold/dashboard',
         element: (
           <ModuleGate moduleName="gold_trading">
-            <ModulePlaceholderPage title="Tableau de bord or" />
+            <ModulePlaceholderPage
+              description="Les indicateurs du négoce d’or sont indisponibles."
+              title="Tableau de bord or"
+            />
           </ModuleGate>
         ),
       },
@@ -328,7 +331,7 @@ export const router = createBrowserRouter([
         element: (
           <ModuleGate moduleName="gold_trading">
             <ModulePlaceholderPage
-              description="Le suivi des règlements n’est pas encore disponible."
+              description="Le suivi des règlements liés au négoce d’or est indisponible."
               title="Règlements sur l’or"
             />
           </ModuleGate>

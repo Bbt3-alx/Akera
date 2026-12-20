@@ -13,7 +13,7 @@ import { useMe } from '../../auth/hooks.ts'
 import type { Membership } from '../../auth/types.ts'
 import {
   getEnabledModulesForMembership,
-  hasAnyGoldModule,
+  getGoldAvailability,
   hasAnyTransferModule,
   hasCompanyModule,
 } from '../../companies/companyModules.ts'
@@ -100,7 +100,7 @@ export function DashboardPage() {
     activeMembership?.companyTransferWorkflows ??
     []
   const hasTransfer = hasAnyTransferModule(enabledModules)
-  const hasGold = hasAnyGoldModule(enabledModules)
+  const goldAvailability = getGoldAvailability(activeMembership)
   const hasRemoteAgentPayout = hasCompanyModule(
     enabledModules,
     'remote_agent_payout',
@@ -121,12 +121,19 @@ export function DashboardPage() {
     )
   }
 
-  if (hasGold && !hasTransfer) {
-    return <GoldDashboard />
+  if (goldAvailability && !hasTransfer) {
+    return <StateMessage title="Espace de l’entreprise">{goldAvailability}</StateMessage>
   }
 
-  if (hasGold && hasTransfer) {
-    return <TransferDashboard />
+  if (goldAvailability) {
+    return (
+      <>
+        <p className="mb-4 rounded border border-slate-200 bg-white p-4 text-sm text-slate-700">
+          {goldAvailability}
+        </p>
+        <TransferDashboard />
+      </>
+    )
   }
 
   if (isCorrespondentOnly && activeMembership) {
@@ -851,14 +858,6 @@ function RemoteQuickActions({
         ))}
       </div>
     </div>
-  )
-}
-
-function GoldDashboard() {
-  return (
-    <StateMessage title="Tableau de bord or">
-      Les indicateurs du négoce d’or ne sont pas encore disponibles.
-    </StateMessage>
   )
 }
 

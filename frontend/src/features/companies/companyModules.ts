@@ -65,3 +65,18 @@ export function hasAnyGoldModule(
     enabledModules.includes(moduleName),
   )
 }
+
+export function getGoldAvailability(membership: Membership | undefined): string | null {
+  if (!membership || membership.status !== 'active') return null
+  const modules = getEnabledModulesForMembership(membership)
+  if (!hasAnyGoldModule(modules)) return null
+
+  const notice = 'Le négoce d’or est indisponible dans Akera.'
+  if (hasAnyTransferModule(modules)) {
+    return `${notice} Les transferts restent accessibles selon vos droits.`
+  }
+  if (membership.role === 'manager' && hasCompanyModule(modules, 'company_cash')) {
+    return `${notice} Vous pouvez gérer la caisse de l’entreprise depuis le menu Trésorerie.`
+  }
+  return `${notice} Le menu affiche les fonctions accessibles avec votre rôle.`
+}

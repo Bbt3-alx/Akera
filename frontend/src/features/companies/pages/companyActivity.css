@@ -1,0 +1,49 @@
+.company-creation .auth-choice {
+  align-items: flex-start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.company-creation .auth-choice input {
+  position: static;
+  opacity: 1;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+}
+.company-creation .auth-choice:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.company-creation .auth-choice input:focus-visible { outline: none }
+.company-creation .auth-choice strong { color: var(--ink) }
+.company-creation .auth-choice span { color: var(--muted) }
+.company-creation .auth-choice:has(input:checked) { border-color: var(--primary) }
+.company-creation .auth-field__error { color: var(--danger) }
+.ak-app[data-theme=dark] .company-creation :is(.auth-field label, .auth-label) { color: var(--ink) }
+.ak-app[data-theme=dark] .company-creation :is(.auth-choice, .auth-input-wrap input, .auth-select, .auth-ghost) {
+  color: var(--ink);
+  border-color: var(--field);
+  background: var(--surface);
+}
+.ak-app[data-theme=dark] .company-creation .auth-choice:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--tint);
+}
+.ak-app[data-theme=dark] .company-creation .auth-input-wrap input::placeholder { color: var(--muted) }
+.company-onboarding[data-theme=dark] .auth-page { background: var(--canvas) }
+.company-onboarding[data-theme=dark] .auth-card { background: var(--surface); border-color: var(--line) }
+.company-onboarding[data-theme=dark] .auth-header p { color: var(--muted) }
+.company-onboarding[data-theme=dark] .auth-secondary-link { color: var(--primary) }
+.ak-app[data-theme=dark] :is(.company-creation, .auth-card) .auth-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+@media (max-width: 800px) {
+  .company-creation .auth-choice-grid { grid-template-columns: minmax(0, 1fr) }
+  .company-creation .auth-choice { gap: 9px; min-height: 0; padding: 12px }
+  .company-creation .auth-choice:has(input:checked) { padding: 11px }
+}
