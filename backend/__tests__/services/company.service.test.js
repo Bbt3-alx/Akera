@@ -43,6 +43,38 @@ describe("company service module onboarding", () => {
   });
 
   it.each([
+    ["name", { name: "Akera Trading" }, false, ["name"]],
+    ["contact", { contact: "+22370000000" }, false, ["contact"]],
+    ["both on one company", { name: "Akera Trading", contact: "+22370000000" }, false, ["name", "contact"]],
+    ["different companies", { name: "Akera Trading" }, true, ["name", "contact"]],
+  ])("AK-21 reports only the conflicting field names for %s", async (_, duplicate, otherMatch, fields) => {
+    const session = mockMongooseSession();
+    const ids = createIds();
+    const lookup = createFindOneQuery({ ...duplicate, _id: ids.companyId });
+    jest.spyOn(Company, "findOne").mockReturnValue(lookup);
+    const additional = createSessionQuery(otherMatch ? { _id: ids.companyId } : null);
+    jest.spyOn(Company, "exists").mockReturnValue(additional);
+    const create = jest.spyOn(Company, "create");
+    const membership = jest.spyOn(CompanyMembership, "create");
+
+    const error = await createCompanyForUser({
+      userId: ids.userId,
+      payload: createPayload(),
+    }).catch((failure) => failure);
+
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe("COMPANY_ALREADY_EXISTS");
+    expect(error.details).toEqual({ fields });
+    expect(lookup.session).toHaveBeenCalledWith(session);
+    if (otherMatch) {
+      expect(Company.exists).toHaveBeenCalledWith({ contact: "+22370000000" });
+      expect(additional.session).toHaveBeenCalledWith(session);
+    }
+    expect(create).not.toHaveBeenCalled();
+    expect(membership).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["transfer", TRANSFER_MODULES],
     ["gold_trading", GOLD_MODULES],
     [

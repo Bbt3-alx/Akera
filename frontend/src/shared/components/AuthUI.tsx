@@ -81,6 +81,7 @@ export const AuthField = forwardRef<HTMLInputElement, FieldProps>(
   function AuthField({ error, icon: Icon, label, type, ...props }, ref) {
     const [visible, setVisible] = useState(false)
     const isPassword = type === 'password'
+    const errorId = error && props.id ? props.id + '-error' : undefined
 
     return (
       <div className="auth-field">
@@ -100,6 +101,7 @@ export const AuthField = forwardRef<HTMLInputElement, FieldProps>(
             ref={ref}
             type={isPassword && visible ? 'text' : type}
             {...props}
+            aria-describedby={[props['aria-describedby'], errorId].filter(Boolean).join(' ') || undefined}
           />
           {isPassword ? (
             <button
@@ -115,7 +117,7 @@ export const AuthField = forwardRef<HTMLInputElement, FieldProps>(
           ) : null}
         </div>
         {error ? (
-          <p className="auth-field__error" role="alert">
+          <p className="auth-field__error" id={errorId} role="alert">
             {error}
           </p>
         ) : null}

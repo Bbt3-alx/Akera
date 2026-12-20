@@ -11,6 +11,7 @@ import {
   AuthPage,
   PrimaryButton,
 } from '../../../shared/components/AuthUI.tsx'
+import { AppApiError } from '../../../shared/api/types.ts'
 import { getFrenchErrorMessage } from '../../../shared/utils/frenchError.ts'
 import { AUTH_ME_QUERY_KEY } from '../../auth/hooks.ts'
 import { useCreateCompany } from '../hooks.ts'
@@ -18,9 +19,9 @@ import { toCreateCompanyPayload } from '../onboarding.ts'
 import { useCompaniesStore } from '../store.ts'
 
 const schema = z.object({
-  name: z.string().min(1, 'Le nom de l’entreprise est requis.'),
-  address: z.string().min(1, 'L’adresse est requise.'),
-  contact: z.string().min(1, 'Le contact est requis.'),
+  name: z.string().trim().min(1, 'Le nom de l’entreprise est requis.'),
+  address: z.string().trim().min(1, 'L’adresse est requise.'),
+  contact: z.string().trim().min(1, 'Le contact est requis.'),
   baseCurrency: z.enum(['FCFA', 'GNF']),
   activity: z.enum(['correspondents', 'agents', 'gold', 'mixed']),
   mixedWorkflow: z.enum(['correspondent_collection', 'remote_agent_payout', 'both']),
@@ -69,6 +70,8 @@ export function CreateCompanyPage({
     formState: { errors, isSubmitting },
     handleSubmit,
     register,
+    setError,
+    setFocus,
   } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -80,9 +83,10 @@ export function CreateCompanyPage({
       mixedWorkflow: 'both',
     },
   })
+  const conflictId = errors.root?.conflict ? 'company-conflict' : undefined
   const activity = useWatch({ control, name: 'activity' })
 
-  const submit = handleSubmit(async (values) => {
+  const submit = handleSubmit((values) => {
     const businessType =
       values.activity === 'gold'
         ? 'gold_trading'
@@ -95,21 +99,49 @@ export function CreateCompanyPage({
         : values.activity === 'mixed'
           ? values.mixedWorkflow
           : 'correspondent_collection'
-    const response = await mutation.mutateAsync(
+    mutation.mutate(
       toCreateCompanyPayload({
-        name: values.name.trim(),
-        address: values.address.trim(),
-        contact: values.contact.trim(),
+        name: values.name,
+        address: values.address,
+        contact: values.contact,
         baseCurrency: values.baseCurrency,
         businessType,
         transferWorkflowSelection,
       }),
+      {
+        onError(error) {
+          if (error instanceof AppApiError && error.statusCode === 409 && error.errorCode === 'COMPANY_ALREADY_EXISTS') {
+            const details = error.details
+            const fields = details && typeof details === 'object' && 'fields' in details && Array.isArray(details.fields)
+              ? details.fields
+              : []
+            const name = fields.includes('name')
+            const contact = fields.includes('contact')
+            if (name) {
+              setError('name', { message: 'Ce nom est déjà utilisé. Choisissez un autre nom.' })
+            }
+            if (contact) {
+              setError('contact', { message: 'Ce contact est déjà utilisé. Indiquez un autre contact.' })
+            }
+            if (!name && !contact) {
+              // Older APIs do not identify which of the two fields conflicts.
+              setError('root.conflict', { message: 'Le nom ou le contact est déjà utilisé. Vérifiez ces deux champs.' })
+            }
+            setFocus(contact && !name ? 'contact' : 'name')
+            return
+          }
+          setError('root.server', { message: getFrenchErrorMessage(error) ?? undefined })
+        },
+        async onSuccess(response) {
+          const id = response.membership.companyId
+          setCompany(id)
+          await queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
+          if (useCompaniesStore.getState().activeCompanyId === id) {
+            navigate(embedded ? '/app/dashboard' : '/onboarding/ready', { replace: true })
+          }
+        },
+      },
     )
-    setCompany(response.membership.companyId)
-    await queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY })
-    navigate(embedded ? '/app/dashboard' : '/onboarding/ready', {
-      replace: true,
-    })
   })
 
   const content = (
@@ -126,7 +158,13 @@ export function CreateCompanyPage({
         ) : null}
       </div>
       <form className="auth-form" onSubmit={submit}>
+        {errors.root?.conflict ? (
+          <p className="auth-field__error" id={conflictId} role="alert">
+            {errors.root.conflict.message}
+          </p>
+        ) : null}
         <AuthField
+          aria-describedby={conflictId}
           error={errors.name?.message}
           id="company-name"
           label="Nom de l’entreprise"
@@ -142,6 +180,7 @@ export function CreateCompanyPage({
             {...register('address')}
           />
           <AuthField
+            aria-describedby={conflictId}
             error={errors.contact?.message}
             id="company-contact"
             label="Contact"
@@ -181,14 +220,14 @@ export function CreateCompanyPage({
             </select>
           </div>
         ) : null}
-        {mutation.error ? (
-          <AuthNotice>{getFrenchErrorMessage(mutation.error)}</AuthNotice>
+        {errors.root?.server ? (
+          <AuthNotice>{errors.root.server.message}</AuthNotice>
         ) : null}
         <div className="auth-actions">
           <button className="auth-ghost" onClick={() => navigate(embedded ? '/app/dashboard' : '/welcome')} type="button">
             Annuler
           </button>
-          <PrimaryButton disabled={isSubmitting || mutation.isPending}>
+          <PrimaryButton disabled={isSubmitting || mutation.isPending || mutation.isSuccess}>
             {mutation.isPending ? 'Création…' : 'Créer l’entreprise'}
           </PrimaryButton>
         </div>

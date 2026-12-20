@@ -146,15 +146,27 @@ export async function createCompanyForUser({ userId, payload = {} }) {
     const duplicateCompany = await Company.findOne({
       $or: [{ name }, { contact }],
     })
-      .select("_id")
+      .select("name contact -_id")
       .session(session)
       .lean();
 
     if (duplicateCompany) {
+      // The two fields can be held by different companies. Check only the
+      // unmatched field, in the same transaction. Do not return stored values.
+      const fields = [];
+      for (const [field, value] of Object.entries({ name, contact })) {
+        if (
+          duplicateCompany[field] === value ||
+          (await Company.exists({ [field]: value }).session(session))
+        ) {
+          fields.push(field);
+        }
+      }
       throw new ApiError(
         409,
         "Company with this name or contact already exists.",
         "COMPANY_ALREADY_EXISTS",
+        { fields },
       );
     }
 
