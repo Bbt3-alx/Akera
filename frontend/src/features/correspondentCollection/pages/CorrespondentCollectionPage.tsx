@@ -7,7 +7,7 @@ import './correspondents.css'
 import { ReceiptActions } from '../components/ReceiptActions.tsx'
 
 import { FinancialIntentNotice } from '../../../shared/financial/FinancialIntentNotice.tsx'
-import { isRateLimited } from '../../../shared/api/rateLimit.ts'
+import { isRateLimited, isReadBlocked } from '../../../shared/api/rateLimit.ts'
 import { ReadFailure } from '../../../shared/components/ReadFailure.tsx'
 import type { Membership } from '../../auth/types.ts'
 import { useMe } from '../../auth/hooks.ts'
@@ -339,6 +339,7 @@ function CreateTransactionSection({
     beneficiaryName: '', beneficiaryPhone: '', note: '', transactionPin: '',
   })
   const [formError, setFormError] = useState<string | null>(null)
+  const [probeError, setProbeError] = useState<unknown>()
   const checking = useRef(false)
   const [verifying, setVerifying] = useState(false)
   const [decision, setDecision] = useState<{ rate?: number; changed: boolean; accepted?: string }>({
@@ -386,6 +387,10 @@ function CreateTransactionSection({
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (intent.unresolved && !form.transactionPin) {
+      setFormError('Ressaisissez les données initiales et votre PIN ou vérifiez le statut.')
+      return
+    }
     if (intent.blocked || intent.busy || checking.current || verifying || !form.transactionPin ||
         !pinConfigured || !exchangeRate || review) return
     setForm(current => ({ ...current, transactionPin: '' }))
@@ -397,22 +402,30 @@ function CreateTransactionSection({
       return
     }
 
-    // A replay is tied to its original key and terms. A new instruction must
-    // still match the displayed quote just before leaving this screen.
-    if (!intent.unresolved) {
-      if (!onlineManager.isOnline() || navigator.onLine === false) {
-        setFormError('Hors connexion. Vérifiez le taux après reconnexion et validez à nouveau.')
-        return
-      }
-      checking.current = true
-      setVerifying(true)
-      try {
+    if (!onlineManager.isOnline() || navigator.onLine === false) {
+      setFormError('Hors connexion. Vérifiez le taux après reconnexion et validez à nouveau.')
+      return
+    }
+    if (isReadBlocked(probeError)) {
+      setFormError('Vérification indisponible. Patientez avant de réessayer.')
+      return
+    }
+    checking.current = true
+    setVerifying(true)
+    try {
+      const recorded = intent.unresolved && await intent.hasRecordedResult()
+      if (!checking.current) return
+      if (!recorded) {
         const latest = await rateQuery.refetch({ cancelRefetch: false })
         if (!checking.current || latest.error || latest.data?.rate !== exchangeRate.rate) return
-      } finally {
-        checking.current = false
-        setVerifying(false)
       }
+    } catch (error) {
+      setProbeError(error)
+      setFormError('Vérification indisponible. Conservez cette intention et vérifiez son statut.')
+      return
+    } finally {
+      checking.current = false
+      setVerifying(false)
     }
 
     const fields = {
@@ -574,7 +587,7 @@ function CreateTransactionSection({
         <FormFeedback
           error={formError ?? (rateMissing ? CORRESPONDENT_RATE_MISSING_MESSAGE : null)}
         />
-        <SubmitButton disabled={intent.blocked || intent.busy || verifying || !exchangeRate || review || !form.transactionPin}>
+        <SubmitButton disabled={intent.blocked || intent.busy || verifying || !exchangeRate || review || (!form.transactionPin && !intent.unresolved)}>
           {intent.busy || verifying ? 'Traitement en cours…' : intent.unresolved
             ? 'Réessayer avec la même intention' : CORRESPONDENT_UI_TEXT.createTransaction}
         </SubmitButton>

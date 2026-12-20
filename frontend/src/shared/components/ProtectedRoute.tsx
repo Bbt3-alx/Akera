@@ -67,7 +67,15 @@ export function ProtectedRoute({
     return <Navigate to="/select-company" replace />
   }
 
-  return children
+  return (
+    <>
+      {isRateLimited(meQuery.error) && (
+        <ReadFailure label="Vérification des accès indisponible" error={meQuery.error}
+          busy={meQuery.isFetching} retry={() => meQuery.refetch()} />
+      )}
+      {children}
+    </>
+  )
 }
 
 function LoadingScreen() {

@@ -131,6 +131,8 @@ const CORRESPONDENT_ERROR_MESSAGES: Record<string, string> = {
   TRANSACTION_PIN_NOT_CONFIGURED:
     'Configurez votre PIN de transaction avant de continuer.',
   INVALID_PIN: 'PIN de transaction invalide.',
+  INVALID_TRANSACTION_PIN: 'PIN de transaction invalide.',
+  TRANSACTION_PIN_REQUIRED: 'Saisissez votre PIN de transaction.',
   IDEMPOTENCY_KEY_REQUIRED: 'Actualisez la page puis réessayez.',
   IDEMPOTENCY_KEY_CONFLICT:
     'Cette action a déjà été envoyée avec des données différentes. Actualisez avant de réessayer.',

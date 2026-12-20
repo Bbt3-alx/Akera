@@ -130,7 +130,7 @@ export function DashboardPage() {
   }
 
   if (isCorrespondentOnly && activeMembership) {
-    return <CorrespondentDashboard activeMembership={activeMembership} userId={data?.user.id} />
+    return <CorrespondentDashboard activeMembership={activeMembership} userId={data?.user?.id} />
   }
 
   if (isRemoteAgentPrimary && activeMembership) {
@@ -160,6 +160,11 @@ function TransferDashboard() {
         Chargement des indicateurs de l’entreprise.
       </StateMessage>
     )
+  }
+
+  if (isRateLimited(dashboardQuery.error)) {
+    return <ReadFailure label="Tableau de bord indisponible" error={dashboardQuery.error}
+      busy={dashboardQuery.isFetching} retry={() => dashboardQuery.refetch()} />
   }
 
   if (dashboardQuery.isError) {

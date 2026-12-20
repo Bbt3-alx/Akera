@@ -141,6 +141,24 @@ export function useFinancialIntent<T>(kind: CreationKind, options: Options<T>) {
     }
   }
 
+  // An explicit retry may be the first request to reach the server.
+  // Only a positively identified existing result may reuse its original terms.
+  async function hasRecordedResult() {
+    if (!record || running.current || busy || snapshot(slot) !== raw ||
+        await scopedKey(scope, record.id) !== record.key) throw Error('Intent changed')
+    try {
+      const value = await lookup.mutateAsync(record.key)
+      const target = value as { company?: string; createdBy?: string }
+      if (snapshot(slot) !== raw || !options.reference(value) ||
+          (target.company && target.company !== company) ||
+          (target.createdBy && target.createdBy !== user)) throw Error('Unexpected financial result')
+      return true
+    } catch (error) {
+      if (error instanceof AppApiError && error.statusCode === 404 && snapshot(slot) === raw) return false
+      throw error
+    }
+  }
+
   async function verify() {
     if (!record || running.current || busy) return
     running.current = true
@@ -203,7 +221,7 @@ export function useFinancialIntent<T>(kind: CreationKind, options: Options<T>) {
   }
 
   return {
-    status, result, busy, submit, verify, newOperation, canClose, closeAttempt,
+    status, result, busy, submit, verify, hasRecordedResult, newOperation, canClose, closeAttempt,
     unresolved: status === 'unknown' || status === 'reconciling' || (status === 'submitting' && !!record),
     blocked: invalid || expired || record?.state === 'confirmed',
     reference: result ? options.reference(result) : undefined,

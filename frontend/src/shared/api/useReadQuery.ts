@@ -8,6 +8,9 @@ export function useReadQuery<T, Key extends QueryKey>(options: UseQueryOptions<T
   const { enabled } = options
   const result = useQuery({
     ...options,
+    // Keep the refusal across navigation for the whole server window.
+    // Session teardown clears this in-memory cache earlier.
+    gcTime: options.gcTime ?? 15 * 60_000,
     enabled: query => !isRateLimited(query.state.error) &&
       (typeof enabled === 'function' ? enabled(query) : enabled !== false),
   })

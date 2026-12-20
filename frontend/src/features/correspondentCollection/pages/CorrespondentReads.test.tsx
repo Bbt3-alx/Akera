@@ -335,3 +335,47 @@ it('R10-B.1 retries a refused lookup once after the wait, never an order', async
   expect(calls.filter(u => u === path)).toHaveLength(2)
   expect(writes).toEqual([])
 })
+
+it.each(['absent', 'limited', 'recorded'])('R10-B.1 checks an explicit replay after a 429 (%s)', async state => {
+  await open()
+  await fill()
+  const base = http.defaults.adapter!
+  if (typeof base !== 'function') throw Error('Expected an HTTP adapter')
+  http.defaults.adapter = async config => {
+    if (config.method === 'post') {
+      writes.push(config.url!)
+      return tooManyRequests()
+    }
+    return base(config)
+  }
+  await act(() => submit().click())
+  await settle(() => expect(button('Réessayer avec la même intention')).toBeTruthy())
+  expect(writes).toEqual([orders])
+  await enter('Montant saisi', '164001')
+  expect(field('PIN de transaction')?.value).toBe('')
+  expect(submit().disabled).toBe(false)
+  await act(() => submit().click())
+  expect(writes).toEqual([orders])
+  expect(host.textContent).toContain('Ressaisissez')
+  await fill()
+  read = async url => {
+    if (url === orders + '/intent') {
+      if (state === 'limited') return tooManyRequests('5')
+      if (state === 'absent') throw { response: { status: 404 }, message: 'Missing' }
+      return { transactionCode: 'TX-12345678' }
+    }
+    return url === rate ? { rate: 91000 } : data(url)
+  }
+  await act(() => submit().click())
+  await settle(() => expect(calls).toContain(orders + '/intent'))
+  if (state === 'absent') {
+    await settle(() => expect(button('Accepter le nouveau taux')).toBeTruthy())
+  } else if (state === 'limited') {
+    await settle(() => expect(host.textContent).toContain('Vérification indisponible'))
+  } else {
+    await settle(() => expect(writes).toEqual([orders, orders]))
+    expect(calls.at(-1)).toBe(orders + '/intent')
+    return
+  }
+  expect(writes).toEqual([orders])
+})
