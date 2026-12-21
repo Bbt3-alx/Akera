@@ -276,7 +276,7 @@ describe("transaction service helpers", () => {
         const collision = Object.assign(new Error("duplicate"), {
           code: 11000,
           keyPattern: scenario === "unrelated"
-            ? { transactionCode: 1 }
+            ? { _id: 1 }
             : { idempotencyKey: 1, company: 1, createdBy: 1, membership: 1 },
         });
         const membership = jest.spyOn(CompanyMembership, "findOne")

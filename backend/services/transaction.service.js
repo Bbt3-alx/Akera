@@ -1,3 +1,4 @@
+import { insertWithCode, runWithCodeRetry } from "../utils/transactionCodeRetry.js";
 import { lockOperation } from "../utils/companyOperation.js";
 import { assertIntentScope, reserveCreation, runIntentTransaction } from "../utils/financialIntent.js";
 import { readHistory, historyOrder } from "./transactionHistory.js";
@@ -171,6 +172,7 @@ export async function createTransactionService({
   const { inputAmount, inputCurrency, idempotencyKey } = input;
   assertIntentScope(idempotencyKey, "transaction", companyId, userId);
   const idempotencyHash = transactionInputHash(input);
+  const approval = { ...payload.approval };
 
   const createOrReplay = async (session, collision) => {
     await lockOperation(companyId, session);
@@ -201,7 +203,7 @@ export async function createTransactionService({
       await recordOutcome?.({ session, transaction: existing, replay: true });
       return existing;
     }
-    // A collision retry is read-only, even if the winning row has disappeared.
+    // A key collision permits only a lookup, even if the winning row has disappeared.
     if (collision) throw collision;
     await reserveCreation(idempotencyKey, session);
 
@@ -243,7 +245,6 @@ export async function createTransactionService({
 
     // A replay above returns the committed terms, regardless of today's price.
     // Only new postings require consent to the actual rate and exact debit.
-    const { approval } = payload;
     if (!isValidRate(approval?.rate) || !Number.isFinite(approval.partnerAmount) ||
         approval.partnerAmount <= 0 || !["FCFA", "GNF"].includes(approval.partnerCurrency)) {
       throw new ApiError(400, "Approval of the rate and debit is required", "INVALID_FINANCIAL_APPROVAL");
@@ -266,33 +267,28 @@ export async function createTransactionService({
     }
 
     // Create transaction
-    const [transaction] = await Transaction.create(
-      [
-        {
-          transactionCode: generateTransactionCode(company.code),
-          company: companyId,
-          membership: membershipId,
+    const transaction = await insertWithCode(Transaction, {
+      transactionCode: generateTransactionCode(company.code),
+      company: companyId,
+      membership: membershipId,
 
-          inputAmount,
-          inputCurrency,
+      inputAmount,
+      inputCurrency,
 
-          partnerAmount,
-          partnerCurrency: membership.currency,
+      partnerAmount,
+      partnerCurrency: membership.currency,
 
-          companyAmount,
-          companyCurrency: company.baseCurrency,
+      companyAmount,
+      companyCurrency: company.baseCurrency,
 
-          exchangeRate: rate,
+      exchangeRate: rate,
 
-          beneficiaryName: input.beneficiaryName,
-          description: input.description,
-          idempotencyKey,
-          idempotencyHash,
-          createdBy: userId,
-        },
-      ],
-      { session },
-    );
+      beneficiaryName: input.beneficiaryName,
+      description: input.description,
+      idempotencyKey,
+      idempotencyHash,
+      createdBy: userId,
+    }, session);
 
     // Ledger append-only
     const entries = await writeJournalEntries({
@@ -342,7 +338,7 @@ export async function createTransactionService({
   };
 
   try {
-    return await runIntentTransaction(createOrReplay);
+    return await runWithCodeRetry(() => runIntentTransaction(createOrReplay));
   } catch (error) {
     if (!isTransactionKeyCollision(error)) throw error;
     // MongoDB aborts the losing transaction. Recheck membership and read the
@@ -360,7 +356,7 @@ export async function createCollectionTransactionService({
   const normalized = normalizeCollectionIdempotencyPayload(payload);
   const idempotencyKey = normalizeIdempotencyKey(payload.idempotencyKey);
 
-  return runTransaction(async (session) => {
+  const createOrReplay = async (session) => {
     await lockOperation(companyId, session);
     const membership = await CompanyMembership.findOne({
       _id: membershipId,
@@ -450,34 +446,29 @@ export async function createCollectionTransactionService({
     const previousBalance = membership.balance ?? 0;
     const currentBalance = previousBalance + normalized.collectedAmount;
 
-    const [transaction] = await Transaction.create(
-      [
-        {
-          transactionCode: generateTransactionCode(company.code),
-          company: companyId,
-          membership: membershipId,
+    const transaction = await insertWithCode(Transaction, {
+      transactionCode: generateTransactionCode(company.code),
+      company: companyId,
+      membership: membershipId,
 
-          inputAmount: normalized.collectedAmount,
-          inputCurrency: normalized.collectedCurrency,
+      inputAmount: normalized.collectedAmount,
+      inputCurrency: normalized.collectedCurrency,
 
-          partnerAmount: normalized.collectedAmount,
-          partnerCurrency: membership.currency,
+      partnerAmount: normalized.collectedAmount,
+      partnerCurrency: membership.currency,
 
-          companyAmount,
-          companyCurrency: company.baseCurrency,
+      companyAmount,
+      companyCurrency: company.baseCurrency,
 
-          exchangeRate: rate,
-          sourceType: "correspondent_collection",
+      exchangeRate: rate,
+      sourceType: "correspondent_collection",
 
-          beneficiaryName: normalized.beneficiaryName,
-          description: normalized.description,
+      beneficiaryName: normalized.beneficiaryName,
+      description: normalized.description,
 
-          idempotencyKey,
-          createdBy: userId,
-        },
-      ],
-      { session },
-    );
+      idempotencyKey,
+      createdBy: userId,
+    }, session);
 
     const [accountOperation] = await AccountOperation.create(
       [
@@ -548,7 +539,9 @@ export async function createCollectionTransactionService({
     }
 
     return { transaction, accountOperation };
-  });
+  };
+
+  return runWithCodeRetry(() => runTransaction(createOrReplay));
 }
 
 // Service to pay a transaction

@@ -209,7 +209,7 @@ describe("correspondent collection service", () => {
       .spyOn(CorrespondentCollection, "create")
       .mockRejectedValueOnce({
         code: 11000,
-        keyPattern: { transactionCode: 1 },
+        keyPattern: { company: 1, transactionCode: 1 },
       })
       .mockResolvedValueOnce([collection]);
     jest.spyOn(CompanyMembership, "findOneAndUpdate").mockResolvedValue({

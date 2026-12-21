@@ -1,3 +1,4 @@
+import { insertWithCode, runWithCodeRetry } from "../utils/transactionCodeRetry.js";
 import { lockOperation } from "../utils/companyOperation.js";
 import { partnerReference } from "../utils/partnerReference.js";
 import { assertIntentScope, runCorrespondentCreation } from "../utils/financialIntent.js";
@@ -23,7 +24,6 @@ const VALID_LIST_STATUSES = new Set(["pending", "paid", "confirmed", "canceled"]
 const VALID_CURRENCIES = new Set(["FCFA", "GNF"]);
 const CORRESPONDENT_RATE_BASE_CURRENCY = "FCFA";
 const CORRESPONDENT_RATE_QUOTE_CURRENCY = "GNF";
-const MAX_TRANSACTION_CODE_ATTEMPTS = 5;
 const PARTNER_FORBIDDEN_RATE_FIELDS = [
   "payoutAmount",
   "payoutCurrency",
@@ -77,36 +77,14 @@ export async function createCorrespondentCollection({
   });
 
   assertIntentScope(input.idempotencyKey, "collection", companyId, userId);
-  for (let attempt = 0; attempt < MAX_TRANSACTION_CODE_ATTEMPTS; attempt += 1) {
-    try {
-      return await createCollectionTransaction({
-        companyId,
-        membershipId,
-        input,
-        role,
-        transactionCode: generateTransactionCode(),
-        userId,
-      });
-    } catch (error) {
-      if (!isTransactionCodeDuplicate(error)) {
-        throw error;
-      }
-
-      if (attempt === MAX_TRANSACTION_CODE_ATTEMPTS - 1) {
-        throw new ApiError(
-          409,
-          "Unable to generate a unique transaction code",
-          "CORRESPONDENT_TRANSACTION_CODE_COLLISION",
-        );
-      }
-    }
-  }
-
-  throw new ApiError(
-    409,
-    "Unable to generate a unique transaction code",
-    "CORRESPONDENT_TRANSACTION_CODE_COLLISION",
-  );
+  return runWithCodeRetry(() => createCollectionTransaction({
+    companyId,
+    membershipId,
+    input,
+    role,
+    transactionCode: generateTransactionCode(),
+    userId,
+  }), "CORRESPONDENT_TRANSACTION_CODE_COLLISION");
 }
 
 async function createCollectionTransaction({
@@ -142,43 +120,38 @@ async function createCollectionTransaction({
       );
     }
 
-    const [collection] = await CorrespondentCollection.create(
-      [
-        {
-          company: companyId,
-          correspondentMembership: normalized.correspondentMembershipId,
-          createdByMembership: membershipId,
-          createdBy: userId,
-          transactionCode,
-          collectionCode: undefined,
-          referenceCode: undefined,
-          amount: normalized.amount,
-          beneficiaryName: normalized.beneficiaryName,
-          beneficiaryPhone: normalized.beneficiaryPhone,
-          currency: normalized.currency,
-          payoutAmount: normalized.payoutAmount,
-          payoutCurrency: normalized.payoutCurrency,
-          inputAmount: normalized.inputAmount,
-          inputCurrency: normalized.inputCurrency,
-          inputSide: normalized.inputSide,
-          conversionDirection: normalized.conversionDirection,
-          status: "pending",
-          customerName: normalized.beneficiaryName,
-          customerPhone: normalized.beneficiaryPhone,
-          note: normalized.note,
-          rateValue: normalized.rateValue,
-          rateBaseAmount: normalized.rateBaseAmount,
-          rateQuoteCurrency: normalized.rateQuoteCurrency,
-          rateBaseCurrency: normalized.rateBaseCurrency,
-          counterAmount: normalized.counterAmount,
-          counterCurrency: normalized.counterCurrency,
-          rateNote: normalized.rateNote,
-          idempotencyKey: normalized.idempotencyKey,
-          idempotencyPayload: { ...input.idempotencyPayload, ...quote },
-        },
-      ],
-      { session },
-    );
+    const collection = await insertWithCode(CorrespondentCollection, {
+      company: companyId,
+      correspondentMembership: normalized.correspondentMembershipId,
+      createdByMembership: membershipId,
+      createdBy: userId,
+      transactionCode,
+      collectionCode: undefined,
+      referenceCode: undefined,
+      amount: normalized.amount,
+      beneficiaryName: normalized.beneficiaryName,
+      beneficiaryPhone: normalized.beneficiaryPhone,
+      currency: normalized.currency,
+      payoutAmount: normalized.payoutAmount,
+      payoutCurrency: normalized.payoutCurrency,
+      inputAmount: normalized.inputAmount,
+      inputCurrency: normalized.inputCurrency,
+      inputSide: normalized.inputSide,
+      conversionDirection: normalized.conversionDirection,
+      status: "pending",
+      customerName: normalized.beneficiaryName,
+      customerPhone: normalized.beneficiaryPhone,
+      note: normalized.note,
+      rateValue: normalized.rateValue,
+      rateBaseAmount: normalized.rateBaseAmount,
+      rateQuoteCurrency: normalized.rateQuoteCurrency,
+      rateBaseCurrency: normalized.rateBaseCurrency,
+      counterAmount: normalized.counterAmount,
+      counterCurrency: normalized.counterCurrency,
+      rateNote: normalized.rateNote,
+      idempotencyKey: normalized.idempotencyKey,
+      idempotencyPayload: { ...input.idempotencyPayload, ...quote },
+    }, session);
 
     const updatedMembership = await CompanyMembership.findOneAndUpdate(
       {
@@ -822,16 +795,6 @@ function normalizeCreatePayload(payload, { membershipId, role }) {
       correspondentMembershipId: correspondentMembershipId.toString(),
     },
   };
-}
-
-function isTransactionCodeDuplicate(error) {
-  if (error?.code !== 11000) {
-    return false;
-  }
-
-  return Boolean(
-    error.keyPattern?.transactionCode || error.keyValue?.transactionCode,
-  );
 }
 
 function escapeRegExp(value) {
