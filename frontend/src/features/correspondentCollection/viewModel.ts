@@ -464,6 +464,9 @@ export function getWithdrawalWarning({
 export function getCorrespondentErrorMessage(error: unknown): string {
   const errorCode = getErrorCode(error)
 
+  if (errorCode === 'FINANCIAL_TERMS_CHANGED') return 'Les conditions ont changé. Vérifiez la nouvelle offre.'
+  if (errorCode === 'FINANCIAL_APPROVAL_REQUIRED') return 'Actualisez le taux et confirmez les montants.'
+
   if (errorCode && CORRESPONDENT_ERROR_MESSAGES[errorCode]) {
     return CORRESPONDENT_ERROR_MESSAGES[errorCode]
   }

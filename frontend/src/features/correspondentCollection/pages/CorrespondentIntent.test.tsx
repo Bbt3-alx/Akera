@@ -143,7 +143,7 @@ describe.each(profiles)('correspondent $kind', profile => {
         checkedKeys.push(String(config.headers.get('Idempotency-Key')))
         if (statusUnavailable) throw new Error('Network Error')
         data = record
-      } else if (config.url === '/company/exchange-rate') data = { rate: 82000 }
+      } else if (config.url === '/company/exchange-rate') data = { rate: 82000, company: 'Alpha', from: 'FCFA', to: 'GNF', updatedAt: '2026-12-20T08:00:00.000Z' }
       else if (config.url === '/security/transaction-pin/status') data = { configured: true }
       else if (config.url === '/correspondent-collections/correspondents') data = [partner]
       else if (config.url === url && sentKeys.length > 0) data = [record]

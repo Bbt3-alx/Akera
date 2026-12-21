@@ -9,6 +9,8 @@ import { ReceiptActions } from '../components/ReceiptActions.tsx'
 import { FinancialIntentNotice } from '../../../shared/financial/FinancialIntentNotice.tsx'
 import { isRateLimited, isReadBlocked } from '../../../shared/api/rateLimit.ts'
 import { ReadFailure } from '../../../shared/components/ReadFailure.tsx'
+import { AppApiError } from '../../../shared/api/types.ts'
+import type { CompanyExchangeRate } from '../../exchangeRates/types.ts'
 import type { Membership } from '../../auth/types.ts'
 import { useMe } from '../../auth/hooks.ts'
 import { useCompaniesStore } from '../../companies/store.ts'
@@ -83,6 +85,7 @@ type QuoteDraft = {
   inputCurrency: 'FCFA' | 'GNF'
   inputSide: 'account' | 'company'
   originalRate?: number
+  originalVersion?: string
 }
 const EMPTY_QUOTE: QuoteDraft = { amount: '', inputCurrency: 'GNF', inputSide: 'account' }
 
@@ -249,6 +252,7 @@ function CorrespondentWorkspace({ activeMembership, scope }: { activeMembership:
           draft={draft}
           setDraft={setDraft}
           membershipId={activeMembership.membershipId}
+          companyId={activeMembership.companyId}
           rateQuery={exchangeRateQuery}
           isPinSetupOpen={isPinSetupOpen}
           onClosePinSetup={() => setIsPinSetupOpen(false)}
@@ -314,7 +318,21 @@ function OverviewSection({ overview }: { overview: ReturnType<typeof buildCorres
   )
 }
 
+function validOffer(rate: CompanyExchangeRate | null | undefined, companyId: string): rate is CompanyExchangeRate {
+  return !!rate && rate.company === companyId && rate.from === 'FCFA' && rate.to === 'GNF' &&
+    typeof rate.updatedAt === 'string' && Number.isFinite(Date.parse(rate.updatedAt))
+}
+
+type QuoteDecision = {
+  rate?: number
+  version?: string
+  previousRate?: number
+  accepted?: string
+  declined?: boolean
+}
+
 function CreateTransactionSection({
+  companyId,
   draft,
   setDraft,
   membershipId,
@@ -328,6 +346,7 @@ function CreateTransactionSection({
   draft: QuoteDraft
   setDraft: (next: QuoteDraft) => void
   membershipId: string
+  companyId: string
   rateQuery: ReturnType<typeof useCurrentExchangeRate>
   isPinSetupOpen: boolean
   onClosePinSetup: () => void
@@ -342,23 +361,26 @@ function CreateTransactionSection({
   const [probeError, setProbeError] = useState<unknown>()
   const checking = useRef(false)
   const [verifying, setVerifying] = useState(false)
-  const [decision, setDecision] = useState<{ rate?: number; changed: boolean; accepted?: string }>({
-    rate: draft.originalRate ?? rateQuery.data?.rate, changed: false,
+  const offer = validOffer(rateQuery.data, companyId) ? rateQuery.data : null
+  const current = offer?.rate
+  const version = offer?.updatedAt
+  const [decision, setDecision] = useState<QuoteDecision>({
+    rate: draft.originalRate ?? current, version: draft.originalVersion ?? version,
   })
-  const current = rateQuery.data?.rate
-  // Retain the prior rate only to detect a change. Failed reads cannot authorize payment.
-  const exchangeRate = rateQuery.error || rateQuery.isFetching ? null : rateQuery.data
-  const terms = JSON.stringify([current, draft.amount, draft.inputCurrency, draft.inputSide])
-  function updateQuote(patch: Partial<QuoteDraft>) {
-    setDraft({ ...draft, ...patch, originalRate: draft.originalRate ?? current })
-    setForm(previous => ({ ...previous, transactionPin: '' }))
+  // A previous quote is only for comparison. A pending or failed read cannot authorise a creation.
+  const exchangeRate = rateQuery.error || rateQuery.isFetching ? null : offer
+  const terms = JSON.stringify([companyId, current, version, draft.amount, draft.inputCurrency, draft.inputSide])
+  const review = decision.previousRate !== undefined && decision.accepted !== terms
+  const changed = offer && (current !== decision.rate || version !== decision.version)
+  if (changed) {
+    setDecision({ rate: current, version, previousRate: decision.previousRate && review ? decision.previousRate : decision.rate })
   }
-  const review = decision.changed && decision.accepted !== terms
-  if (current && current !== decision.rate) {
-    setDecision({ rate: current, changed: decision.rate !== undefined })
-  }
-  if (form.transactionPin && (rateQuery.error || !pinConfigured || current !== decision.rate)) {
+  if (form.transactionPin && (rateQuery.error || !pinConfigured || !offer || changed)) {
     setForm({ ...form, transactionPin: '' })
+  }
+  function updateQuote(patch: Partial<QuoteDraft>) {
+    setDraft({ ...draft, ...patch, originalRate: draft.originalRate ?? current, originalVersion: draft.originalVersion ?? version })
+    setForm(previous => ({ ...previous, transactionPin: '' }))
   }
   useEffect(() => {
     const unsubscribe = onlineManager.subscribe(online => {
@@ -376,12 +398,18 @@ function CreateTransactionSection({
     inputSide: draft.inputSide,
     rateValue: exchangeRate?.rate,
   })
+  const previousPreview = review && calculateCorrespondentTransactionPreview({
+    inputAmount: parsedAmount.amount,
+    inputCurrency: draft.inputCurrency,
+    inputSide: draft.inputSide,
+    rateValue: decision.previousRate,
+  })
   const rateMissing = !rateQuery.error && !rateQuery.isFetching && !rateQuery.isLoading && !exchangeRate
   const { intent, mutation } = useCreateCorrespondentTransaction(() => {
     setDraft(EMPTY_QUOTE)
     setForm({ beneficiaryName: '', beneficiaryPhone: '', note: '', transactionPin: '' })
     setFormError(null)
-    setDecision({ rate: current, changed: false })
+    setDecision({ rate: current, version })
   })
   const pinRequiredContent = getTransactionPinRequiredContent()
 
@@ -417,7 +445,8 @@ function CreateTransactionSection({
       if (!checking.current) return
       if (!recorded) {
         const latest = await rateQuery.refetch({ cancelRefetch: false })
-        if (!checking.current || latest.error || latest.data?.rate !== exchangeRate.rate) return
+        if (!checking.current || latest.error || !validOffer(latest.data, companyId) ||
+            latest.data.rate !== exchangeRate.rate || latest.data.updatedAt !== exchangeRate.updatedAt) return
       }
     } catch (error) {
       setProbeError(error)
@@ -438,9 +467,24 @@ function CreateTransactionSection({
       inputSide: draft.inputSide,
       note: optionalString(form.note),
     }
-    await intent.submit(fields, idempotencyKey =>
-      mutation.mutateAsync({ ...fields, idempotencyKey, transactionPin: form.transactionPin }),
-    )
+    // Approval gates a new write. A re-read of the original result keeps the same business fingerprint.
+    const approval = {
+      companyId, rate: exchangeRate.rate, rateUpdatedAt: exchangeRate.updatedAt, inputSide: draft.inputSide,
+      amount: transactionPreview.amount, currency: transactionPreview.currency,
+      payoutAmount: transactionPreview.payoutAmount, payoutCurrency: transactionPreview.payoutCurrency,
+      conversionDirection: transactionPreview.conversionDirection,
+    }
+    await intent.submit(fields, async idempotencyKey => {
+      try {
+        return await mutation.mutateAsync({ ...fields, approval, idempotencyKey, transactionPin: form.transactionPin })
+      } catch (error) {
+        if (error instanceof AppApiError && error.errorCode === 'FINANCIAL_TERMS_CHANGED') {
+          setDecision({ rate: current, version, previousRate: current })
+          await rateQuery.refetch({ cancelRefetch: false })
+        }
+        throw error
+      }
+    })
   }
 
   return (
@@ -547,15 +591,34 @@ function CreateTransactionSection({
             </button>
           )}
           {exchangeRate && review ? (
-            <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-              <p role="alert">Le taux a changé. Vérifiez les montants avant de saisir à nouveau votre PIN.</p>
-              <button type="button" className="min-h-11 font-medium underline disabled:opacity-60"
-                disabled={!transactionPreview} onClick={() => {
-                  setDecision({ ...decision, accepted: terms })
-                  setForm(current => ({ ...current, transactionPin: '' }))
-                }}>
-                Accepter le nouveau taux
-              </button>
+            <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+              <p role="alert" className="font-medium">
+                {decision.declined ? 'Offre refusée. Votre saisie est conservée.' :
+                  decision.previousRate === current ? 'Le taux a été republié. Vérifiez la nouvelle offre.' :
+                    'Le taux a changé. Vérifiez les montants avant de saisir à nouveau votre PIN.'}
+              </p>
+              {previousPreview && transactionPreview && <dl className="space-y-2 tabular-nums">
+                <div><dt>Ancienne offre</dt><dd>{previousPreview.formula}</dd></div>
+                <div><dt>Nouvelle offre</dt><dd className="font-semibold">{transactionPreview.formula}</dd></div>
+              </dl>}
+              {decision.declined ? (
+                <button type="button" className="min-h-11 font-medium underline"
+                  onClick={() => setDecision({ ...decision, declined: false })}>Revoir cette offre</button>
+              ) : (
+                <div className="flex flex-wrap gap-x-4">
+                  <button type="button" className="min-h-11 font-semibold underline disabled:opacity-60"
+                    disabled={!transactionPreview} onClick={() => {
+                      setDecision({ ...decision, accepted: terms })
+                      setDraft({ ...draft, originalRate: current, originalVersion: version })
+                      setForm(old => ({ ...old, transactionPin: '' }))
+                      mutation.reset()
+                    }}>Accepter le nouveau taux</button>
+                  <button type="button" className="min-h-11 underline" onClick={() => {
+                    setDecision({ ...decision, accepted: undefined, declined: true })
+                    setForm(old => ({ ...old, transactionPin: '' }))
+                  }}>Renoncer à cette offre</button>
+                </div>
+              )}
             </div>
           ) : null}
         </FieldSlot>
@@ -585,7 +648,8 @@ function CreateTransactionSection({
           />
         </FieldSlot>
         <FormFeedback
-          error={formError ?? (rateMissing ? CORRESPONDENT_RATE_MISSING_MESSAGE : null)}
+          error={formError ?? (rateMissing && rateQuery.data ? 'Offre indisponible. Actualisez le taux de cette entreprise.' :
+            rateMissing ? CORRESPONDENT_RATE_MISSING_MESSAGE : null)}
         />
         <SubmitButton disabled={intent.blocked || intent.busy || verifying || !exchangeRate || review || (!form.transactionPin && !intent.unresolved)}>
           {intent.busy || verifying ? 'Traitement en cours…' : intent.unresolved

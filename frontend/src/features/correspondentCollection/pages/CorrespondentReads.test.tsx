@@ -31,8 +31,13 @@ const field = (name: string) => Array.from(host.querySelectorAll('label'))
   .find(label => label.textContent?.startsWith(name))?.querySelector('input')
 const submit = () => host.querySelector<HTMLButtonElement>('form button[type=submit]')!
 
+const initial = {
+  rate: 82000, company: 'Alpha', from: 'FCFA', to: 'GNF', updatedAt: '2026-12-20T08:00:00.000Z',
+}
+const revised = { ...initial, rate: 80000, updatedAt: '2026-12-20T08:30:00.000Z' }
+
 function data(url: string) {
-  if (url === rate) return { rate: 82000 }
+  if (url === rate) return initial
   if (url === pin) return { configured: true }
   return []
 }
@@ -189,7 +194,7 @@ it('R10-B.1 rechecks the rate on submission, keeps the draft on 429 and requires
   expect(field('PIN de transaction')!.value).toBe('')
   expect(submit().disabled).toBe(true)
   expect(writes).toEqual([])
-  read = async url => url === rate ? { rate: 91000 } : data(url)
+  read = async url => url === rate ? { ...revised, rate: 91000 } : data(url)
   await settle(() => expect(button('Réessayer')?.disabled).toBe(false))
   await act(() => button('Réessayer')!.click())
   await settle(() => expect(button('Accepter le nouveau taux')).toBeTruthy())
@@ -224,7 +229,7 @@ it('R10-B.1 blocks a cached rate after 429, including on a remount, invalidation
 it('R10-B.1 rejects a changed rate before sending and invalidates the approval on an amount edit', async () => {
   await open()
   await fill()
-  read = async url => url === rate ? { rate: 91000 } : data(url)
+  read = async url => url === rate ? { ...revised, rate: 91000 } : data(url)
   await act(() => submit().click())
   await settle(() => expect(button('Accepter le nouveau taux')).toBeTruthy())
   expect(writes).toEqual([])
@@ -244,7 +249,7 @@ it('R10-B.1 ignores a previous actor’s delayed rate in the same company', asyn
   }
   await fill()
   await act(() => submit().click())
-  read = async url => url === rate ? { rate: 91000 } : data(url)
+  read = async url => url === rate ? { ...revised, rate: 91000 } : data(url)
   await act(() => setActor('partner', 'B'))
   await settle(() => expect(host.textContent).toMatch(/91.000/))
   await act(() => gate.release())
@@ -364,7 +369,7 @@ it.each(['absent', 'limited', 'recorded'])('R10-B.1 checks an explicit replay af
       if (state === 'absent') throw { response: { status: 404 }, message: 'Missing' }
       return { transactionCode: 'TX-12345678' }
     }
-    return url === rate ? { rate: 91000 } : data(url)
+    return url === rate ? { ...revised, rate: 91000 } : data(url)
   }
   await act(() => submit().click())
   await settle(() => expect(calls).toContain(orders + '/intent'))
@@ -378,4 +383,109 @@ it.each(['absent', 'limited', 'recorded'])('R10-B.1 checks an explicit replay af
     return
   }
   expect(writes).toEqual([orders])
+})
+
+async function prepareCollection() {
+  await open()
+  await enter('Nom du bénéficiaire', 'Démo')
+  await enter('Montant saisi', '82000')
+  await enter('PIN de transaction', '123456')
+}
+
+it('R11 sends the exact version, company, direction and amounts displayed to the correspondent', async () => {
+  await prepareCollection()
+  let consent
+  const base = http.defaults.adapter!
+  if (typeof base !== 'function') throw Error('Expected an HTTP adapter')
+  http.defaults.adapter = config => {
+    if (config.method === 'post') consent = JSON.parse(config.data).approval
+    return base(config)
+  }
+  await act(() => submit().click())
+  await settle(() => expect(writes).toEqual([orders]))
+  expect(consent).toEqual({
+    rate: 82000, rateUpdatedAt: initial.updatedAt, companyId: 'Alpha',
+    amount: 82000, currency: 'GNF', payoutAmount: 5000, payoutCurrency: 'FCFA',
+    inputSide: 'account', conversionDirection: 'GNF_TO_FCFA',
+  })
+})
+
+it('R11 shows both offers after a real dispatch is refused, preserves inputs and allows declining', async () => {
+  await prepareCollection()
+  const base = http.defaults.adapter!
+  if (typeof base !== 'function') throw Error('Expected an HTTP adapter')
+  http.defaults.adapter = async config => {
+    if (config.method !== 'post') return base(config)
+    writes.push(config.url!)
+    read = async url => url === rate ? revised : data(url)
+    throw { response: { status: 409, data: {
+      success: false, errorCode: 'FINANCIAL_TERMS_CHANGED', message: 'Terms changed',
+    } } }
+  }
+  await act(() => submit().click())
+  await settle(() => expect(button('Renoncer à cette offre')).toBeTruthy())
+  const comparison = host.textContent!.replace(/\s/g, '')
+  expect(comparison).toMatch(/Ancienneoffre.*5000FCFA.*Nouvelleoffre.*5125FCFA/)
+  expect(field('Nom du bénéficiaire')!.value).toBe('Démo')
+  expect(field('Montant saisi')!.value).toBe('82000')
+  expect(field('PIN de transaction')!.value).toBe('')
+  expect(submit().disabled).toBe(true)
+  await act(() => button('Renoncer à cette offre')!.click())
+  expect(field('Montant saisi')!.value).toBe('82000')
+  expect(field('PIN de transaction')!.disabled).toBe(true)
+  expect(writes).toEqual([orders])
+})
+
+it('R11 asks for a new decision even when only the version changes before dispatch', async () => {
+  await prepareCollection()
+  read = async url => url === rate ? { ...initial, updatedAt: revised.updatedAt } : data(url)
+  await act(() => submit().click())
+  await settle(() => expect(button('Accepter le nouveau taux')).toBeTruthy())
+  expect(writes).toEqual([])
+  expect(field('PIN de transaction')!.value).toBe('')
+})
+
+it.each([
+  { ...initial, company: 'Beta' }, { ...initial, updatedAt: undefined }, { ...initial, to: 'FCFA' },
+])('R11 refuses an invalid offer locally (%j)', async offer => {
+  read = async url => url === rate ? offer : data(url)
+  await open()
+  expect(field('PIN de transaction')!.disabled).toBe(true)
+  expect(host.textContent).toContain('Offre indisponible')
+  expect(writes).toEqual([])
+})
+
+it('R11 keeps the original uncertain key across a quote refusal, new consent and explicit retry', async () => {
+  await prepareCollection()
+  const base = http.defaults.adapter!
+  if (typeof base !== 'function') throw Error('Expected an HTTP adapter')
+  const attempts: { idempotencyKey: string; approval: { payoutAmount: number } }[] = []
+  http.defaults.adapter = async config => {
+    if (config.url === orders + '/intent') {
+      throw { response: { status: 404 }, message: 'Missing' }
+    }
+    if (config.method !== 'post') return base(config)
+    attempts.push(JSON.parse(config.data))
+    if (attempts.length === 1) throw new Error('Network Error')
+    if (attempts.length === 2) {
+      read = async url => url === rate ? revised : data(url)
+      throw { response: { status: 409, data: {
+        success: false, errorCode: 'FINANCIAL_TERMS_CHANGED', message: 'Terms changed',
+      } } }
+    }
+    return base(config)
+  }
+  await act(() => submit().click())
+  await settle(() => expect(button('Vérifier le statut')).toBeTruthy())
+  await enter('PIN de transaction', '123456')
+  await act(() => submit().click())
+  await settle(() => expect(button('Accepter le nouveau taux')).toBeTruthy())
+  expect(button('Vérifier le statut')).toBeTruthy()
+  await act(() => button('Accepter le nouveau taux')!.click())
+  expect(attempts).toHaveLength(2)
+  await enter('PIN de transaction', '123456')
+  await act(() => submit().click())
+  await settle(() => expect(host.textContent).toContain('TX-12345678'))
+  expect(new Set(attempts.map(x => x.idempotencyKey)).size).toBe(1)
+  expect(attempts.map(x => x.approval.payoutAmount)).toEqual([5000, 5000, 5125])
 })

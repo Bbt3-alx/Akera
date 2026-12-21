@@ -116,7 +116,20 @@ export type CorrespondentListParams = {
   correspondentMembershipId?: string
 }
 
+export type CollectionApproval = {
+  companyId: string
+  rate: number
+  rateUpdatedAt: string
+  inputSide: CorrespondentInputSide
+  amount: number
+  currency: CorrespondentCurrency
+  payoutAmount: number
+  payoutCurrency: CorrespondentCurrency
+  conversionDirection: CorrespondentConversionDirection
+}
+
 export type CreateCorrespondentTransactionPayload = {
+  approval?: CollectionApproval
   correspondentMembershipId?: string
   amount?: number
   currency?: CorrespondentCurrency
