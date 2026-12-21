@@ -238,11 +238,13 @@ function mockMongooseSession() {
   jest.spyOn(receipts, "issueCorrespondentReceipt").mockResolvedValue(undefined);
   const session = {
     endSession: jest.fn().mockResolvedValue(undefined),
+    inTransaction: () => true,
     withTransaction: jest.fn(async (work) => {
       await work();
     }),
   };
 
+  jest.spyOn(Company, "findByIdAndUpdate").mockResolvedValue({ status: "active" });
   jest.spyOn(mongoose, "startSession").mockResolvedValue(session);
 
   return session;

@@ -23,11 +23,13 @@ const companyMembershipSchema = new Schema(
 
     status: {
       type: String,
-      enum: ["active", "invited", "suspended"],
+      enum: ["active", "invited", "suspended", "left"],
       default: "active",
       index: true,
     },
 
+    accessVersion: { type: Number, default: 0 },
+    departure: String,
     permissions: [{ type: String }],
 
     // Finance

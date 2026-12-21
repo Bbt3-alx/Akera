@@ -1,6 +1,7 @@
 const REDACTED_VALUE = "[REDACTED]";
 const SENSITIVE_KEYS = new Set(
   [
+    "signature",
     "accessToken",
     "authToken",
     "beneficiaryCode",
@@ -25,6 +26,14 @@ const SENSITIVE_KEYS = new Set(
 );
 
 const ACTION_LABELS = {
+  MEMBERSHIP_SUSPEND: "Adhésion suspendue",
+  MEMBERSHIP_REACTIVATE: "Adhésion réactivée",
+  MEMBERSHIP_LEAVE: "Départ volontaire",
+  MEMBERSHIP_REQUEST_RETURN: "Retour demandé",
+  MEMBERSHIP_CANCEL_RETURN: "Demande de retour annulée",
+  MEMBERSHIP_APPROVE_RETURN: "Retour accepté",
+  MEMBERSHIP_REFUSE_RETURN: "Retour refusé",
+  COMPANY_PROFILE_UPDATE: "Profil de l’entreprise modifié",
   ACCOUNT_OPERATION_COLLECTION_DEPOSIT: "Collection deposit recorded",
   ACCOUNT_OPERATION_CONFIRM: "Account operation confirmed",
   ACCOUNT_OPERATION_REJECT: "Account operation rejected",
@@ -71,16 +80,26 @@ const CATEGORY_BY_PREFIX = [
   ["RECONCILIATION_", "reconciliation"],
 ];
 
+const lifecycleLabels = new Map([
+  ["freeze", "Opérations gelées"],
+  ["file", "Demande de reprise déposée"],
+  ["accept_mandate", "Charge de gestion acceptée"],
+  ["decide", "Décision sur la reprise"],
+  ["retire", "Profil supprimé"],
+]);
+
 export function serializeAuditTimelineLog(log) {
   if (!log) {
     return null;
   }
 
+  const lifecycleLabel = log.action === "STATUS_CHANGE"
+    ? lifecycleLabels.get(log.details?.action) : undefined;
   return {
     id: serializeId(log._id ?? log.id),
     action: log.action,
     actionLabel: (log.collectionName === "Transaction" || log.outcome) && log.outcome !== "recorded"
-      ? "Financial request" : getAuditActionLabel(log.action),
+      ? "Financial request" : lifecycleLabel ?? getAuditActionLabel(log.action),
     ...((log.collectionName === "Transaction" || log.outcome) && {
       outcome: log.outcome ?? "legacy",
       httpStatus: log.httpStatus,

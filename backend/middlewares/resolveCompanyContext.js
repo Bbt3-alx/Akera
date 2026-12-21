@@ -1,3 +1,4 @@
+import { frozenError, withCompanyIdentity } from "../utils/companyOperation.js";
 import { isObjectIdOrHexString } from "mongoose";
 import { MEMBERSHIP_STATUS } from "../constants/membershipStatus.js";
 import {
@@ -30,15 +31,21 @@ const resolveCompanyContext = async (req, res, next) => {
       company: companyId,
       status: MEMBERSHIP_STATUS.ACTIVE,
     })
-      .populate("company", "_id name status deletedAt businessType transferWorkflows enabledModules")
+      .populate("company", "_id name status deletedAt freeze.reason businessType transferWorkflows enabledModules")
       .lean();
 
     const company = membership?.company;
+    const frozen = company?.status === "inactive" && company.freeze?.reason === "last_manager_left";
+    // Only the established GET /intent routes may reconcile a prior result.
+    // Their ordinary role, module, owner and key checks still apply.
+    const priorResult = frozen && req.method === "GET" && req.path === "/intent" &&
+      /\/(transactions|correspondent-collections|correspondent-deliveries)$/.test(req.baseUrl);
+    if (frozen && !priorResult) return next(frozenError());
     if (
       !company?._id ||
       company._id.toString() !== companyId.toLowerCase() ||
       company.deletedAt ||
-      (company.status !== undefined && company.status !== "active")
+      (!priorResult && company.status !== undefined && company.status !== "active")
     ) {
       return next(
         new ApiError(
@@ -64,7 +71,7 @@ const resolveCompanyContext = async (req, res, next) => {
       },
     };
 
-    next();
+    withCompanyIdentity(membership, next);
 
   } catch (error) {
 

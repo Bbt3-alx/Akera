@@ -924,7 +924,9 @@ describe("transaction service helpers", () => {
   describe("finalizeReversedTransaction", () => {
     it("persists reversedReason and not legacy reverseReason", async () => {
       const reversedAt = new Date("2026-06-12T12:00:00.000Z");
+      const session = mockMongooseSession();
       const transaction = {
+        company: new mongoose.Types.ObjectId(),
         save: jest.fn().mockResolvedValue(undefined),
       };
 
@@ -932,7 +934,7 @@ describe("transaction service helpers", () => {
         managerId: "manager-1",
         now: reversedAt,
         reason: "Manager correction",
-        session: "session-1",
+        session,
         transaction,
       });
 
@@ -942,7 +944,7 @@ describe("transaction service helpers", () => {
       expect(transaction.reversedBy).toBe("manager-1");
       expect(transaction.reversedReason).toBe("Manager correction");
       expect(transaction).not.toHaveProperty("reverseReason");
-      expect(transaction.save).toHaveBeenCalledWith({ session: "session-1" });
+      expect(transaction.save).toHaveBeenCalledWith({ session });
     });
   });
 });
@@ -950,11 +952,13 @@ describe("transaction service helpers", () => {
 function mockMongooseSession() {
   const session = {
     endSession: jest.fn().mockResolvedValue(undefined),
+    inTransaction: () => true,
     withTransaction: jest.fn(async (work) => {
       await work();
     }),
   };
 
+  jest.spyOn(Company, "findByIdAndUpdate").mockResolvedValue({ status: "active" });
   jest.spyOn(mongoose, "startSession").mockResolvedValue(session);
 
   return session;

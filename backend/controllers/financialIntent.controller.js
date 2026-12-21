@@ -1,3 +1,4 @@
+import { lockOperation } from "../utils/companyOperation.js";
 import { Types } from "mongoose";
 import { ApiError } from "../middlewares/errorHandler.js";
 import AuditLog from "../models/AuditLog.js";
@@ -29,6 +30,7 @@ export function closeIntent(kind) {
     }
     const intentId = key.split(".")[1];
     await runIntentTransaction(async session => {
+      await lockOperation(companyId, session);
       // R08 documents may predate the decision collection.
       if (await models[kind].exists(filter).session(session)) {
         throw new ApiError(409, "Intent already recorded", "FINANCIAL_INTENT_RECORDED");

@@ -1,3 +1,4 @@
+import { lockOperation } from "../utils/companyOperation.js";
 import { partnerReference } from "../utils/partnerReference.js";
 import { assertIntentScope, runCorrespondentCreation } from "../utils/financialIntent.js";
 import { assertConfirmationVersion } from "../utils/confirmationVersion.js";
@@ -215,6 +216,7 @@ async function createCollectionTransaction({
 export async function recordCollectionMovement({
   collection, companyId, membershipId, userId, session, delta, currentBalance,
 }) {
+  await lockOperation(companyId, session);
   const amount = Math.abs(delta);
   const { currency, correspondentMembership } = collection;
   const [operation] = await AccountOperation.create(
@@ -361,6 +363,7 @@ export async function confirmCorrespondentCollection({
   assertManager(role, "Only managers can pay correspondent collections");
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const collection = await findCollectionByCode({
       collectionCode,
       companyId,
@@ -389,6 +392,7 @@ export async function confirmCorrespondentCollectionById({
   assertManager(role, "Only managers can pay correspondent collections");
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const collection = await findCollectionById({
       collectionId,
       companyId,
@@ -418,6 +422,7 @@ export async function cancelCorrespondentCollection({
   const normalized = normalizeCancelPayload(payload);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const collection = await findCollectionByCode({
       collectionCode,
       companyId,
@@ -448,6 +453,7 @@ export async function cancelCorrespondentCollectionById({
   const normalized = normalizeCancelPayload(payload);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const collection = await findCollectionById({
       collectionId,
       companyId,

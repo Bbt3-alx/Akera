@@ -1,3 +1,4 @@
+import { lockOperation } from "../utils/companyOperation.js";
 import { ACCOUNTS } from "../constants/accounts.js";
 import Company from "../models/Company.js";
 import CompanyCashMovement from "../models/CompanyCashMovement.js";
@@ -32,6 +33,7 @@ export async function createCompanyCashDeposit({
 
   try {
     return await runTransaction(async (session) => {
+      await lockOperation(companyId, session);
       const existingDeposit = await CompanyCashMovement.findOne({
         company: companyId,
         idempotencyKey: normalized.idempotencyKey,

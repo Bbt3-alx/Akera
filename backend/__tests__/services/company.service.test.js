@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
+import CompanyProfileGuard from "../../models/CompanyProfileGuard.js";
 import Company from "../../models/Company.js";
 import CompanyMembership from "../../models/CompanyMembership.js";
 import { createCompanyForUser } from "../../services/company.service.js";
@@ -234,6 +235,7 @@ function mockMongooseSession() {
     }),
   };
 
+  jest.spyOn(CompanyProfileGuard, "updateOne").mockResolvedValue({ modifiedCount: 1 });
   jest.spyOn(mongoose, "startSession").mockResolvedValue(session);
 
   return session;

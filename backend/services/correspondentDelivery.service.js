@@ -1,3 +1,4 @@
+import { lockOperation } from "../utils/companyOperation.js";
 import { assertIntentScope, runCorrespondentCreation } from "../utils/financialIntent.js";
 import { assertConfirmationVersion } from "../utils/confirmationVersion.js";
 import crypto from "node:crypto";
@@ -183,6 +184,7 @@ export async function confirmCorrespondentDelivery({
   assertPartner(role, "Only correspondent partners can confirm deliveries");
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const delivery = await findDeliveryByCode({
       companyId,
       deliveryCode,
@@ -211,6 +213,7 @@ export async function confirmCorrespondentDeliveryById({
   assertPartner(role, "Only correspondent partners can confirm deliveries");
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const delivery = await findDeliveryById({
       companyId,
       deliveryId,
@@ -240,6 +243,7 @@ export async function cancelCorrespondentDelivery({
   const normalized = normalizeCancelPayload(payload);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const delivery = await findDeliveryByCode({
       companyId,
       deliveryCode,
@@ -269,6 +273,7 @@ export async function cancelCorrespondentDeliveryById({
   const normalized = normalizeCancelPayload(payload);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const delivery = await findDeliveryById({
       companyId,
       deliveryId,

@@ -1,3 +1,5 @@
+import { lockOperation } from "../utils/companyOperation.js";
+import { runTransaction } from "../utils/dbTransaction.js";
 import { createHash, randomBytes } from "node:crypto";
 import { isObjectIdOrHexString } from "mongoose";
 import { ApiError } from "../middlewares/errorHandler.js";
@@ -35,6 +37,8 @@ export async function issueCorrespondentReceipt(row, session = null) {
       !Number.isFinite(snapshot.companyAmount) || snapshot.companyAmount <= 0) {
     throw new ApiError(409, "Payment details incomplete", "RECEIPT_UNAVAILABLE");
   }
+  if (!session) return runTransaction(tx => issueCorrespondentReceipt(row, tx));
+  await lockOperation(row.company, session);
   const company = await Company.findById(row.company).select("name").session(session).lean();
   if (!company) throw new ApiError(404, "Company not found", "COMPANY_NOT_FOUND");
   const verificationToken = "v3." + randomBytes(32).toString("hex");

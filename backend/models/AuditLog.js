@@ -5,6 +5,14 @@ const auditLogSchema = new Schema({
     type: String,
     required: true,
     enum: [
+      "MEMBERSHIP_SUSPEND",
+      "MEMBERSHIP_REACTIVATE",
+      "MEMBERSHIP_LEAVE",
+      "MEMBERSHIP_REQUEST_RETURN",
+      "MEMBERSHIP_CANCEL_RETURN",
+      "MEMBERSHIP_APPROVE_RETURN",
+      "MEMBERSHIP_REFUSE_RETURN",
+      "COMPANY_PROFILE_UPDATE",
       "CREATE",
       "UPDATE",
       "CANCEL",
@@ -63,6 +71,10 @@ const auditLogSchema = new Schema({
   Timestamp: { type: Date, default: Date.now },
 });
 
+auditLogSchema.index(
+  { companyId: 1, userId: 1, "details.commandId": 1 },
+  { partialFilterExpression: { "details.signature": { $exists: true } } },
+);
 auditLogSchema.index({ companyId: 1, Timestamp: -1 });
 auditLogSchema.index({ companyId: 1, action: 1, Timestamp: -1 });
 auditLogSchema.index({ companyId: 1, collectionName: 1, Timestamp: -1 });

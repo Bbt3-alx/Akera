@@ -1,3 +1,5 @@
+import { lockOperation } from "../utils/companyOperation.js";
+import { runTransaction } from "../utils/dbTransaction.js";
 import { createHash, randomBytes } from "node:crypto";
 import Transaction from "../models/Transaction.js";
 import { generateReceiptSignature } from "../utils/receiptSignature.js";
@@ -119,6 +121,8 @@ export async function generateReceipt({
   if (!companyId || String(transaction.company) !== String(companyId)) {
     throw new ApiError(404, "Transaction not found", "TRANSACTION_NOT_FOUND");
   }
+  if (!session) return runTransaction(tx => generateReceipt({ transaction, companyId, managerId, session: tx }));
+  await lockOperation(companyId, session);
   const existing = await findReceiptForTransaction(transaction._id, companyId, session);
   if (existing) return existing;
 

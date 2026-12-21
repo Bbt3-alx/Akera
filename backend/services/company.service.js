@@ -1,3 +1,4 @@
+import { lockProfiles } from "../models/CompanyProfileGuard.js";
 import Company from "../models/Company.js";
 import CompanyMembership from "../models/CompanyMembership.js";
 import { ApiError } from "../middlewares/errorHandler.js";
@@ -143,6 +144,7 @@ export async function createCompanyForUser({ userId, payload = {} }) {
   });
 
   return runTransaction(async (session) => {
+    await lockProfiles(session);
     const duplicateCompany = await Company.findOne({
       $or: [{ name }, { contact }],
     })

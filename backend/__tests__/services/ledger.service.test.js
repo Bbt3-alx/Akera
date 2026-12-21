@@ -1,3 +1,4 @@
+import Company from "../../models/Company.js";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { Types } from "mongoose";
 import LedgerEntry from "../../models/LedgerEntry.js";
@@ -13,11 +14,12 @@ describe("partner journal attribution", () => {
   const credit = { accountCode: "CLEARING", currency: "FCFA", credit: 500, debit: 0 };
 
   it("persists the target membership on the partner leg only", async () => {
+    jest.spyOn(Company, "findByIdAndUpdate").mockResolvedValue({ status: "active" });
     jest.spyOn(LedgerEntry, "insertMany").mockImplementation(async (rows) =>
       rows.map((row) => new LedgerEntry(row)),
     );
     const [partner, clearing] = await writeJournalEntries({
-      companyId, userId, entries: [{ ...debit, membership }, credit],
+      companyId, userId, session: { inTransaction: () => true }, entries: [{ ...debit, membership }, credit],
     });
     expect(partner.membership).toEqual(membership);
     expect(clearing.membership).toBeUndefined();

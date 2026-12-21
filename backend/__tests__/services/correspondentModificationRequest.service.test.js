@@ -1,3 +1,4 @@
+import Company from "../../models/Company.js";
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
@@ -220,11 +221,13 @@ function createIds() {
 function mockMongooseSession() {
   const session = {
     endSession: jest.fn().mockResolvedValue(undefined),
+    inTransaction: () => true,
     withTransaction: jest.fn(async (work) => {
       await work();
     }),
   };
 
+  jest.spyOn(Company, "findByIdAndUpdate").mockResolvedValue({ status: "active" });
   jest.spyOn(mongoose, "startSession").mockResolvedValue(session);
 
   return session;

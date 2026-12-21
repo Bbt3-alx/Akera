@@ -1,3 +1,5 @@
+import { lockOperation } from "../utils/companyOperation.js";
+import { runTransaction } from "../utils/dbTransaction.js";
 import CorrespondentCollection from "../models/CorrespondentCollection.js";
 import Payment from "../models/Payment.js";
 import Receipt from "../models/Receipt.js";
@@ -51,23 +53,22 @@ export async function scanCompanyReconciliation({ companyId, from, to }) {
     ...detectRemoteAgentPayoutIssues(payouts, detectedAt),
   ].map((issue) => ({ ...issue, company: companyId }));
 
-  let created = 0;
-
-  for (const candidate of candidates) {
-    const existing = await ReconciliationIssue.findOne({
-      company: companyId,
-      issueType: candidate.issueType,
-      sourceKey: candidate.sourceKey,
-      status: "open",
-    });
-
-    if (existing) {
-      continue;
+  const created = await runTransaction(async session => {
+    await lockOperation(companyId, session);
+    let count = 0;
+    for (const candidate of candidates) {
+      const existing = await ReconciliationIssue.findOne({
+        company: companyId,
+        issueType: candidate.issueType,
+        sourceKey: candidate.sourceKey,
+        status: "open",
+      }).session(session);
+      if (existing) continue;
+      await ReconciliationIssue.create([candidate], { session });
+      count += 1;
     }
-
-    await ReconciliationIssue.create(candidate);
-    created += 1;
-  }
+    return count;
+  });
 
   const open = await ReconciliationIssue.countDocuments({
     company: companyId,
@@ -129,31 +130,34 @@ export async function resolveReconciliationIssue({
   note,
 }) {
   const normalizedNote = normalizeResolutionNote(note);
-  const issue = await ReconciliationIssue.findOne({
-    _id: issueId,
-    company: companyId,
-  });
+  return runTransaction(async session => {
+    await lockOperation(companyId, session);
+    const issue = await ReconciliationIssue.findOne({
+      _id: issueId,
+      company: companyId,
+    }).session(session);
 
-  if (!issue) {
-    throw new ApiError(
-      404,
-      "Reconciliation issue not found",
-      "RECONCILIATION_ISSUE_NOT_FOUND",
-    );
-  }
+    if (!issue) {
+      throw new ApiError(
+        404,
+        "Reconciliation issue not found",
+        "RECONCILIATION_ISSUE_NOT_FOUND",
+      );
+    }
 
-  if (issue.status === "resolved") {
+    if (issue.status === "resolved") {
+      return issue;
+    }
+
+    issue.status = "resolved";
+    issue.resolvedAt = new Date();
+    issue.resolvedBy = userId;
+    issue.resolutionNote = normalizedNote;
+
+    await issue.save({ session });
+
     return issue;
-  }
-
-  issue.status = "resolved";
-  issue.resolvedAt = new Date();
-  issue.resolvedBy = userId;
-  issue.resolutionNote = normalizedNote;
-
-  await issue.save();
-
-  return issue;
+  });
 }
 
 function detectTransactionIssues(transactions, receipts, payments, detectedAt) {

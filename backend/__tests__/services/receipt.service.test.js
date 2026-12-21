@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import mongoose from "mongoose";
-import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { beforeEach, afterEach, describe, expect, it, jest } from "@jest/globals";
 
 jest.mock("../../utils/generateReceiptPdf.js", () => ({
   generateReceiptPdf: jest.fn(async () => Buffer.from("%PDF-mock")),
@@ -13,6 +13,10 @@ import { generateReceiptPdf } from "../../utils/generateReceiptPdf.js";
 import { generateReceipt } from "../../services/receipt.service.js";
 
 describe("receipt service", () => {
+  const session = { inTransaction: () => true };
+  beforeEach(() => {
+    jest.spyOn(Company, "findByIdAndUpdate").mockResolvedValue({ status: "active" });
+  });
   afterEach(() => {
     jest.restoreAllMocks();
     generateReceiptPdf.mockClear();
@@ -35,13 +39,13 @@ describe("receipt service", () => {
       transaction: createTransaction({ companyId: companyAId }),
       companyId: companyAId,
       managerId: new mongoose.Types.ObjectId(),
-      session: "session-1",
+      session,
     });
     const receiptB = await generateReceipt({
       transaction: createTransaction({ companyId: companyBId }),
       companyId: companyBId,
       managerId: new mongoose.Types.ObjectId(),
-      session: "session-1",
+      session,
     });
 
     expect(receiptA.receiptNumber).toBe("RCPT-A8F23C-000001");
@@ -64,7 +68,7 @@ describe("receipt service", () => {
         transaction: createTransaction({ companyId }),
         companyId,
         managerId: new mongoose.Types.ObjectId(),
-        session: "session-1",
+        session,
       });
       const { verificationToken } = generateReceiptPdf.mock.calls[i][0];
       expect(receipt.pdfData).toEqual(Buffer.from("%PDF-mock"));
@@ -117,7 +121,7 @@ describe("receipt service", () => {
       }),
       companyId: new mongoose.Types.ObjectId("000000000000000000a8f23c"),
       managerId: new mongoose.Types.ObjectId(),
-      session: "session-1",
+      session,
     });
 
     expect(result).toBe(existingReceipt);
@@ -160,7 +164,7 @@ describe("receipt service", () => {
       transaction: createTransaction({ companyId }),
       companyId,
       managerId: new mongoose.Types.ObjectId(),
-      session: "session-1",
+      session,
     });
 
     expect(receipt.receiptNumber).toBe("RCPT-A8F23C-000002");

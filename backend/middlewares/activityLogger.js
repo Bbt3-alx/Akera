@@ -32,14 +32,16 @@ export function sanitizeLogBody(body) {
 }
 
 export function formatActivityLog(tokens, req, res) {
+  const url = tokens.url(req, res);
+  const privateRequest = /^\/api\/v1\/(companies|memberships|company-invitations|company-recoveries)(?:[/?]|$)/i.test(url);
   return [
     `[${new Date().toISOString()}]`,
     tokens.method(req, res),
-    redactReceiptUrl(tokens.url(req, res)),
+    redactReceiptUrl(url),
     tokens.status(req, res),
     `${tokens["response-time"](req, res)}ms`,
     `User: ${req.user?.id || "anonymous"}`,
-    `Body: ${JSON.stringify(sanitizeLogBody(req.body))}`,
+    `Body: ${privateRequest ? REDACTED_VALUE : JSON.stringify(sanitizeLogBody(req.body))}`,
   ].join(" ");
 }
 

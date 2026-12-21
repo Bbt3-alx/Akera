@@ -1,3 +1,4 @@
+import { catchAsync } from "../middlewares/errorHandler.js";
 import express from "express"
 import verifyToken from "../middlewares/verifyToken.js"
 import resolveCompanyContext from "../middlewares/resolveCompanyContext.js";
@@ -12,14 +13,14 @@ router.get(
     "/",
     verifyToken,
     resolveCompanyContext,
-    getBranding
+    catchAsync(getBranding)
 );
 
 router.put(
     "/",
     verifyToken,
     resolveCompanyContext,
-    updateBranding
+    catchAsync(updateBranding)
 )
 
 export default router

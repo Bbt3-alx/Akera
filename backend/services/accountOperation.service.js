@@ -1,3 +1,4 @@
+import { lockOperation } from "../utils/companyOperation.js";
 import crypto from "crypto";
 import { Types } from "mongoose";
 
@@ -35,6 +36,7 @@ export async function createWithdrawalRequest({
   const normalized = normalizeWithdrawalRequestPayload(payload);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const existing = await AccountOperation.findOne({
       company: companyId,
       createdBy: userId,
@@ -107,6 +109,7 @@ export async function confirmWithdrawalRequest({
   operationCode,
 }) {
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const operation = await findOperationByCode({
       companyId,
       operationCode,
@@ -231,6 +234,7 @@ export async function rejectWithdrawalRequest({
   operationCode,
 }) {
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const operation = await findOperationByCode({
       companyId,
       operationCode,

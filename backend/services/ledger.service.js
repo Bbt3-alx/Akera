@@ -1,3 +1,5 @@
+import { lockOperation } from "../utils/companyOperation.js";
+import { runTransaction } from "../utils/dbTransaction.js";
 import { isObjectIdOrHexString, Types } from "mongoose";
 import { ACCOUNTS } from "../constants/accounts.js";
 import AccountOperation from "../models/AccountOperation.js";
@@ -158,7 +160,11 @@ export async function writeJournalEntries({
     createdBy: userId,
   }));
 
-  return LedgerEntry.insertMany(formatted, { session });
+  const insert = async tx => {
+    await lockOperation(companyId, tx);
+    return LedgerEntry.insertMany(formatted, { session: tx });
+  };
+  return session ? insert(session) : runTransaction(insert);
 }
 
 export function validateJournalBalance(entries) {

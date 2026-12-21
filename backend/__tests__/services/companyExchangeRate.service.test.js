@@ -1,5 +1,6 @@
+import Company from "../../models/Company.js";
 import mongoose from "mongoose";
-import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { beforeEach, afterEach, describe, expect, it, jest } from "@jest/globals";
 
 import CompanyExchangeRate from "../../models/CompanyExchangeRate.js";
 import {
@@ -8,6 +9,11 @@ import {
 } from "../../services/companyExchangeRate.service.js";
 
 describe("company exchange rate service", () => {
+  const session = { inTransaction: () => true, withTransaction: work => work(), endSession: async () => {} };
+  beforeEach(() => {
+    jest.spyOn(mongoose, "startSession").mockResolvedValue(session);
+    jest.spyOn(Company, "findByIdAndUpdate").mockResolvedValue({ status: "active" });
+  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -53,6 +59,7 @@ describe("company exchange rate service", () => {
       },
       {
         new: true,
+        session,
         runValidators: true,
         setDefaultsOnInsert: true,
         upsert: true,

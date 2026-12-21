@@ -1,3 +1,4 @@
+import { lockOperation } from "../utils/companyOperation.js";
 import { isDeepStrictEqual } from "node:util";
 import { Types } from "mongoose";
 
@@ -168,6 +169,7 @@ export async function approveCorrespondentModificationRequest({
   );
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const request = await findPendingRequest({
       companyId,
       requestId: normalizedRequestId,
@@ -253,6 +255,7 @@ export async function rejectCorrespondentModificationRequest({
   });
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const request = await findPendingRequest({
       companyId,
       requestId: normalizedRequestId,
@@ -365,6 +368,7 @@ async function createModificationRequest({
   });
   const oldValues = snapshotTargetValues(target, targetType);
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const [request] = await CorrespondentModificationRequest.create([{
       company: companyId,
       targetType,

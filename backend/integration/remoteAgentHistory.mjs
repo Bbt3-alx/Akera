@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import "../models/CompanyMembership.js";
+import Company from "../models/Company.js";
 import "../models/User.js";
 import RemoteAgentGroup from "../models/RemoteAgentGroup.js";
 import { listRemoteAgentOperations } from "../services/remoteAgentOperation.service.js";
@@ -29,6 +30,10 @@ test("history reads authorized group balances at the time of each cash movement"
   const companyId = id();
   const agent = { companyId, membershipId: id(), userId: id(), role: "employee" };
   const manager = { companyId, membershipId: id(), userId: id(), role: "manager" };
+  await Company.create({
+    _id: companyId, manager: manager.userId, baseCurrency: "FCFA",
+    name: "Demo", contact: "Test", address: "Test", code: "DEMO",
+  });
   const group = await RemoteAgentGroup.create({
     company: companyId, name: "Bamako", balance: 0,
     members: [{

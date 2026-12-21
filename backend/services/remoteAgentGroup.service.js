@@ -1,3 +1,4 @@
+import { lockOperation } from "../utils/companyOperation.js";
 import { Types } from "mongoose";
 
 import CompanyMembership from "../models/CompanyMembership.js";
@@ -208,6 +209,7 @@ export async function createRemoteAgentGroup({
   const normalized = normalizeCreatePayload(payload);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const members = await normalizeAndValidateMembers({
       companyId,
       members: normalized.members,
@@ -253,6 +255,7 @@ export async function updateRemoteAgentGroup({
   const normalized = normalizeUpdatePayload(payload);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const group = await RemoteAgentGroup.findOne({
       _id: normalizedGroupId,
       company: companyId,
@@ -317,6 +320,7 @@ export async function addRemoteAgentGroupMember({
   const normalized = normalizeMemberPayload(payload, { partial: false });
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const group = await RemoteAgentGroup.findOne({
       _id: normalizedGroupId,
       company: companyId,
@@ -397,6 +401,7 @@ export async function updateRemoteAgentGroupMember({
   const normalized = normalizeMemberPayload(payload, { partial: true });
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const group = await RemoteAgentGroup.findOne({
       _id: normalizedGroupId,
       company: companyId,
@@ -418,6 +423,10 @@ export async function updateRemoteAgentGroupMember({
         "Remote agent group member not found",
         "REMOTE_AGENT_GROUP_MEMBER_NOT_FOUND",
       );
+    }
+
+    if (normalized.status === "active") {
+      await findValidEmployeeMembership({ companyId, membershipId: normalizedMembershipId, session });
     }
 
     if (

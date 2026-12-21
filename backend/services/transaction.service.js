@@ -1,3 +1,4 @@
+import { lockOperation } from "../utils/companyOperation.js";
 import { assertIntentScope, reserveCreation, runIntentTransaction } from "../utils/financialIntent.js";
 import { readHistory, historyOrder } from "./transactionHistory.js";
 import Transaction from "../models/Transaction.js";
@@ -172,6 +173,7 @@ export async function createTransactionService({
   const idempotencyHash = transactionInputHash(input);
 
   const createOrReplay = async (session, collision) => {
+    await lockOperation(companyId, session);
     const membership = await CompanyMembership.findOne({
       _id: membershipId,
       user: userId,
@@ -359,6 +361,7 @@ export async function createCollectionTransactionService({
   const idempotencyKey = normalizeIdempotencyKey(payload.idempotencyKey);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const membership = await CompanyMembership.findOne({
       _id: membershipId,
       user: userId,
@@ -556,6 +559,7 @@ export async function payTransactionService({
   managerId,
 }) {
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const membership = await CompanyMembership.findOne({
       user: managerId,
       company: companyId,
@@ -695,6 +699,7 @@ export async function cancelPendingTransactionService({
   reason,
 }) {
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     // Verify manager role
     const membership = await CompanyMembership.findOne({
       user: managerId,
@@ -814,6 +819,7 @@ export async function reverseCompletedTransactionService({
   reason,
 }) {
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
 
     const membership = await CompanyMembership.findOne({
       user: managerId,
@@ -1001,6 +1007,7 @@ export async function finalizeReversedTransaction({
   session,
   transaction,
 }) {
+  await lockOperation(transaction.company, session);
   transaction.status = "reversed";
   transaction.reversedAt = now;
   transaction.reversedBy = managerId;

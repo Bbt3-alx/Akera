@@ -71,6 +71,7 @@ const companyInvitationSchema = new Schema(
     },
     // The invitation, its email submission and the resulting membership have
     // independent lifetimes. Older records may have neither of these fields.
+    commandId: String,
     deliveryStatus: {
       type: String,
       enum: ["submitted", "failed", "not_sent", "unknown"],
@@ -102,6 +103,11 @@ companyInvitationSchema.pre("validate", function () {
 companyInvitationSchema.index(
   { email: 1, company: 1, status: 1 },
   { unique: true, partialFilterExpression: { status: "pending" } },
+);
+
+companyInvitationSchema.index(
+  { company: 1, invitedBy: 1, commandId: 1 },
+  { unique: true, partialFilterExpression: { commandId: { $type: "string" } } },
 );
 
 const CompanyInvitation = model("CompanyInvitation", companyInvitationSchema);

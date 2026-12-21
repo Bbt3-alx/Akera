@@ -1,3 +1,4 @@
+import { lockOperation } from "../utils/companyOperation.js";
 import crypto from "node:crypto";
 import { Types } from "mongoose";
 
@@ -34,6 +35,7 @@ export async function createRemoteAgentDeposit({
   const normalized = normalizeDepositPayload(payload);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const existing = await AccountOperation.findOne({
       company: companyId,
       createdBy: userId,
@@ -144,6 +146,7 @@ export async function createRemoteAgentPayout({
   const normalized = normalizePayoutPayload(payload);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const existing = await RemoteAgentPayout.findOne({
       company: companyId,
       createdBy: userId,
@@ -252,6 +255,7 @@ export async function payRemoteAgentPayout({
   const normalized = normalizePayPayload(payload);
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const payout = await RemoteAgentPayout.findOne({
       company: companyId,
       payoutCode,
@@ -429,6 +433,7 @@ export async function cancelRemoteAgentPayout({
   });
 
   return runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const payout = await RemoteAgentPayout.findOne({
       company: companyId,
       payoutCode,

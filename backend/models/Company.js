@@ -50,12 +50,26 @@ const companySchema = new Schema(
       enum: ["active", "inactive", "closed"],
       default: "active",
     },
+    operationRevision: { type: Number, default: 0 },
+    profileVersion: { type: Number, default: 0 },
+    freeze: {
+      type: new Schema({
+        frozenAt: { type: Date, required: true },
+        deadline: { type: Date, required: true },
+        generation: { type: String, required: true },
+        actor: { type: Schema.Types.ObjectId, ref: "User", required: true },
+        reason: { type: String, enum: ["last_manager_left"], required: true },
+        commandId: { type: String, required: true },
+      }, { _id: false }),
+      default: undefined,
+    },
     deletedAt: { type: Date, default: null },
     deletedBy: { type: Schema.Types.ObjectId, ref: "User" },
     usdCustomers: [{ type: Schema.Types.ObjectId, ref: "UsdCustomer" }],
   },
   { timestamps: true },
 );
+companySchema.index({ status: 1, "freeze.reason": 1, "freeze.deadline": 1 });
 companySchema.index({ name: 1, deletedAt: 1 });
 companySchema.index({ contact: 1, deletedAt: 1 });
 

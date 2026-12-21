@@ -1,3 +1,5 @@
+import { lockOperation } from "../utils/companyOperation.js";
+import { runTransaction } from "../utils/dbTransaction.js";
 import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
 import { ApiError } from "../middlewares/errorHandler.js";
 import { isValidRate } from "../../shared/exchange.js";
@@ -20,23 +22,27 @@ export async function upsertCompanyExchangeRate({
   assertManagerRole(role);
   const rate = normalizeRate(payload.rate);
 
-  return CompanyExchangeRate.findOneAndUpdate(
-    { company: companyId },
-    {
-      $set: {
-        rate,
-        from: CANONICAL_EXCHANGE_RATE_FROM,
-        to: CANONICAL_EXCHANGE_RATE_TO,
-        setBy: userId,
+  return runTransaction(async session => {
+    await lockOperation(companyId, session);
+    return CompanyExchangeRate.findOneAndUpdate(
+      { company: companyId },
+      {
+        $set: {
+          rate,
+          from: CANONICAL_EXCHANGE_RATE_FROM,
+          to: CANONICAL_EXCHANGE_RATE_TO,
+          setBy: userId,
+        },
       },
-    },
-    {
-      new: true,
-      runValidators: true,
-      setDefaultsOnInsert: true,
-      upsert: true,
-    },
-  ).lean();
+      {
+        new: true,
+        session,
+        runValidators: true,
+        setDefaultsOnInsert: true,
+        upsert: true,
+      },
+    ).lean();
+  });
 }
 
 function assertManagerRole(role) {

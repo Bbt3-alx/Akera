@@ -1,3 +1,4 @@
+import { lockOperation } from "./companyOperation.js";
 import Decision from "../models/FinancialIntentDecision.js";
 import { createHash } from "node:crypto";
 import { runTransaction } from "./dbTransaction.js";
@@ -45,6 +46,7 @@ export async function runCorrespondentCreation(
 ) {
   const filter = { company: companyId, createdBy: userId, idempotencyKey };
   const execute = async (session, collision) => {
+    await lockOperation(companyId, session);
     const existing = await model.findOne(filter).session(session).lean();
     if (existing) {
       check(existing);

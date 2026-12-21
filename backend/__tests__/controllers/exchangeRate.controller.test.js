@@ -1,3 +1,4 @@
+import Company from "../../models/Company.js";
 import mongoose from "mongoose";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
@@ -70,6 +71,9 @@ describe("exchange rate controller", () => {
   );
 
   it("lets managers update the rate and returns a serialized response", async () => {
+    const session = { inTransaction: () => true, withTransaction: work => work(), endSession: async () => {} };
+    jest.spyOn(mongoose, "startSession").mockResolvedValue(session);
+    const lock = jest.spyOn(Company, "findByIdAndUpdate").mockResolvedValue({ status: "active" });
     const ids = createIds();
     jest
       .spyOn(CompanyExchangeRate, "findOneAndUpdate")
@@ -90,6 +94,10 @@ describe("exchange rate controller", () => {
       res,
     );
 
+    expect(lock).toHaveBeenCalledWith(
+      ids.companyId, { $inc: { operationRevision: 1 } }, expect.objectContaining({ session }),
+    );
+    expect(CompanyExchangeRate.findOneAndUpdate.mock.calls[0][2].session).toBe(session);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
       success: true,

@@ -47,12 +47,12 @@ async function deposit(companyId, membership, amount, currency = "FCFA", session
 }
 
 test("debit minus credit is isolated by company, account, currency and optional partner", async () => {
-  const companyId = id();
+  const companyId = (await companyFixture())._id;
   const membershipId = id();
   await deposit(companyId, membershipId, 700);
   await deposit(companyId, id(), 100);
   await deposit(companyId, id(), 2000, "GNF");
-  await deposit(id(), id(), 400);
+  await deposit((await companyFixture())._id, id(), 400);
   await writeJournalEntries({
     companyId, userId,
     entries: [
@@ -76,7 +76,7 @@ test("debit minus credit is isolated by company, account, currency and optional 
 });
 
 test("a session sees its own pending journal and an abort leaves no balance", async () => {
-  const scope = { ...partnerAccount, companyId: id(), membershipId: id() };
+  const scope = { ...partnerAccount, companyId: (await companyFixture())._id, membershipId: id() };
   const session = await mongoose.startSession();
   try {
     session.startTransaction();
@@ -91,7 +91,7 @@ test("a session sees its own pending journal and an abort leaves no balance", as
 });
 
 test("legacy partner entries follow the original transaction or operation, never the actor", async () => {
-  const company = id();
+  const company = (await companyFixture())._id;
   const partner = id();
   const transaction = id();
   const accountOperation = id();

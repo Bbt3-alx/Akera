@@ -1,5 +1,6 @@
+import Company from "../../models/Company.js";
 import mongoose from "mongoose";
-import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { beforeEach, afterEach, describe, expect, it, jest } from "@jest/globals";
 
 import CorrespondentCollection from "../../models/CorrespondentCollection.js";
 import Payment from "../../models/Payment.js";
@@ -14,6 +15,11 @@ import {
 } from "../../services/reconciliation.service.js";
 
 describe("reconciliation service", () => {
+  const session = { inTransaction: () => true, withTransaction: work => work(), endSession: async () => {} };
+  beforeEach(() => {
+    jest.spyOn(mongoose, "startSession").mockResolvedValue(session);
+    jest.spyOn(Company, "findByIdAndUpdate").mockResolvedValue({ status: "active" });
+  });
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -63,7 +69,7 @@ describe("reconciliation service", () => {
       }),
     );
     expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
+      [expect.objectContaining({
         company: ids.companyId,
         workflowType: "transaction",
         issueType: "paid_transaction_missing_receipt",
@@ -74,7 +80,7 @@ describe("reconciliation service", () => {
         currency: "FCFA",
         difference: 12500,
         referenceCode: "TRX-001",
-      }),
+      })], { session },
     );
   });
 
@@ -155,22 +161,22 @@ describe("reconciliation service", () => {
 
     expect(result.created).toBe(3);
     expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
+      [expect.objectContaining({
         issueType: "payment_missing_receipt",
         referenceCode: "PAY-001",
-      }),
+      })], { session },
     );
     expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
+      [expect.objectContaining({
         issueType: "correspondent_collection_missing_account_operation",
         referenceCode: "TX-99210452",
-      }),
+      })], { session },
     );
     expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({
+      [expect.objectContaining({
         issueType: "remote_agent_payout_missing_account_operation",
         referenceCode: "RAP-001",
-      }),
+      })], { session },
     );
   });
 
@@ -239,7 +245,7 @@ describe("reconciliation service", () => {
       status: "open",
     });
     issue.save = jest.fn(async () => issue);
-    jest.spyOn(ReconciliationIssue, "findOne").mockResolvedValue(issue);
+    mockFindOne(ReconciliationIssue, issue);
 
     const result = await resolveReconciliationIssue({
       companyId: ids.companyId,
@@ -257,7 +263,7 @@ describe("reconciliation service", () => {
   });
 
   it("rejects resolving issues outside the active company", async () => {
-    jest.spyOn(ReconciliationIssue, "findOne").mockResolvedValue(null);
+    mockFindOne(ReconciliationIssue, null);
 
     await expect(
       resolveReconciliationIssue({
@@ -312,7 +318,7 @@ function mockFind(model, rows) {
 }
 
 function mockFindOne(model, value) {
-  return jest.spyOn(model, "findOne").mockResolvedValue(value);
+  return jest.spyOn(model, "findOne").mockReturnValue({ session: jest.fn().mockResolvedValue(value) });
 }
 
 function createIssueListQuery(rows) {

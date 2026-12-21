@@ -27,6 +27,7 @@ export function serializeCompanyInvitation(invitation, { includeCode = false } =
 export function serializeCompanyInvitations(invitations) {
   return invitations.map((invitation) => {
     const result = serializeCompanyInvitation(invitation);
+    if (invitation.commandId) result.commandId = invitation.commandId;
     if (invitation.status === "accepted") {
       delete result.startingBalance;
       const member = invitation.membership;

@@ -1,3 +1,4 @@
+import { lockOperation } from "../utils/companyOperation.js";
 import Company from "../models/Company.js";
 import CompanyInvitation from "../models/CompanyInvitation.js";
 import CompanyMembership from "../models/CompanyMembership.js";
@@ -33,8 +34,14 @@ export async function createCompanyInvitation({
   validateInvitationRole(payload.role);
   validatePartnerCurrency(payload.role, payload.currency);
   const startingBalance = normalizeStartingBalance(payload.startingBalance);
+  const { commandId } = payload;
+  if (commandId !== undefined && (typeof commandId !== "string" ||
+      !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(commandId))) {
+    throw new ApiError(400, "Référence de commande incorrecte.", "INVALID_COMMAND");
+  }
 
   const result = await runTransaction(async (session) => {
+    await lockOperation(companyId, session);
     const company = await Company.findById(companyId).session(session);
 
     if (!company) {
@@ -46,6 +53,21 @@ export async function createCompanyInvitation({
     const normalizedStartingBalance =
       payload.role === "partner" ? startingBalance : 0;
 
+    if (commandId) {
+      const previous = await CompanyInvitation.findOne({
+        company: companyId, invitedBy: managerId, commandId,
+      }).session(session);
+      if (previous) {
+        if (previous.email !== email || previous.role !== payload.role ||
+            previous.currency !== currency || previous.startingBalance !== normalizedStartingBalance) {
+          throw new ApiError(409, "Cette référence a déjà servi.", "INVITATION_COMMAND_CONFLICT");
+        }
+        if (previous.status !== "pending") {
+          throw new ApiError(409, "L’invitation a déjà été traitée.", "INVITATION_ALREADY_PROCESSED");
+        }
+        return { invitation: previous, replay: true };
+      }
+    }
     const existingUser = await User.findOne({ email }).session(session);
 
     if (existingUser) {
@@ -85,6 +107,7 @@ export async function createCompanyInvitation({
           role: payload.role,
           currency,
           startingBalance: normalizedStartingBalance,
+          ...(commandId && { commandId }),
           invitedBy: managerId,
           expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
         },
@@ -94,6 +117,8 @@ export async function createCompanyInvitation({
 
     return { invitation, company };
   });
+
+  if (result.replay) return result.invitation;
 
   const invitationUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/invitations/${result.invitation.token}`;
   try {
@@ -194,7 +219,7 @@ function matchesAcceptance(invitation, member, companyId) {
     String(member.invitedBy) === String(invitation.invitedBy?._id) &&
     VALID_INVITATION_ROLES.has(member.role) &&
     member.role === invitation.role &&
-    ["active", "suspended"].includes(member.status)
+    ["active", "suspended", "left"].includes(member.status)
   );
 }
 
@@ -285,6 +310,7 @@ export async function acceptCompanyInvitation({
       );
     }
 
+    await lockOperation(invitation.company, session);
     const existingMembership = await CompanyMembership.findOne({
       user: userId,
       company: invitation.company,
@@ -370,6 +396,7 @@ export async function rejectCompanyInvitation({
       );
     }
 
+    await lockOperation(invitation.company, session);
     invitation.status = "rejected";
     invitation.rejectedAt = new Date();
     await invitation.save({ session });
@@ -401,6 +428,7 @@ export async function revokeCompanyInvitation({
       );
     }
 
+    await lockOperation(invitation.company, session);
     invitation.status = "revoked";
     invitation.revokedAt = new Date();
     invitation.revokedBy = managerId;
