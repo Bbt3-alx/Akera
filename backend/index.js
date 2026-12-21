@@ -8,6 +8,7 @@ import { connectDB } from "./config/connectDB.js";
 import cookieParser from "cookie-parser";
 import path from "path";
 import { CORS_OPTIONS, RATE_LIMIT_OPTIONS } from "./config/config.js";
+import companyRecoveryRoutes from "./routes/companyRecoveryRoute.js";
 import authRoutes from "./routes/auth.route.js";
 import userRoutes from "./routes/userRoute.js";
 import companyRoutes from "./routes/companyRoute.js";
@@ -22,6 +23,7 @@ import usdCustomerRoutes from "./routes/usdCustomerRoutes.js";
 import receiptRoutes from "./routes/receiptRoute.js";
 import companyBrandingRoutes from "./routes/companyBrandingRoute.js";
 import securityRoutes from "./routes/securityRoute.js";
+import membershipRoutes from "./routes/membershipRoute.js";
 import companyInvitationRoutes from "./routes/companyInvitationRoute.js";
 import companyExchangeRateRoutes from "./routes/companyExchangeRateRoute.js";
 import companyCashRoutes from "./routes/companyCashRoute.js";
@@ -68,6 +70,7 @@ app.use(xssProtection);
 
 // Routes
 app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/company-recoveries", companyRecoveryRoutes);
 app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/companies", companyRoutes);
 app.use("/api/v1/partners", partnerRoutes);
@@ -82,6 +85,7 @@ app.use("/api/v1/dashboard", getDashboard);
 app.use("/api/v1/receipts", receiptRoutes)
 app.use("/api/v1/company/branding", companyBrandingRoutes);
 app.use("/api/v1/security", securityRoutes);
+app.use("/api/v1/memberships", membershipRoutes);
 app.use("/api/v1/company-invitations", companyInvitationRoutes);
 app.use("/api/v1/company/exchange-rate", companyExchangeRateRoutes);
 app.use("/api/v1/company/cash", companyCashRoutes);
