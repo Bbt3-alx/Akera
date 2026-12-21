@@ -66,7 +66,7 @@ async function fixture() {
   const actor = (m) => ({ companyId, membershipId: m._id, role: m.role, userId: m.user });
   const mgr = actor(manager);
   const corr = actor(partner);
-  await CompanyExchangeRate.create({
+  const offer = await CompanyExchangeRate.create({
     ...scope, rate: 82000, from: "FCFA", to: "GNF", setBy: manager.user,
   });
   const deposit = (values = {}) => createCompanyCashDeposit({
@@ -74,7 +74,14 @@ async function fixture() {
   });
   await deposit();
   const collection = await createCorrespondentCollection({
-    ...corr, payload: { amount: 328_000_000, currency: "GNF", beneficiaryName: "Test", idempotencyKey: "tx" },
+    ...corr, payload: {
+      amount: 328_000_000, currency: "GNF", beneficiaryName: "Test", idempotencyKey: "tx",
+      approval: {
+        companyId: company.id, rate: 82000, rateUpdatedAt: offer.updatedAt.toISOString(),
+        inputSide: "account", conversionDirection: "GNF_TO_FCFA",
+        amount: 328_000_000, currency: "GNF", payoutAmount: 20_000_000, payoutCurrency: "FCFA",
+      },
+    },
   });
   const payment = { ...mgr, collectionCode: collection.transactionCode,
     confirmationVersion: serializeCorrespondentCollection(collection).confirmationVersion };

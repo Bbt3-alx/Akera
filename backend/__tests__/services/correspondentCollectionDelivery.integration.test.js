@@ -64,6 +64,7 @@ describe("correspondent collection and delivery balance handoff", () => {
       .mockReturnValueOnce(createSessionQuery(collection));
     const rateQuery = createSessionLeanQuery({
       _id: ids.exchangeRateId,
+      updatedAt: new Date("2026-06-27T10:00:00.000Z"),
       company: ids.companyId,
       from: "FCFA",
       rate: 82000,
@@ -146,6 +147,11 @@ describe("correspondent collection and delivery balance handoff", () => {
         correspondentMembershipId: ids.correspondentMembershipId.toString(),
         currency: "GNF",
         idempotencyKey: "collection-create-kadidia",
+        approval: {
+          companyId: ids.companyId.toString(), rate: 82000, rateUpdatedAt: "2026-06-27T10:00:00.000Z",
+          inputSide: "account", conversionDirection: "GNF_TO_FCFA",
+          amount: 328000000, currency: "GNF", payoutAmount: 20000000, payoutCurrency: "FCFA",
+        },
       },
     });
     expect(rateQuery.session).toHaveBeenCalledWith(session);

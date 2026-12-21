@@ -62,7 +62,7 @@ async function fixture({ cash = 50_000_000, baseCurrency = "FCFA" } = {}) {
     { ...scope, user: manager._id, role: "manager", currency: baseCurrency },
     { ...scope, user: partner._id, role: "partner", currency: "GNF" },
   ]);
-  await CompanyExchangeRate.create({
+  const offer = await CompanyExchangeRate.create({
     ...scope, rate: 82000, from: "FCFA", to: "GNF", setBy: manager._id,
   });
   await createCompanyCashDeposit({
@@ -86,6 +86,11 @@ async function fixture({ cash = 50_000_000, baseCurrency = "FCFA" } = {}) {
   assert.equal(await cashLedger(), cash);
   assert.equal(await held(), 0);
   const created = await post(partner, "", {
+    approval: {
+      companyId: company.id, rate: 82000, rateUpdatedAt: offer.updatedAt.toISOString(),
+      inputSide: "account", conversionDirection: "GNF_TO_FCFA",
+      amount: 328_000_000, currency: "GNF", payoutAmount: 20_000_000, payoutCurrency: "FCFA",
+    },
     amount: 328_000_000, currency: "GNF", beneficiaryName: "Kadidia",
     beneficiaryPhone: "+22370000000", idempotencyKey: "create-27e",
   }).expect(201);

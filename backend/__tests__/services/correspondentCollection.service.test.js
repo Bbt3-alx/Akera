@@ -391,6 +391,7 @@ describe("correspondent collection service", () => {
       userId: ids.partnerUserId,
       role: "partner",
       payload: collectionPayload(ids, {
+        approval: approval(ids, 328000000, 20000000),
         amount: 328000000,
         beneficiaryName: " Kadidia ",
         beneficiaryPhone: " +22371000000 ",
@@ -532,6 +533,7 @@ describe("correspondent collection service", () => {
       userId: ids.partnerUserId,
       role: "partner",
       payload: collectionPayload(ids, {
+        approval: approval(ids, amount, payoutAmount, rate),
         amount,
         beneficiaryName: " Kadidia ",
         beneficiaryPhone: " +22371000000 ",
@@ -676,6 +678,7 @@ describe("correspondent collection service", () => {
       payload: collectionPayload(ids, {
         amount: undefined,
         currency: undefined,
+        approval: approval(ids, amount, inputAmount, 82000, "company"),
         inputAmount,
         inputCurrency: "fcfa",
         inputSide: "company",
@@ -1878,6 +1881,14 @@ function createCollection(
     },
     save: jest.fn().mockResolvedValue(undefined),
     ...override,
+  };
+}
+
+function approval(ids, amount, payoutAmount, rate = 82000, inputSide = "account") {
+  return {
+    companyId: ids.companyId.toString(), rate, rateUpdatedAt: "2026-06-27T10:00:00.000Z",
+    amount, currency: "GNF", payoutAmount, payoutCurrency: "FCFA", inputSide,
+    conversionDirection: inputSide === "account" ? "GNF_TO_FCFA" : "FCFA_TO_GNF",
   };
 }
 

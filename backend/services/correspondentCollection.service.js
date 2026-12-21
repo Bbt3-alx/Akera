@@ -1,3 +1,4 @@
+import { assertCollectionApproval } from "../utils/collectionApproval.js";
 import { insertWithCode, runWithCodeRetry } from "../utils/transactionCodeRetry.js";
 import { lockOperation } from "../utils/companyOperation.js";
 import { partnerReference } from "../utils/partnerReference.js";
@@ -102,7 +103,7 @@ async function createCollectionTransaction({
     idempotencyKey: input.idempotencyKey,
     check: existing => assertSameIdempotencyPayload(existing, input, role),
   }, async (session) => {
-    const quote = await quoteCollection(input, { companyId, role, session });
+    const { approvedRateAt, ...quote } = await quoteCollection(input, { companyId, role, session });
     const normalized = { ...input, ...quote };
     const correspondentMembership = await CompanyMembership.findOne({
       _id: normalized.correspondentMembershipId,
@@ -142,6 +143,7 @@ async function createCollectionTransaction({
       customerName: normalized.beneficiaryName,
       customerPhone: normalized.beneficiaryPhone,
       note: normalized.note,
+      approvedRateAt,
       rateValue: normalized.rateValue,
       rateBaseAmount: normalized.rateBaseAmount,
       rateQuoteCurrency: normalized.rateQuoteCurrency,
@@ -790,6 +792,8 @@ function normalizeCreatePayload(payload, { membershipId, role }) {
     ...fields,
     correspondentMembershipId,
     idempotencyKey,
+    // An agreement conditions an insertion, never the identity of a replay.
+    approval: payload.approval && { ...payload.approval },
     idempotencyPayload: {
       ...fields,
       correspondentMembershipId: correspondentMembershipId.toString(),
@@ -844,12 +848,21 @@ function normalizeCollectionAmountInput(payload, role) {
   };
 }
 
-// Price only new requests. A replay must keep the original rate and rounding.
+// runCorrespondentCreation has taken the same company write lock as the rate
+// editor and checked for a prior result. Each fresh attempt re-enters here.
 async function quoteCollection(input, { companyId, role, session }) {
-  if (!input.inputAmount && role === "manager") return {};
+  const { approval } = input;
+  if (!input.inputAmount && role === "manager") {
+    // Historical manual command explicitly supplies both legs. It has no
+    // automatic quote and cannot be mixed with an automatic approval.
+    if (approval != null) {
+      throw new ApiError(400, "Choisissez un seul mode de saisie.", "CORRESPONDENT_TRANSACTION_RATE_FIELDS_NOT_ALLOWED");
+    }
+    return {};
+  }
 
-  const exchangeRate = await getCurrentCompanyExchangeRate({ companyId, session });
-  const rateValue = exchangeRate?.rate;
+  const offer = await getCurrentCompanyExchangeRate({ companyId, session });
+  const rateValue = offer?.rate;
   if (!isValidRate(rateValue)) {
     throw new ApiError(
       400,
@@ -857,21 +870,25 @@ async function quoteCollection(input, { companyId, role, session }) {
       "CORRESPONDENT_TRANSACTION_RATE_NOT_CONFIGURED",
     );
   }
+  const inputSide = input.inputSide ?? "account";
+  const conversion = computeCorrespondentConversion({
+    inputAmount: input.inputAmount ?? input.amount,
+    inputCurrency: input.inputCurrency ?? input.currency,
+    inputSide, rateValue,
+  });
+  const approvedRateAt = assertCollectionApproval(approval, { offer, companyId, inputSide, ...conversion });
+
   const snapshot = {
+    approvedRateAt,
     rateValue,
     rateBaseAmount: FCFA_BASE,
     rateQuoteCurrency: CORRESPONDENT_RATE_QUOTE_CURRENCY,
     rateBaseCurrency: CORRESPONDENT_RATE_BASE_CURRENCY,
   };
   if (!input.inputAmount) {
-    return {
-      ...snapshot,
-      payoutAmount: convertCollectionAmount(input.amount, input.currency, rateValue),
-      payoutCurrency: CORRESPONDENT_RATE_BASE_CURRENCY,
-    };
+    return { ...snapshot, payoutAmount: conversion.payoutAmount, payoutCurrency: conversion.payoutCurrency };
   }
-  const conversion = computeCorrespondentConversion({ ...input, rateValue });
-  const fromAccount = input.inputSide === "account";
+  const fromAccount = inputSide === "account";
   return {
     ...snapshot,
     ...conversion,

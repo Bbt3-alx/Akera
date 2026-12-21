@@ -61,6 +61,9 @@ const transactionSchema = new Schema(
       type: Number,
     },
 
+    // Only new cross-currency linked deposits carry this approval snapshot.
+    approvedRateAt: { type: Date, immutable: true },
+
     sourceType: {
       type: String,
       enum: ["partner_balance", "correspondent_collection"],

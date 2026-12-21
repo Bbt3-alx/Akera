@@ -1,3 +1,4 @@
+import { assertCollectionApproval } from "../utils/collectionApproval.js";
 import { insertWithCode, runWithCodeRetry } from "../utils/transactionCodeRetry.js";
 import { lockOperation } from "../utils/companyOperation.js";
 import { assertIntentScope, reserveCreation, runIntentTransaction } from "../utils/financialIntent.js";
@@ -354,6 +355,7 @@ export async function createCollectionTransactionService({
   payload,
 }) {
   const normalized = normalizeCollectionIdempotencyPayload(payload);
+  const approval = payload.approval && { ...payload.approval };
   const idempotencyKey = normalizeIdempotencyKey(payload.idempotencyKey);
 
   const createOrReplay = async (session) => {
@@ -420,28 +422,36 @@ export async function createCollectionTransactionService({
       throw new ApiError(404, "Company not found", "COMPANY_NOT_FOUND");
     }
 
-    let rate;
+    let offer;
     if (normalized.collectedCurrency !== company.baseCurrency) {
-      const rateDoc = await CompanyExchangeRate.findOne({
+      offer = await CompanyExchangeRate.findOne({
         company: companyId,
       }).session(session);
 
-      if (!rateDoc) {
+      if (!offer) {
         throw new ApiError(
           400,
           "Exchange rate not configured",
           "EXCHANGE_RATE_NOT_CONFIGURED",
         );
       }
-
-      rate = rateDoc.rate;
+    } else if (approval != null) {
+      throw new ApiError(409, "Aucune conversion attendue pour cette collecte.", "FINANCIAL_TERMS_CHANGED");
     }
 
     const companyAmount = convert({
       amount: normalized.collectedAmount,
       from: normalized.collectedCurrency,
       to: company.baseCurrency,
-      rate,
+      rate: offer?.rate,
+    });
+    // This older endpoint fixes the amount collected on the member side.
+    // Its half-up rounding differs from the correspondent payout workflow.
+    const approvedRateAt = offer && assertCollectionApproval(approval, {
+      companyId, offer, inputSide: "account",
+      amount: normalized.collectedAmount, currency: normalized.collectedCurrency,
+      payoutAmount: companyAmount, payoutCurrency: company.baseCurrency,
+      conversionDirection: normalized.collectedCurrency + "_TO_" + company.baseCurrency,
     });
     const previousBalance = membership.balance ?? 0;
     const currentBalance = previousBalance + normalized.collectedAmount;
@@ -460,7 +470,8 @@ export async function createCollectionTransactionService({
       companyAmount,
       companyCurrency: company.baseCurrency,
 
-      exchangeRate: rate,
+      exchangeRate: offer?.rate,
+      approvedRateAt,
       sourceType: "correspondent_collection",
 
       beneficiaryName: normalized.beneficiaryName,

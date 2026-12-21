@@ -146,6 +146,8 @@ const correspondentCollectionSchema = new Schema(
       trim: true,
       maxlength: 300,
     },
+    // Version of the tariff accepted at creation. Legacy rows have no version.
+    approvedRateAt: { type: Date, immutable: true },
     rateValue: {
       type: Number,
       validate: {

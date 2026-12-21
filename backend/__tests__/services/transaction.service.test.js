@@ -500,7 +500,9 @@ describe("transaction service helpers", () => {
       );
       jest
         .spyOn(CompanyExchangeRate, "findOne")
-        .mockReturnValue(createSessionQuery({ rate: 85000 }));
+        .mockReturnValue(createSessionQuery({
+          company: ids.companyId, rate: 85000, from: "FCFA", to: "GNF", updatedAt: new Date(0),
+        }));
       jest.spyOn(Transaction, "create").mockResolvedValue([createdTransaction]);
       jest
         .spyOn(AccountOperation, "create")
@@ -517,7 +519,13 @@ describe("transaction service helpers", () => {
         companyId: ids.companyId,
         membershipId: ids.membershipId,
         userId: ids.userId,
-        payload: collectionPayload(),
+        payload: collectionPayload({
+          approval: {
+            companyId: String(ids.companyId), rate: 85000, rateUpdatedAt: new Date(0).toISOString(),
+            inputSide: "account", amount: 2000000, currency: "GNF",
+            payoutAmount: 117647, payoutCurrency: "FCFA", conversionDirection: "GNF_TO_FCFA",
+          },
+        }),
       });
 
       expect(result).toEqual({
@@ -536,6 +544,7 @@ describe("transaction service helpers", () => {
             companyAmount: 117647,
             companyCurrency: "FCFA",
             exchangeRate: 85000,
+            approvedRateAt: new Date(0),
             beneficiaryName: "Kadidia",
             idempotencyKey: "collection-1",
             createdBy: ids.userId,

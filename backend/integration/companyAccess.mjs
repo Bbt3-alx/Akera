@@ -362,10 +362,10 @@ async function financialFixture() {
   const held = await join(correspondent, tenant, "partner");
   await CompanyMembership.updateOne({ _id: sender.id }, { balance: 100_000 });
   await CompanyMembership.updateOne({ _id: held.id }, { currency: "GNF", balance: 100_000 });
-  await CompanyExchangeRate.create({
+  const offer = await CompanyExchangeRate.create({
     company: tenant.id, rate: 82_000, from: "FCFA", to: "GNF", setBy: manager.user,
   });
-  return { tenant, manager, partner, sender, correspondent, held };
+  return { tenant, manager, partner, sender, correspondent, held, offer };
 }
 
 const operations = [
@@ -380,7 +380,14 @@ const operations = [
   {
     kind: "collection", path: "/correspondent-collections", model: CorrespondentCollection,
     owner: f => f.correspondent, role: "partner", account: f => f.held, delta: 164_000,
-    fields: () => ({ inputAmount: 164_000, inputCurrency: "GNF", inputSide: "account", transactionPin: pin }),
+    fields: f => ({
+      inputAmount: 164_000, inputCurrency: "GNF", inputSide: "account", transactionPin: pin,
+      approval: {
+        companyId: f.tenant.id, rate: 82_000, rateUpdatedAt: f.offer.updatedAt.toISOString(),
+        inputSide: "account", conversionDirection: "GNF_TO_FCFA",
+        amount: 164_000, currency: "GNF", payoutAmount: 10_000, payoutCurrency: "FCFA",
+      },
+    }),
   },
   {
     kind: "withdrawal", path: "/correspondent-deliveries", model: CorrespondentDelivery,
@@ -417,7 +424,9 @@ for (const op of operations) {
       assert.equal(list.body.data[0].deliveryCode, first.deliveryCode);
     }
     if (op.kind === "collection") assert.equal(first.payoutAmount, 10_000);
-    await CompanyExchangeRate.updateOne({ company: tenant.id }, { rate: 99_000 });
+    const nextRate = await CompanyExchangeRate.findOneAndUpdate(
+      { company: tenant.id }, { rate: 99_000 }, { returnDocument: "after" },
+    );
     // Age the business row well beyond every temporary cache. No TTL may remove it.
     await op.model.collection.updateOne({ _id: new mongoose.Types.ObjectId(first.id) },
       { $set: { createdAt: new Date("2001-01-01") } });
@@ -451,6 +460,9 @@ for (const op of operations) {
     const independent = result(await submit({
       idempotencyKey: intentKey(tenant, owner, op.kind),
       ...(op.kind === "transaction" ? { approval: { ...op.fields(f).approval, rate: 99_000 } } : {}),
+      ...(op.kind === "collection" ? { approval: {
+        ...op.fields(f).approval, rate: 99_000, rateUpdatedAt: nextRate.updatedAt.toISOString(), payoutAmount: 8282,
+      } } : {}),
     }).expect(201));
     assert.notEqual(independent.id, first.id);
     assert.notEqual(independent.transactionCode ?? independent.deliveryCode, first.transactionCode ?? first.deliveryCode);

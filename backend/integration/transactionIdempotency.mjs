@@ -185,9 +185,16 @@ test("a correspondent retry preserves the saved quote and credits the account on
     payload: {
       inputAmount, inputCurrency: "FCFA", inputSide: "company",
       idempotencyKey: "quote", beneficiaryName: "Test Recipient",
+      approval: {
+        companyId: company.id, rate: 82000, rateUpdatedAt: offer.updatedAt.toISOString(),
+        inputSide: "company", conversionDirection: "FCFA_TO_GNF",
+        amount: 3526, currency: "GNF", payoutAmount: 215, payoutCurrency: "FCFA",
+      },
     },
   });
-  await CompanyExchangeRate.updateOne({ company: company._id }, { rate: 82000 });
+  const offer = await CompanyExchangeRate.findOneAndUpdate(
+    { company: company._id }, { rate: 82000 }, { returnDocument: "after" },
+  );
   try {
     const original = await submit();
     assert.equal(original.amount, 3526);
