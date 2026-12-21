@@ -128,7 +128,10 @@ function PersonalDecision({ item, onClose, onVerify, onDone }: {
     }}>
       <p className="ak-quiet">{name} · {item.company.code} · {formatRole(item.role)}</p>
       {leave ? <>
-        <p>Vous perdrez immédiatement votre accès à {name}. Votre compte Akera, vos soldes et les opérations en cours seront conservés. Pour revenir, vous devrez faire une demande à un gestionnaire.</p>
+        <p>Vous perdrez immédiatement votre accès à {name}. Votre compte Akera, vos soldes et les opérations en cours seront conservés.</p>
+        <p>{item.lastManager
+          ? 'Un dirigeant devra d’abord demander la reprise de l’entreprise. Une fois l’entreprise réactivée, vous pourrez demander votre retour au gestionnaire en poste.'
+          : 'Pour revenir, vous devrez faire une demande à un gestionnaire.'}</p>
         {item.lastPayerGroups.length > 0 && <p className="ak-alert">Vous êtes le dernier payeur de ces groupes : {item.lastPayerGroups.join(', ')}. Les paiements resteront en attente de régularisation.</p>}
         {item.lastManager && item.deadline && <div className="ak-alert">
           <strong>Vous êtes le dernier gestionnaire.</strong>

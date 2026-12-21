@@ -142,3 +142,26 @@ it('asks the proposed manager to accept responsibility explicitly', async () => 
   await click('Confirmer')
   expect(requests).toMatchObject([{ url: '/company-recoveries/accept', payload: { requestId: 'f' } }])
 })
+
+it('keeps the ordinary departure notice when a manager remains', async () => {
+  await show([{ ...person, role: 'manager' }])
+  await click('Quitter')
+  expect(host.textContent).toContain('Pour revenir, vous devrez faire une demande à un gestionnaire.')
+  expect(host.textContent).not.toMatch(/reprise de l’entreprise|60 jours|geler les opérations/)
+  await click('Confirmer mon départ')
+  expect(requests).toMatchObject([{ url: '/memberships/mine/m/leave', payload: { confirmFreeze: false } }])
+})
+
+it('explains that a last manager can request a return only after company recovery', async () => {
+  await show([{ ...person, role: 'manager', lastManager: true, deadline }])
+  await click('Quitter')
+  const notice = host.textContent
+  expect(notice).toContain('Un dirigeant devra d’abord demander la reprise de l’entreprise. Une fois l’entreprise réactivée, vous pourrez demander votre retour au gestionnaire en poste.')
+  expect(notice).not.toContain('Pour revenir, vous devrez faire une demande à un gestionnaire.')
+  expect(notice).toContain('60 jours')
+  expect(notice).toContain('La suppression restera bloquée pendant l’examen.')
+  expect(notice).toContain('Échéance estimée le 2 mars 2027 à 12:15:00 (Bamako, UTC)')
+  expect(notice).toContain('Quitter et geler les opérations')
+  await click('Annuler')
+  expect(requests).toHaveLength(0)
+})
