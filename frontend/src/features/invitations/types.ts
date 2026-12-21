@@ -27,18 +27,19 @@ export type InvitationUserReference =
     }
 
 export type CompanyInvitation = {
+  commandId?: string
   id: string
   email: string
   company: InvitationCompany
   role: InvitationRole
   status: InvitationStatus
   deliveryStatus?: 'submitted' | 'failed' | 'not_sent' | 'unknown'
-  membershipStatus?: 'active' | 'suspended' | 'invited'
+  membershipStatus?: 'active' | 'suspended' | 'invited' | 'left'
   member?: {
     name: string
     reference: string
     role: InvitationRole
-    status: 'active' | 'suspended'
+    status: 'active' | 'suspended' | 'left'
   }
   currency?: InvitationCurrency
   startingBalance?: number

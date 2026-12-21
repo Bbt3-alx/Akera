@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeftRight, Building2, Circle, History, Landmark, LayoutDashboard, LogOut,
   Mail, Menu, Moon, RefreshCw, Scale, ScrollText, Send, ShieldCheck, Sun, Users,
-  Wallet, X, type LucideIcon,
+  Settings, Wallet, X, type LucideIcon,
 } from 'lucide-react'
 import { formatRole } from '../../features/auth/formatRole.ts'
 import { getStorageItem, setStorageItem } from '../lib/storage.ts'
@@ -97,7 +97,7 @@ export function AppLayout() {
         ))}
       </nav>
       <div className="ak-account">
-        <div title={user?.email}>{userDisplayName}</div>
+        <NavLink className="ak-profile-entry" title={user?.email} to="/settings/profile">{userDisplayName}</NavLink>
         <small>{activeMembership && formatRole(activeMembership.role)}</small>
         <button onClick={() => void logout()}><LogOut size={16} />Se déconnecter</button>
       </div>
@@ -122,6 +122,9 @@ export function AppLayout() {
             <span>{formatRole(activeMembership.role)}</span>
           </div>
         )}
+        <NavLink className="ak-settings-entry" to="/settings/profile" aria-label="Paramètres" title="Paramètres">
+          <Settings size={18} aria-hidden />
+        </NavLink>
         <button className="ak-theme" aria-label={dark ? 'Mode clair' : 'Mode sombre'}
           onClick={() => {
             setStorageItem('akera.theme', dark ? 'light' : 'dark')

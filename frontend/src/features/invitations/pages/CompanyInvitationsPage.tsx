@@ -23,9 +23,9 @@ import type {
   CreateInvitationPayload,
   InvitationCurrency,
 } from '../types.ts'
+import { DELIVERY_LABELS, INVITATION_ROLES, linkedMember, membershipLabel, STATUS_LABELS } from '../presentation.ts'
 
 const CURRENCIES = ['FCFA', 'GNF'] as const
-const INVITATION_ROLES = ['partner', 'employee'] as const
 
 const employeeInvitationSchema = z.object({
   email: z.string().trim().email('Saisissez une adresse e-mail valide.'),
@@ -368,18 +368,6 @@ function invitationReadError(error: unknown) {
   return 'Impossible de vérifier les invitations. Vérifiez votre connexion et réessayez.'
 }
 
-// Only the server can establish the link. Never infer a member from an address or a name.
-function linkedMember(invitation: CompanyInvitation) {
-  const { member, membershipStatus, company, status, role } = invitation
-  if (status !== 'accepted' || !member || typeof company === 'string' || !company?.name) return null
-  if (member.role !== role || member.status !== membershipStatus ||
-      (member.status !== 'active' && member.status !== 'suspended')) return null
-  const prefix = role === 'partner' ? 'PT-' : 'EM-'
-  if (!INVITATION_ROLES.includes(role) || !member.reference?.startsWith(prefix) ||
-      !/^(EM|PT)(-[0-9A-F]{4}){4}$/.test(member.reference)) return null
-  return { ...member, companyName: company.name }
-}
-
 type InvitationRowProps = {
   invitation: CompanyInvitation
   now: number
@@ -476,7 +464,7 @@ function InvitationRow({ invitation, now, isRevoking, disabled, onRevoke }: Invi
                 <div>
                   <dt className="text-slate-600">Droits du rôle</dt>
                   <dd>
-                    {member.status === 'suspended'
+                    {member.status !== 'active'
                       ? 'Aucun accès à cette entreprise.'
                       : member.role === 'employee'
                         ? 'Consultation des transactions de l’entreprise dans les modules activés.'
@@ -623,25 +611,4 @@ function getErrorMessage(error: unknown): string | null {
   }
 
   return 'Impossible de confirmer le résultat. Actualisez la liste avant de réessayer.'
-}
-
-const STATUS_LABELS = {
-  pending: 'En attente',
-  accepted: 'Acceptée',
-  rejected: 'Refusée',
-  expired: 'Expirée',
-  revoked: 'Révoquée',
-}
-
-const DELIVERY_LABELS = {
-  unknown: 'Envoi non confirmé',
-  failed: 'Échec de l’envoi',
-  not_sent: 'Courriel non envoyé',
-  submitted: 'Transmis au service d’envoi',
-}
-
-function membershipLabel(status: CompanyInvitation['membershipStatus']) {
-  if (status === 'active') return 'Adhésion active'
-  if (status === 'suspended') return 'Adhésion suspendue'
-  return 'Adhésion à vérifier'
 }

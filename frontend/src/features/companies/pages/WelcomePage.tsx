@@ -26,9 +26,10 @@ export function WelcomePage() {
   const navigate = useNavigate()
   return (
     <main className="min-h-screen bg-[#f5f7f9] text-[#111318]">
-      <header className="flex h-16 items-center justify-between border-b border-slate-300 px-5 sm:px-7">
+      <header className="flex min-h-16 flex-wrap items-center justify-between border-b border-slate-300 px-5 sm:px-7">
         <strong className="text-xl">Akera Financial</strong>
         <div className="flex gap-4 text-slate-600">
+          <Link to="/settings/companies">Mes entreprises</Link>
           <Link aria-label="Documentation" to="/docs"><CircleHelp size={22} /></Link>
           <Globe2 aria-label="Interface en français" size={22} />
         </div>

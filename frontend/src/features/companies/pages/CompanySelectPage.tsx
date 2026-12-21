@@ -126,6 +126,7 @@ export function CompanySelectPage() {
       <CompanySelectShell>
         <div className="w-full">
           {lossNotice}
+          <Link className="mb-4 inline-block text-sm font-medium text-indigo-800 underline" to="/settings/companies">Mes entreprises</Link>
           <h1 className="text-2xl font-semibold">
             {hasPendingInvitations
               ? 'Invitations en attente'
@@ -185,6 +186,7 @@ export function CompanySelectPage() {
     <CompanySelectShell>
       <div className="w-full">
         {lossNotice}
+        <Link className="mb-4 inline-block text-sm font-medium text-indigo-800 underline" to="/settings/companies">Mes entreprises</Link>
         {companyChanged && (
           <p role="alert" className="mb-4 rounded bg-amber-50 p-3 text-sm text-amber-900">
             L’entreprise a changé dans un autre onglet. Sélectionnez votre entreprise

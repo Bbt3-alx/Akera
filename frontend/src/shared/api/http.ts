@@ -38,7 +38,7 @@ function accept(config: InternalAxiosRequestConfig | undefined, error?: AppApiEr
   if (!token || !error) return
 
   const code = error.errorCode
-  if (error.statusCode === 403 && code === 'COMPANY_ACCESS_DENIED') {
+  if (error.statusCode === 403 && (code === 'COMPANY_ACCESS_DENIED' || code === 'COMPANY_FROZEN')) {
     const company = config.headers.get('x-company-id')
     if (typeof company === 'string') revokeCachedAccess(company)
   } else if (error.statusCode === 401 && code === 'TOKEN_EXPIRED') {

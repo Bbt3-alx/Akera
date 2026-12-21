@@ -90,6 +90,12 @@ export const router = createBrowserRouter([
     element: <DocumentationPage />,
   },
   {
+    path: '/settings/:section?',
+    hydrateFallbackElement: <p role="status" className="p-6">Ouverture des paramètres…</p>,
+    errorElement: routeErrorElement,
+    lazy: async () => ({ Component: (await import('../features/settings/SettingsPage.tsx')).SettingsPage }),
+  },
+  {
     path: '/welcome',
     errorElement: routeErrorElement,
     element: (
