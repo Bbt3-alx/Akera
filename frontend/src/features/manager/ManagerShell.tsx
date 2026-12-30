@@ -26,7 +26,7 @@ import {
 import { useMe } from '../auth/hooks'
 import { logout } from '../auth/api'
 import { getStorageItem, setStorageItem } from '../../shared/lib/storage'
-import Dialog from './Dialog'
+import Dialog, { BackButton } from './Dialog'
 import type { ManagerProps } from './types'
 import ManagerHome from './ManagerHome'
 import ManagerTeam from './ManagerTeam'
@@ -290,6 +290,7 @@ export default function ManagerShell(props: ManagerProps) {
             ref={main}
             tabIndex={-1}
           >
+            {!home && page !== 'pay' && <BackButton onClick={props.goBack} disabled={props.pending} />}
             {home && <ManagerHome {...props} firstName={firstName} quick={() => setPanel('quick')} />}
             {section}
           </main>

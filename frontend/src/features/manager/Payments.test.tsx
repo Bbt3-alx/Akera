@@ -61,6 +61,7 @@ const props = (page = 'transactions', count = 1): ManagerProps => {
     page,
     pending: false,
     go: vi.fn(),
+    goBack: vi.fn(),
     run: vi.fn().mockResolvedValue({ ref: 'VR-01' }),
     hidden: false,
     toggleHidden: vi.fn(),

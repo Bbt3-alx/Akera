@@ -543,7 +543,7 @@ export default function ManagerTeam(context: ManagerProps) {
         </div>
       </div>
       {overview && (
-        <Dialog title="Périmètre de l’annuaire" onClose={close} wide>
+        <Dialog title="Périmètre de l’annuaire" onClose={close} onBack={close} wide>
           <h3>{state.companyName}</h3>
           <p>
             Gérez les accès des employés de votre entreprise et les invitations de vos correspondants.
@@ -568,6 +568,8 @@ export default function ManagerTeam(context: ManagerProps) {
           }
           wide
           onClose={close}
+          onBack={() => setOperation(undefined)}
+          backDisabled={pending}
         >
           <MemberAction
             context={context}
@@ -584,7 +586,12 @@ export default function ManagerTeam(context: ManagerProps) {
         </Dialog>
       ) : (
         member && (
-          <Dialog title={invites ? 'Invitation' : 'Fiche du membre'} onClose={close}>
+          <Dialog
+            title={invites ? 'Invitation' : 'Fiche du membre'}
+            onClose={close}
+            onBack={selected === member.id ? context.goBack : close}
+            backDisabled={pending}
+          >
             {notice && <p role="status">{notice}</p>}
             <MemberDetails member={member} context={context} act={setOperation} />
           </Dialog>

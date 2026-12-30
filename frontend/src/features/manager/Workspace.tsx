@@ -138,12 +138,33 @@ export default function Workspace({ companyId }: { companyId: string }) {
   const page = pages.includes(requested) ? requested : 'home'
   const selected =
     params.get('fiche') || (location.pathname === '/app/invitations' ? 'received' : undefined)
+  // Only follow history entries created inside this company's workspace.
+  const previous = location.state?.managerPrevious
+  const hasPrevious = previous?.companyId === companyId
+  const canNavigate = () => !busy.current && useCompaniesStore.getState().activeCompanyId === companyId
   const go: ManagerProps['go'] = (next, key) => {
-    if (useCompaniesStore.getState().activeCompanyId !== companyId) return
-    if (!busy.current && !query.isFetching) void query.refetch()
+    if (!canNavigate()) return
+    if (!query.isFetching) void query.refetch()
+    if (page === next && selected === key) return
+    if (hasPrevious && previous.page === next && previous.selected === key) {
+      navigate(-1)
+      return
+    }
     const q = new URLSearchParams({ espace: 'correspondants', vue: next })
     if (key) q.set('fiche', key)
-    navigate('/app/dashboard?' + q)
+    // Closing a linked detail must not put the closed detail back in the path.
+    const closingDetail = next === page && !!selected && !key
+    const source = closingDetail ? previous : { companyId, page, selected }
+    navigate('/app/dashboard?' + q, {
+      replace: closingDetail,
+      state: next === 'home' ? null : { managerPrevious: source },
+    })
+  }
+  const goBack = () => {
+    if (!canNavigate()) return
+    if (!hasPrevious) return go('home')
+    if (!query.isFetching) void query.refetch()
+    navigate(-1)
   }
   const state = query.data
   if (!state || query.isError)
@@ -223,6 +244,7 @@ export default function Workspace({ companyId }: { companyId: string }) {
     page,
     selected,
     go,
+    goBack,
     run,
     pending,
     hidden,

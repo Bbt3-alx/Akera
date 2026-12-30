@@ -106,7 +106,7 @@ function Reservations(api: ManagerProps) {
         )}
       </div>
       {target && (
-        <Dialog title="Modifier la priorité" onClose={close}>
+        <Dialog title="Modifier la priorité" onClose={close} onBack={close} backDisabled={api.pending}>
           <Command
             api={api}
             action="priority"
@@ -271,7 +271,12 @@ function Results(api: ManagerProps) {
         </div>
       </div>
       {correction && (
-        <Dialog title={payment ? 'Versement · ' + payment.ref : 'Coût du stock'} onClose={close}>
+        <Dialog
+          title={payment ? 'Versement · ' + payment.ref : 'Coût du stock'}
+          onClose={close}
+          onBack={close}
+          backDisabled={api.pending}
+        >
           <Command
             api={api}
             action="costCorrect"

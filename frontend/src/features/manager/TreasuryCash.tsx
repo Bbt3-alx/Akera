@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowUpRight, Plus } from 'lucide-react'
+import { ArrowUpRight, Plus } from 'lucide-react'
 import Dialog, { money } from './Dialog'
 import { Command, Filter, Item, Line, NumberField, Reason } from './TreasuryControls'
 import type { ManagerProps } from './types'
@@ -79,16 +79,13 @@ export default function TreasuryCash(api: ManagerProps) {
   const close = () => go('home')
   const previous = view ? back : () => go(page)
   return (
-    <Dialog title={title} onClose={view || record ? previous : close}>
+    <Dialog
+      title={title}
+      onClose={view || record ? previous : close}
+      onBack={view ? back : api.goBack}
+      backDisabled={api.pending}
+    >
       <div className="stack tr-list">
-        {(view || record) && (
-          <div>
-            <button className="btn" onClick={previous}>
-              <ArrowLeft size={15} />
-              Retour
-            </button>
-          </div>
-        )}
         {view === 'deposit' ? (
           <Command api={api} action="cashDeposit" submit="Confirmer le dépôt" onDone={back}>
             <NumberField label="Montant en FCFA" onValue={setValue} />

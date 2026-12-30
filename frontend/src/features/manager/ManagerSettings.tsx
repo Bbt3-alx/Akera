@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ArrowLeft,
   ArrowUpRight,
   Building2,
   ChevronRight,
@@ -384,10 +383,6 @@ export default function ManagerSettings(props: Props) {
     )
   return (
     <>
-      <button className="btn quiet akm-back" onClick={() => go('settings')}>
-        <ArrowLeft size={16} />
-        Paramètres
-      </button>
       {page === 'security' ? (
         <Security />
       ) : page === 'rates' ? (

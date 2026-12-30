@@ -225,7 +225,11 @@ export default function Audit({ state, run, pending, hidden, selected, go }: Man
         </>
       )}
       {entry && (
-        <Dialog title={labels[entry.action] || entry.action} onClose={() => setEntry(undefined)}>
+        <Dialog
+          title={labels[entry.action] || entry.action}
+          onClose={() => setEntry(undefined)}
+          onBack={() => setEntry(undefined)}
+        >
           <div className="stack">
             <p>
               {entry.actor} · {date(entry.at)}

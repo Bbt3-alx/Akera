@@ -782,7 +782,19 @@ export default function Payments(props: ManagerProps) {
     <>
       <Journal {...props} key={page} onSelect={setChosen} start={() => setPanel('code')} />
       {show && (
-        <Dialog key={show} title={title[show]} onClose={close}>
+        <Dialog
+          key={show}
+          title={title[show]}
+          onClose={close}
+          onBack={
+            show === 'detail' || (show === 'code' && !t)
+              ? external || page === 'pay'
+                ? props.goBack
+                : close
+              : undefined
+          }
+          backDisabled={pending || checking}
+        >
           {show === 'code' && (
             <form
               className="stack"

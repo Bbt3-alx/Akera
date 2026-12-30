@@ -75,6 +75,7 @@ export type ManagerProps = {
   page: string
   selected?: string
   go: (page: string, selected?: string) => void
+  goBack: () => void
   run: (action: string, payload: object) => Promise<Record<string, unknown>>
   pending: boolean
   hidden: boolean

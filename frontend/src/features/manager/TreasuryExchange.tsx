@@ -54,6 +54,7 @@ export default function TreasuryExchange(api: ManagerProps) {
   const { state: s, go, hidden, page, selected } = api
   const [view, setView] = useState('')
   const [buyerId, setBuyerId] = useState('')
+  const [sourceBuyer, setSourceBuyer] = useState('')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [gnf, setGnf] = useState(0)
@@ -91,6 +92,7 @@ export default function TreasuryExchange(api: ManagerProps) {
   const remaining = order && !order.cancelled ? order.amount - order.sent : 0
   const close = () => {
     setView('')
+    setSourceBuyer('')
     setGnf(0)
     setFcfa(0)
     setPartner('')
@@ -101,6 +103,11 @@ export default function TreasuryExchange(api: ManagerProps) {
     setBuyerId(key)
     setCopied(false)
     setView('buyer')
+  }
+  const back = () => {
+    close()
+    if (view === 'create' && sourceBuyer) showBuyer(sourceBuyer)
+    else if (view === 'add' || (view === 'buyer' && !change)) setView('buyers')
   }
   const matches = (terms: string[]) => terms.join(' ').toLowerCase().includes(search.trim().toLowerCase())
   const visibleOrders = s.orders.filter(
@@ -115,6 +122,7 @@ export default function TreasuryExchange(api: ManagerProps) {
   const modalTitle: Record<string, string> = {
     buyers: 'Acheteurs',
     add: 'Nouvel acheteur',
+    firstBuyer: 'Nouvel acheteur',
     buyer: 'Fiche acheteur',
     create: 'Nouveau change',
     order: 'Émettre un ordre de retrait',
@@ -123,7 +131,7 @@ export default function TreasuryExchange(api: ManagerProps) {
   }
   const start = () => {
     setBuyerId('')
-    setView(s.buyers.length ? 'create' : 'add')
+    setView(s.buyers.length ? 'create' : 'firstBuyer')
   }
   return (
     <div className="tr-list">
@@ -202,7 +210,8 @@ export default function TreasuryExchange(api: ManagerProps) {
                   meta={e.ref + ' · ' + date(e.at) + (settled(e) ? ' · Soldé' : ' · En cours')}
                   onClick={() => go('exchange', e.id)}
                 >
-                  {g(e.gnf - e.delivered)} à remettre<small>{f(e.fcfa - e.received)} à recevoir</small>
+                  {g(e.gnf - e.delivered)} à remettre
+                  <small>{f(e.fcfa - e.received)} à recevoir</small>
                 </Item>
               ))}
             {!visibleChanges.length && <p className="note">Aucun accord pour cette sélection.</p>}
@@ -210,7 +219,7 @@ export default function TreasuryExchange(api: ManagerProps) {
         )}
       </div>
       {!view && change && (
-        <Dialog title={'Accord · ' + change.ref} onClose={() => go('exchange')}>
+        <Dialog title={'Accord · ' + change.ref} onClose={() => go('exchange')} onBack={api.goBack}>
           <div className="tr-list stack">
             <div className="pair">
               <button className="link" onClick={() => showBuyer(change.buyerId)}>
@@ -283,7 +292,7 @@ export default function TreasuryExchange(api: ManagerProps) {
         </Dialog>
       )}
       {!view && order && (
-        <Dialog title="Retrait chez un correspondant" onClose={() => go('orders')}>
+        <Dialog title="Retrait chez un correspondant" onClose={() => go('orders')} onBack={api.goBack}>
           <div className="tr-list stack">
             <h3>
               {order.ref} · {member(order.correspondentId)}
@@ -325,7 +334,7 @@ export default function TreasuryExchange(api: ManagerProps) {
         </Dialog>
       )}
       {view && (
-        <Dialog title={modalTitle[view]} onClose={close}>
+        <Dialog title={modalTitle[view]} onClose={close} onBack={back} backDisabled={api.pending}>
           <div className="tr-list stack">
             {view === 'buyers' && (
               <>
@@ -343,7 +352,7 @@ export default function TreasuryExchange(api: ManagerProps) {
                 </div>
               </>
             )}
-            {view === 'add' && (
+            {(view === 'add' || view === 'firstBuyer') && (
               <Command
                 api={api}
                 action="buyerSave"
@@ -371,7 +380,13 @@ export default function TreasuryExchange(api: ManagerProps) {
                   </Line>
                 </dl>
                 <div className="row">
-                  <button className="btn primary" onClick={() => setView('create')}>
+                  <button
+                    className="btn primary"
+                    onClick={() => {
+                      setSourceBuyer(buyerId)
+                      setView('create')
+                    }}
+                  >
                     Nouveau change
                   </button>
                   {!hidden && agreements.length > 0 && (

@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import ManagerShell from './ManagerShell'
+import Treasury from './Treasury'
 import type { ManagerState } from './types'
 
 vi.mock('../auth/hooks', () => ({
@@ -39,19 +40,15 @@ const state: ManagerState = {
 }
 
 const go = vi.fn()
+const goBack = vi.fn()
 const run = vi.fn().mockResolvedValue({})
 function render(page: string) {
+  const props = { state, page, pending: false, go, goBack, run, hidden: false, toggleHidden: vi.fn() }
   act(() =>
     root.render(
-      <ManagerShell
-        state={state}
-        page={page}
-        pending={false}
-        go={go}
-        run={run}
-        hidden={false}
-        toggleHidden={vi.fn()}
-      />,
+      <ManagerShell {...props}>
+        {['exchange', 'results'].includes(page) && <Treasury {...props} />}
+      </ManagerShell>,
     ),
   )
 }
@@ -93,4 +90,37 @@ it('enregistre le seuil à zéro même si le champ est encore actif à la valida
   expect(threshold.value).toBe('')
   await act(async () => host.querySelector('form')!.requestSubmit())
   expect(run).toHaveBeenCalledWith('settings', { ...state.settings, pin: '123456' })
+})
+
+it.each(['transactions', 'advances', 'results', 'audit', 'settings', 'rates'])(
+  'affiche un seul retour dans la page %s',
+  (page) => {
+    render(page)
+    const controls = [...host.querySelectorAll<HTMLButtonElement>('main button')].filter(
+      (b) => b.textContent === 'Retour',
+    )
+    expect(controls).toHaveLength(1)
+    act(() => controls[0].click())
+    expect(goBack).toHaveBeenCalledOnce()
+  },
+)
+
+it('revient à la liste vide ou au change selon l’origine du premier ajout d’acheteur', () => {
+  HTMLDialogElement.prototype.showModal ??= vi.fn()
+  HTMLDialogElement.prototype.close ??= vi.fn()
+  const click = (label: string, scope = 'main') => {
+    const buttons = host.querySelectorAll<HTMLButtonElement>(scope + ' button')
+    act(() => [...buttons].find((b) => b.textContent === label)!.click())
+  }
+  render('exchange')
+  click('Acheteurs')
+  click('Ajouter un acheteur', 'dialog')
+  click('Retour', 'dialog')
+  expect(host.querySelector('dialog h2')?.textContent).toBe('Acheteurs')
+  click('Retour', 'dialog')
+  click('Nouveau change')
+  expect(host.querySelector('dialog h2')?.textContent).toBe('Nouvel acheteur')
+  click('Retour', 'dialog')
+  expect(host.querySelector('dialog')).toBeNull()
+  expect(goBack).not.toHaveBeenCalled()
 })
