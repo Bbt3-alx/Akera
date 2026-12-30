@@ -26,6 +26,7 @@ export type Membership = {
     businessType: CompanyBusinessType
     transferWorkflows: CompanyTransferWorkflow[]
     enabledModules: CompanyModule[]
+    correspondentWorkspace?: boolean
   } | null
   companyBusinessType: CompanyBusinessType
   companyTransferWorkflows: CompanyTransferWorkflow[]

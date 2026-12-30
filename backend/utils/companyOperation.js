@@ -5,9 +5,9 @@ import { ApiError } from "../middlewares/errorHandler.js";
 
 const identity = new AsyncLocalStorage();
 
-export function withCompanyIdentity(membership, next) {
+export function withCompanyIdentity(membership, next, legacyFinance = false) {
   const { _id, role, user, accessVersion = 0 } = membership;
-  return identity.run({ _id, role, user, accessVersion }, next);
+  return identity.run({ _id, role, user, accessVersion, legacyFinance }, next);
 }
 
 export function frozenError() {
@@ -39,7 +39,8 @@ export async function lockOperation(companyId, session) {
   const company = await lockCompany(companyId, session);
   const identityAtDispatch = identity.getStore();
   if (identityAtDispatch) {
-    const { accessVersion, ...binding } = identityAtDispatch;
+    const { accessVersion, legacyFinance, ...binding } = identityAtDispatch;
+    if (legacyFinance && company.correspondentWorkspace) throw denied();
     const current = await CompanyMembership.findOne({
       ...binding, company: companyId, status: "active",
     }).select("accessVersion").session(session).lean();

@@ -1,0 +1,53 @@
+.akm .payment-list .ref {
+  overflow-wrap: anywhere;
+  max-width: 19ch;
+}
+.akm .payment-list .who {
+  text-align: left;
+}
+.akm .payment-list .date {
+  white-space: nowrap;
+}
+.akm .payment-receipt {
+  border-top: var(--rule);
+  padding-top: 16px;
+}
+.akm .panel-body .selectable {
+  user-select: all;
+}
+.akm .panel-body .trail svg {
+  flex: none;
+}
+.akm .panel-body details summary {
+  color: var(--ink);
+  cursor: pointer;
+  padding-block: 6px;
+}
+.akm .panel-body .trail div,
+.akm .payment-receipt,
+.akm .panel-body dl {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.akm .split .stats .money {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.payment-print {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  bottom: 0;
+  right: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-width: 680px) {
+  .akm .payment-list .ref {
+    max-width: none;
+  }
+  .akm .payment-list .who span {
+    min-width: 0;
+  }
+}

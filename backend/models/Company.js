@@ -51,6 +51,7 @@ const companySchema = new Schema(
       default: "active",
     },
     operationRevision: { type: Number, default: 0 },
+    correspondentWorkspace: Boolean,
     profileVersion: { type: Number, default: 0 },
     freeze: {
       type: new Schema({

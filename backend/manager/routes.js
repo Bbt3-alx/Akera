@@ -1,0 +1,145 @@
+import { Router } from "express";
+import rateLimit from "express-rate-limit";
+import { isObjectIdOrHexString } from "mongoose";
+import verifyToken from "../middlewares/verifyToken.js";
+import verifyTransactionPin from "../middlewares/verifyTransactionPin.js";
+import { requireVerifiedUser } from "../middlewares/requireVerifiedUser.js";
+import resolveCompanyContext from "../middlewares/resolveCompanyContext.js";
+import { transactionPinLimiter } from "../middlewares/transactionPinRateLimit.js";
+import { catchAsync, ApiError } from "../middlewares/errorHandler.js";
+import { getTransactionPinStatus, setupTransactionPin } from "../services/security.service.js";
+import { check } from "./core.js";
+import { Draft } from "./models.js";
+import { saveDraft, openDraft, uuid } from "./opening.js";
+import { getWorkspace, execute, policy, buyerStatement, lookupTransferCode } from "./commands.js";
+import { receiptPdf } from "./paymentsReceipt.js";
+
+const router = Router();
+router.use(verifyToken, requireVerifiedUser);
+router.get(
+  "/drafts",
+  catchAsync(async (req, res) => {
+    const drafts = await Draft.find({ owner: req.user.id, company: null })
+      .sort({ updatedAt: -1 })
+      .select("key revision step updatedAt data.name")
+      .lean();
+    const { configured } = await getTransactionPinStatus(req.user.id);
+    res.json({ drafts, configured });
+  }),
+);
+router.get(
+  "/drafts/:key",
+  catchAsync(async (req, res) => {
+    const draft = await Draft.findOne({
+      owner: req.user.id,
+      key: uuid(req.params.key),
+      company: null,
+    }).lean();
+    check(draft, "Brouillon introuvable.", 404);
+    res.json(draft);
+  }),
+);
+router.put(
+  "/drafts/:key",
+  catchAsync(async (req, res) => {
+    const draft = await saveDraft(req.user.id, req.params.key, req.body);
+    res.json(draft);
+  }),
+);
+router.post(
+  "/pin",
+  transactionPinLimiter,
+  catchAsync(async (req, res) => {
+    const { transactionPin, currentPassword } = req.body;
+    res.json(await setupTransactionPin({ transactionPin, currentPassword, userId: req.user.id }));
+  }),
+);
+router.post(
+  "/drafts/:key/open",
+  verifyTransactionPin,
+  catchAsync(async (req, res) => {
+    res.json(await openDraft(req.user.id, req.params.key, req.body.revision));
+  }),
+);
+router.post(
+  "/:companyId/statement",
+  catchAsync(async (req, res) => {
+    check(isObjectIdOrHexString(req.params.companyId), "Entreprise invalide.");
+    res.json(await buyerStatement(req.params.companyId, req.user, req.body.invitationCode));
+  }),
+);
+router.use(
+  "/:companyId",
+  (req, res, next) => {
+    check(
+      req.params.companyId === req.get("x-company-id"),
+      "Entreprise différente de la sélection.",
+      403,
+    );
+    next();
+  },
+  resolveCompanyContext,
+);
+
+router.get(
+  "/:companyId",
+  catchAsync(async (req, res) => {
+    res.json(await getWorkspace(req.params.companyId, req.user.id));
+  }),
+);
+router.post(
+  "/:companyId/lookup",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => String(req.user.id),
+    message: {
+      success: false,
+      code: 429,
+      message: "Trop de codes incorrects. Patientez avant de réessayer.",
+    },
+  }),
+  catchAsync(async (req, res) => {
+    check(req.context.role === "manager", "Accès refusé.", 403);
+    res.json(await lookupTransferCode(req.params.companyId, req.user.id, req.body));
+  }),
+);
+router.post(
+  "/:companyId/commands",
+  (req, res, next) => {
+    if (policy(req.body?.action).pin === false) return next();
+    req.body.transactionPin = req.body.payload?.pin;
+    return verifyTransactionPin(req, res, next);
+  },
+  catchAsync(async (req, res) => {
+    res.json(await execute(req.params.companyId, req.user.id, req.body));
+  }),
+);
+router.get(
+  "/:companyId/receipts/:reference",
+  catchAsync(async (req, res) => {
+    check(req.context.role === "manager", "Reçu inaccessible.", 403);
+    const state = await getWorkspace(req.params.companyId, req.user.id);
+    check(state.receipts, "Registre indisponible.", 404);
+    const bytes = await receiptPdf(state, req.params.reference);
+    res
+      .type("application/pdf")
+      .attachment(req.params.reference.replace(/[^a-zA-Z0-9-]/g, "") + ".pdf")
+      .send(bytes);
+  }),
+);
+router.use((error, req, res, next) => {
+  if (error.code === 11000)
+    return next(
+      new ApiError(
+        409,
+        "Cette opération ou cette référence existe déjà. Actualisez les données.",
+        "MANAGER_CONFLICT",
+      ),
+    );
+  next(error);
+});
+export default router;

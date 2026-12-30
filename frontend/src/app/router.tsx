@@ -141,6 +141,14 @@ export const router = createBrowserRouter([
     ),
   },
   {
+    path: '/ouvrir-correspondants',
+    errorElement: routeErrorElement,
+    lazy: async () => {
+      const { default: Opening } = await import('../features/manager/Opening.tsx')
+      return { element: <ProtectedRoute requireCompany={false}><Opening /></ProtectedRoute> }
+    },
+  },
+  {
     path: '/create-company',
     errorElement: routeErrorElement,
     element: (

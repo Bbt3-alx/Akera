@@ -31,7 +31,7 @@ const resolveCompanyContext = async (req, res, next) => {
       company: companyId,
       status: MEMBERSHIP_STATUS.ACTIVE,
     })
-      .populate("company", "_id name status deletedAt freeze.reason businessType transferWorkflows enabledModules")
+      .populate("company", "_id name status deletedAt freeze.reason businessType transferWorkflows enabledModules correspondentWorkspace")
       .lean();
 
     const company = membership?.company;
@@ -71,7 +71,12 @@ const resolveCompanyContext = async (req, res, next) => {
       },
     };
 
-    withCompanyIdentity(membership, next);
+    // Once the book is active, older clients must not debit a second ledger.
+    const legacyFinance = req.method !== "GET" && /^\/api\/v1\/(?:transactions|operations|payments|partners|company-invitations|correspondent-[^/]+|account-operations|company\/(?:cash|exchange-rate))(?:\/|$)/i.test(req.baseUrl);
+    if (legacyFinance && company.correspondentWorkspace) {
+      return next(new ApiError(409, "Cette opération doit être effectuée dans le circuit Correspondants.", "WORKSPACE_REQUIRED"));
+    }
+    withCompanyIdentity(membership, next, legacyFinance);
 
   } catch (error) {
 

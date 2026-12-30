@@ -17,6 +17,10 @@ function hashVerificationToken(token) {
 }
 
 export async function verifyReceiptReference(reference) {
+  if (/^v4\.[a-f0-9]{64}$/.test(reference)) {
+    const { verifyReceipt } = await import("../manager/paymentsReceipt.js");
+    return verifyReceipt(reference);
+  }
   if (/^v3\.[a-f0-9]{64}$/.test(reference)) return verifyCorrespondentReceipt(reference);
   // Only receipts issued before token support may be checked by number.
   const filter = /^v2\.[a-f0-9]{64}$/.test(reference)

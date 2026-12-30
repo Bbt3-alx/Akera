@@ -33,6 +33,7 @@ export function serializeMembership(membership) {
           businessType: company.businessType || "transfer",
           transferWorkflows,
           enabledModules,
+          ...(company.correspondentWorkspace && { correspondentWorkspace: true }),
         }
       : null,
     companyBusinessType: company?.businessType || "transfer",

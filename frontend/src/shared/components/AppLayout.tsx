@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeftRight, Building2, Circle, History, Landmark, LayoutDashboard, LogOut,
   Mail, Menu, Moon, RefreshCw, Scale, ScrollText, Send, ShieldCheck, Sun, Users,
@@ -21,6 +21,8 @@ import { useMyInvitations } from '../../features/invitations/hooks.ts'
 import {
   buildNavigationSections,
 } from '../navigation/moduleNavigation.ts'
+
+const CorrespondentWorkspace = lazy(() => import('../../features/manager/Workspace'))
 
 export function AppLayout() {
   const navigate = useNavigate()
@@ -74,6 +76,18 @@ export function AppLayout() {
     return () => window.removeEventListener('storage', checkCompany)
   }, [activeCompanyId, navigate, queryClient])
 
+  const company = activeMembership?.company
+  const workflows = company?.transferWorkflows ?? activeMembership?.companyTransferWorkflows
+  const scoped = activeCompanyId && canManageCompanySettings &&
+    (company?.businessType ?? activeMembership?.companyBusinessType) === 'transfer' &&
+    workflows?.length === 1 && workflows[0] === 'correspondent_collection' &&
+    getEnabledModulesForMembership(activeMembership).includes('correspondent_collections')
+  const openManager = scoped && location.pathname !== '/app/companies/new' &&
+    (company?.correspondentWorkspace || new URLSearchParams(location.search).get('espace') === 'correspondants')
+  if (openManager) return <Suspense fallback={<p role="status">Ouverture du registre…</p>}>
+    <CorrespondentWorkspace key={activeCompanyId} companyId={activeCompanyId} />
+  </Suspense>
+
   const sidebar = (
     <>
       <div className="ak-company">
@@ -81,6 +95,11 @@ export function AppLayout() {
         <CompanySwitcher hasDraft={() => Boolean(draft.current?.isConnected)} />
       </div>
       <nav aria-label="Navigation principale">
+        {scoped && !company?.correspondentWorkspace && (
+          <NavLink to="/app/dashboard?espace=correspondants">
+            <Landmark size={17} />Ouvrir le registre Correspondants
+          </NavLink>
+        )}
         {navigationSections.map(({ label, items }) => (
           <section key={label}>
             <h2>{label}</h2>

@@ -33,7 +33,7 @@ export function sanitizeLogBody(body) {
 
 export function formatActivityLog(tokens, req, res) {
   const url = tokens.url(req, res);
-  const privateRequest = /^\/api\/v1\/(companies|memberships|company-invitations|company-recoveries)(?:[/?]|$)/i.test(url);
+  const privateRequest = /^\/api\/v1\/(manager|companies|memberships|company-invitations|company-recoveries)(?:[/?]|$)/i.test(url);
   return [
     `[${new Date().toISOString()}]`,
     tokens.method(req, res),

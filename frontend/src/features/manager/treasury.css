@@ -1,0 +1,80 @@
+.akm .tr-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  text-align: left;
+  padding: 10px 0;
+  border-bottom: var(--rule);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.akm .tr-row:hover {
+  background: var(--soft);
+}
+.akm .tr-row small {
+  display: block;
+  color: var(--muted);
+}
+.akm .tr-row > :nth-child(2) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.akm .tr-row svg {
+  color: var(--muted);
+}
+.akm .tr-list,
+.akm .tr-form,
+.akm .tr-list .value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.akm .tr-list .line {
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.akm .tr-list dd {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+.akm .tr-list .stack,
+.akm .tr-list.stack,
+.akm .tr-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.akm .tr-form :disabled {
+  cursor: not-allowed;
+}
+.akm .tr-form input,
+.akm .tr-form select {
+  max-width: 100%;
+}
+.akm .tr-list summary {
+  color: var(--blue);
+  padding: 10px 0;
+  cursor: pointer;
+}
+.akm .tr-list h3 {
+  margin-top: 8px;
+}
+@media (max-width: 520px) {
+  .akm .tr-row {
+    grid-template-columns: minmax(0, 1fr) 16px;
+    gap: 4px 8px;
+  }
+  .akm .tr-row > :nth-child(2) {
+    text-align: left;
+    grid-area: 2/1;
+  }
+  .akm .tr-row svg {
+    grid-area: 1/2/3/3;
+  }
+  .akm .tr-list .line {
+    gap: 4px 12px;
+  }
+  .akm .tr-list .btn {
+    min-height: 44px;
+  }
+}

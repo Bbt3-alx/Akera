@@ -1,0 +1,164 @@
+.akm.ak-opening {
+  min-height: 100dvh;
+}
+.akm .open-head {
+  padding: 14px clamp(16px, 5vw, 80px);
+  border-bottom: var(--rule);
+}
+.akm .open-head > button {
+  font-weight: 560;
+  font-size: 18px;
+}
+.akm .open-inner {
+  width: min(100% - 48px, 988px);
+  margin: auto;
+  display: grid;
+  grid-template-columns: 242px minmax(0, 1fr);
+  gap: clamp(24px, 6vw, 92px);
+  padding: clamp(30px, 7vh, 84px) 0;
+}
+.akm .open-inner aside {
+  padding: 5px 24px 5px 0;
+  border-right: var(--rule);
+}
+.akm .open-inner ol {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+}
+.akm .open-inner aside button {
+  text-align: left;
+  font-size: 14px;
+  padding: 9px 0;
+  flex-wrap: nowrap;
+  color: var(--text);
+  gap: 12px;
+  background: transparent;
+}
+.akm .open-inner aside button:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+.akm .open-inner aside button span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 100%;
+}
+.akm .open-inner aside button[aria-current] {
+  color: var(--ink);
+}
+.akm .open-inner aside button[aria-current] span {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.akm .open-inner h1 {
+  margin: 8px 0 28px;
+  outline: none;
+}
+.akm .open-inner h2 {
+  margin-top: 12px;
+}
+.akm .open-mode {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  font-size: 15px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.akm .open-mode:has(:checked) {
+  border-color: var(--blue);
+  background: var(--surface);
+}
+.akm .open-mode small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+  font-size: 14px;
+}
+.akm .open-person {
+  border-top: var(--rule);
+  padding-top: 8px;
+}
+.akm .open-line {
+  width: 100%;
+  min-height: 44px;
+  color: var(--muted);
+}
+.akm .open-line strong {
+  color: var(--ink);
+  text-align: right;
+  font-weight: 500;
+}
+.akm .open-line:hover {
+  color: var(--blue);
+}
+.akm .open-inner footer {
+  align-items: center;
+  margin-top: 8px;
+}
+.akm .open-inner fieldset {
+  min-inline-size: 0;
+}
+.akm .open-inner main {
+  min-width: 0;
+}
+.akm .open-centered {
+  max-width: 610px;
+  padding: clamp(28px, 9vh, 96px) 20px;
+  margin: auto;
+}
+.akm .audit-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: var(--rule);
+}
+.akm .audit-row:hover {
+  background: var(--hover);
+}
+.akm .audit-row small {
+  font-size: 13px;
+  color: var(--muted);
+  display: block;
+}
+@media (max-width: 800px) {
+  .akm .open-inner {
+    display: block;
+    max-width: 580px;
+    width: calc(100% - 32px);
+  }
+  .akm .open-inner aside {
+    display: none;
+  }
+  .akm .open-head .note {
+    font-size: 12px;
+  }
+  .akm .open-inner h1 {
+    margin-bottom: 20px;
+  }
+  .akm .open-inner .formfoot {
+    align-items: stretch;
+  }
+  .akm .open-inner .formfoot button {
+    min-height: 42px;
+  }
+  .akm .audit-row {
+    gap: 8px;
+    font-size: 14px;
+  }
+  .akm .audit-row small {
+    font-size: 12px;
+  }
+}

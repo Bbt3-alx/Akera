@@ -9,6 +9,7 @@ import cookieParser from "cookie-parser";
 import path from "path";
 import { CORS_OPTIONS, RATE_LIMIT_OPTIONS } from "./config/config.js";
 import companyRecoveryRoutes from "./routes/companyRecoveryRoute.js";
+import managerRoutes from "./manager/routes.js";
 import authRoutes from "./routes/auth.route.js";
 import userRoutes from "./routes/userRoute.js";
 import companyRoutes from "./routes/companyRoute.js";
@@ -62,6 +63,7 @@ app.use(edge);
 app.use(rateLimit(RATE_LIMIT_OPTIONS));
 
 // Body Parsers
+app.use("/api/v1/manager/drafts", express.json({ limit: "512kb" }));
 app.use(express.json({ limit: "10kb" }));
 app.use(express.urlencoded({ extended: true, limit: "10kb" }));
 app.use(cookieParser());
@@ -70,6 +72,7 @@ app.use(xssProtection);
 
 // Routes
 app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/manager", managerRoutes);
 app.use("/api/v1/company-recoveries", companyRecoveryRoutes);
 app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/companies", companyRoutes);

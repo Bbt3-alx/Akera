@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Building2, Gem, Network, UsersRound, X } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { useQueryClient } from '@tanstack/react-query'
 
@@ -60,6 +60,7 @@ export function CreateCompanyPage({
   variant?: 'standalone' | 'embedded'
 }) {
   const embedded = variant === 'embedded'
+  const initial = useLocation().state?.initial
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const mutation = useCreateCompany()
@@ -74,10 +75,10 @@ export function CreateCompanyPage({
   } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
-      name: '',
-      address: '',
-      contact: '',
-      baseCurrency: 'FCFA',
+      name: initial?.name ?? '',
+      address: initial?.address ?? '',
+      contact: initial?.contact ?? '',
+      baseCurrency: initial?.baseCurrency ?? 'FCFA',
       activity: 'correspondents',
     },
   })
@@ -85,6 +86,10 @@ export function CreateCompanyPage({
   const activity = useWatch({ control, name: 'activity' })
 
   const submit = handleSubmit((values) => {
+    if (values.activity === 'correspondents') {
+      navigate('/ouvrir-correspondants', { state: { initial: values, embedded } })
+      return
+    }
     const businessType =
       values.activity === 'gold'
         ? 'gold_trading'
@@ -213,12 +218,16 @@ export function CreateCompanyPage({
         {errors.root?.server ? (
           <AuthNotice>{errors.root.server.message}</AuthNotice>
         ) : null}
+        {activity === 'correspondents' && <button className="auth-ghost" type="button"
+          onClick={() => navigate('/ouvrir-correspondants', { state: { embedded } })}>
+          Retrouver mes brouillons d’ouverture
+        </button>}
         <div className="auth-actions">
           <button className="auth-ghost" onClick={() => navigate(embedded ? '/app/dashboard' : '/welcome')} type="button">
             Annuler
           </button>
           <PrimaryButton disabled={isSubmitting || mutation.isPending || mutation.isSuccess}>
-            {mutation.isPending ? 'Création…' : 'Créer l’entreprise'}
+            {mutation.isPending ? 'Création…' : activity === 'correspondents' ? 'Préparer l’ouverture' : 'Créer l’entreprise'}
           </PrimaryButton>
         </div>
       </form>

@@ -109,7 +109,7 @@ const serializeCreatedMembership = ({ membership, company }) => ({
   permissions: membership.permissions || [],
 });
 
-export async function createCompanyForUser({ userId, payload = {} }) {
+export async function createCompanyForUser({ userId, payload = {}, session: existingSession }) {
   if (!userId) {
     throw new ApiError(401, "Authenticated user is required", "AUTH_REQUIRED");
   }
@@ -143,7 +143,7 @@ export async function createCompanyForUser({ userId, payload = {} }) {
     requestedTransferWorkflows,
   });
 
-  return runTransaction(async (session) => {
+  const create = async (session) => {
     await lockProfiles(session);
     const duplicateCompany = await Company.findOne({
       $or: [{ name }, { contact }],
@@ -209,5 +209,6 @@ export async function createCompanyForUser({ userId, payload = {} }) {
       company: serializeCreatedCompany(company),
       membership: serializeCreatedMembership({ membership, company }),
     };
-  });
+  };
+  return existingSession ? create(existingSession) : runTransaction(create);
 }
