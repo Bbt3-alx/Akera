@@ -11,6 +11,7 @@ import { useCompaniesStore } from '../companies/store'
 import { MemberFields, OpeningSummary, RuleFields, type OpeningData } from './OpeningFields'
 import OpeningPayments from './OpeningPayments'
 import OpeningTreasury from './OpeningTreasury'
+import { ZeroDefaultAmount } from './ZeroDefaultAmount'
 import './manager.css'
 import './opening.css'
 
@@ -345,12 +346,9 @@ export default function Opening() {
                     <div className="duo">
                       <label>
                         Caisse principale en FCFA
-                        <input
-                          type="number"
-                          required
-                          min={0}
+                        <ZeroDefaultAmount
                           value={data.cash}
-                          onChange={(e) => update({ cash: Number(e.target.value) })}
+                          onValue={(amount) => update({ cash: Number(amount) })}
                         />
                       </label>
                       <label>

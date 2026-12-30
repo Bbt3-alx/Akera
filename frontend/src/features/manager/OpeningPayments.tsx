@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { money } from './Dialog'
 import type { OpeningProps } from './types'
+import { ZeroDefaultAmount } from './ZeroDefaultAmount'
 
 type Previous = {
   key: string
@@ -73,7 +74,7 @@ function Rows({ value, onChange, members, kind }: OpeningProps & { kind: Collect
             proof: '',
           })
         const input = (
-          key: Exclude<keyof Row, 'installments'>,
+          key: Exclude<keyof Row, 'installments' | 'paid' | 'held'>,
           label: string,
           type = 'text',
           min = 1,
@@ -85,7 +86,6 @@ function Rows({ value, onChange, members, kind }: OpeningProps & { kind: Collect
               required={key !== 'proof'}
               min={type === 'number' ? min : undefined}
               max={type === 'date' ? today : undefined}
-              readOnly={key === 'paid' && previous.length > 0}
               step={key === 'rate' ? 'any' : undefined}
               maxLength={key === 'externalRef' ? 80 : 100}
               value={row[key] ?? ''}
@@ -126,7 +126,14 @@ function Rows({ value, onChange, members, kind }: OpeningProps & { kind: Collect
                 </div>
                 <div className="duo">
                   {input('total', 'Montant initial en FCFA', 'number')}
-                  {input('paid', 'Déjà versé en FCFA', 'number', 0)}
+                  <label>
+                    Déjà versé en FCFA
+                    <ZeroDefaultAmount
+                      value={row.paid ?? '0'}
+                      readOnly={previous.length > 0}
+                      onValue={(amount) => update('paid', amount)}
+                    />
+                  </label>
                 </div>
                 {row.total && (
                   <p className="pair">
@@ -136,7 +143,13 @@ function Rows({ value, onChange, members, kind }: OpeningProps & { kind: Collect
                 {input('rate', 'Taux d’origine en GNF pour 1 FCFA', 'number', 0.000001)}
                 {kind === 'advances' && (
                   <>
-                    {input('held', 'Part entreprise déjà encaissée en GNF', 'number', 0)}
+                    <label>
+                      Part entreprise déjà encaissée en GNF
+                      <ZeroDefaultAmount
+                        value={row.held ?? '0'}
+                        onValue={(amount) => update('held', amount)}
+                      />
+                    </label>
                     <p className="note">
                       Cette part est déjà comprise dans l’avoir déclaré chez le correspondant.
                     </p>

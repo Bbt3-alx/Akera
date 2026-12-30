@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react'
 import type { ManagerMember, Rules } from './types'
 import { money } from './Dialog'
+import { ZeroDefaultAmount } from './ZeroDefaultAmount'
 
 type Invitation = ManagerMember & { cash?: number }
 export type OpeningData = Record<string, unknown> & {
@@ -17,16 +18,16 @@ export type OpeningData = Record<string, unknown> & {
 }
 
 export function RuleFields({ value, onChange }: { value: Rules; onChange: (value: Rules) => void }) {
-  function numeric(name: keyof Rules, label: string, min: number) {
+  function multiple(name: 'roundGNF' | 'roundFCFA', label: string) {
     return (
       <label>
         {label}
         <input
           type="number"
           inputMode="numeric"
-          min={min}
+          min={1}
           required
-          value={value[name] || (min === 0 ? 0 : '')}
+          value={value[name] || ''}
           onChange={(e) => onChange({ ...value, [name]: Number(e.target.value) })}
         />
       </label>
@@ -47,11 +48,17 @@ export function RuleFields({ value, onChange }: { value: Rules; onChange: (value
             onChange={(e) => onChange({ ...value, rate: Number(e.target.value) / 5000 })}
           />
         </label>
-        {numeric('threshold', 'Seuil des références de pièce en FCFA', 0)}
+        <label>
+          Seuil des références de pièce en FCFA
+          <ZeroDefaultAmount
+            value={value.threshold}
+            onValue={(amount) => onChange({ ...value, threshold: Number(amount) })}
+          />
+        </label>
       </div>
       <div className="duo">
-        {numeric('roundGNF', 'Multiple en GNF · arrondi supérieur', 1)}
-        {numeric('roundFCFA', 'Multiple en FCFA · arrondi inférieur', 1)}
+        {multiple('roundGNF', 'Multiple en GNF · arrondi supérieur')}
+        {multiple('roundFCFA', 'Multiple en FCFA · arrondi inférieur')}
       </div>
       <p className="note">
         Le payeur vérifie l’identité à chaque passage. À partir du seuil, il relève le type et le numéro
@@ -167,13 +174,9 @@ export function MemberFields({
         ) : (
           <label key={m.id}>
             {m.name} · {step === 4 ? 'Caisse individuelle en FCFA' : 'Avoir en GNF'}
-            <input
-              type="number"
-              min="0"
-              inputMode="numeric"
-              required
-              value={step === 4 ? m.cash : m.gnf}
-              onChange={(e) => edit(m.id, { [step === 4 ? 'cash' : 'gnf']: Number(e.target.value) })}
+            <ZeroDefaultAmount
+              value={step === 4 ? m.cash ?? 0 : m.gnf}
+              onValue={(amount) => edit(m.id, { [step === 4 ? 'cash' : 'gnf']: Number(amount) })}
             />
           </label>
         ),

@@ -22,6 +22,7 @@ import { useMe } from '../auth/hooks'
 import { logout } from '../auth/api'
 import { useAcceptInvitation, useMyInvitations, useRejectInvitation } from '../invitations/hooks'
 import { money } from './Dialog'
+import { ZeroDefaultAmount } from './ZeroDefaultAmount'
 import { CompanySettings } from '../settings/CompanySettings'
 import { MyCompanies } from '../settings/MyCompanies'
 import { Recovery } from '../settings/Recovery'
@@ -217,6 +218,7 @@ function Security() {
 function Rates({ state, run, pending, go }: ManagerProps) {
   const rules = state.settings
   const [rate, setRate] = useState(String(fieldRate(rules.rate)))
+  const [threshold, setThreshold] = useState(String(rules.threshold))
   const [revision, setRevision] = useState(state.revision)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -235,7 +237,7 @@ function Rates({ state, run, pending, go }: ManagerProps) {
         rate: Number(rate) === fieldRate(rules.rate) ? rules.rate : Number(rate) / 5000,
         roundGNF: Number(data.get('gnf')),
         roundFCFA: Number(data.get('fcfa')),
-        threshold: Number(data.get('threshold')),
+        threshold: Number(threshold),
         pin: data.get('pin'),
       })
       setSaved(true)
@@ -303,14 +305,7 @@ function Rates({ state, run, pending, go }: ManagerProps) {
         </div>
         <label>
           Seuil de conservation des références de la pièce en FCFA
-          <input
-            type="number"
-            required
-            name="threshold"
-            inputMode="numeric"
-            min="0"
-            defaultValue={rules.threshold}
-          />
+          <ZeroDefaultAmount name="threshold" value={threshold} onValue={setThreshold} />
           <small>
             Contrôlez l’identité à chaque retrait. À partir de ce montant initial, le type et le numéro de
             pièce sont obligatoires.
