@@ -4,7 +4,6 @@ import {
   ArrowLeftRight,
   Banknote,
   Building2,
-  ChevronDown,
   ChevronRight,
   Clock,
   Eye,
@@ -183,6 +182,8 @@ export default function ManagerShell(props: ManagerProps) {
     setPanel(undefined)
     go(next, id)
   }
+  const homeLabel = 'Accueil · ' + company
+  const goHome = () => open('home')
   const toggleTheme = () => {
     setStorageItem('akera.manager.theme', dark ? 'light' : 'dark')
     setDark(!dark)
@@ -228,12 +229,11 @@ export default function ManagerShell(props: ManagerProps) {
       </button>
       <div className="akm-shell">
         <aside className="akm-rail">
-          <button className="org" title={company} onClick={() => go('settings', 'companies')}>
+          <button className="org" title={homeLabel} aria-label={homeLabel} onClick={goHome}>
             <span className="round">
               <Building2 size={14} />
             </span>
             <span className="grow">{company}</span>
-            <ChevronDown size={14} />
           </button>
           <Navigation page={page} go={open} />
         </aside>
@@ -248,8 +248,8 @@ export default function ManagerShell(props: ManagerProps) {
             </button>
             <button
               className="mobile mobile-brand"
-              aria-label={'Mes entreprises · ' + company}
-              onClick={() => go('settings', 'companies')}
+              aria-label={'Akera · ' + homeLabel}
+              onClick={goHome}
             >
               <span className="brand">
                 <svg viewBox="0 0 46 36" fill="currentColor" aria-hidden="true">
