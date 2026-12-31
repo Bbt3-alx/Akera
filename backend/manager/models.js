@@ -31,6 +31,7 @@ export const Book = model("CorrespondentBook", book);
 const command = new Schema({
   company: { type: ref, required: true },
   actor: { type: ref, required: true },
+  memberId: String,
   key: String,
   signature: String,
   result: Schema.Types.Mixed,

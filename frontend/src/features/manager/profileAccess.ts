@@ -87,14 +87,14 @@ function observeAppearance(onChange: () => void) {
 const systemDark = () => !!window.matchMedia?.('(prefers-color-scheme: dark)').matches
 
 // Profile data belongs to the authenticated person. It is not part of the company book.
-export function useManagerProfile(companyId: string, userId?: string) {
+export function useManagerProfile(companyId: string, userId?: string, counter = false) {
   const client = useQueryClient()
   const company = useCompaniesStore((s) => s.activeCompanyId)
   const session = useAuthStore((s) => s.accessToken)
   const [initialSession] = useState(session)
   const enabled = !!session && session === initialSession && !!userId && companyId === company
-  const queryKey = ['managerProfile', companyId, userId]
-  const url = '/manager/' + companyId + '/profile'
+  const queryKey = [counter ? 'counterProfile' : 'managerProfile', companyId, userId]
+  const url = '/manager/' + companyId + (counter ? '/correspondent' : '') + '/profile'
   const current = () =>
     enabled &&
     useCompaniesStore.getState().activeCompanyId === companyId &&

@@ -23,6 +23,7 @@ import {
 } from '../navigation/moduleNavigation.ts'
 
 const CorrespondentWorkspace = lazy(() => import('../../features/manager/Workspace'))
+const Counter = lazy(() => import('../../features/correspondent/Workspace'))
 
 export function AppLayout() {
   const navigate = useNavigate()
@@ -78,10 +79,18 @@ export function AppLayout() {
 
   const company = activeMembership?.company
   const workflows = company?.transferWorkflows ?? activeMembership?.companyTransferWorkflows
-  const scoped = activeCompanyId && canManageCompanySettings &&
+  const collection = activeCompanyId &&
     (company?.businessType ?? activeMembership?.companyBusinessType) === 'transfer' &&
     workflows?.length === 1 && workflows[0] === 'correspondent_collection' &&
     getEnabledModulesForMembership(activeMembership).includes('correspondent_collections')
+  const scoped = collection && canManageCompanySettings
+  if (collection && activeCompanyId && user && activeMembership?.role === 'partner' &&
+    company?.correspondentWorkspace && company.id === activeCompanyId &&
+    company.enabledModules?.includes('correspondent_collections') && location.pathname !== '/app/companies/new')
+    return <Suspense fallback={<p role="status">Ouverture de l’établissement…</p>}>
+      <Counter key={[user.id, activeCompanyId, activeMembership.membershipId].join('/')}
+        companyId={activeCompanyId} user={user} />
+    </Suspense>
   const openManager = scoped && location.pathname !== '/app/companies/new' &&
     (company?.correspondentWorkspace || new URLSearchParams(location.search).get('espace') === 'correspondants')
   if (openManager) return <Suspense fallback={<p role="status">Ouverture du registre…</p>}>

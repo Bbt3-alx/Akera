@@ -10,6 +10,7 @@ import { adoptExisting, assertBalances, previewLegacy, safeInput, uuid } from ".
 import { paymentActions, paymentAccess } from "./payments.js";
 import { treasuryActions, treasuryAccess } from "./treasury.js";
 import { rebalance } from "./treasuryReserves.js";
+import { privateActions, correspondentView, recordPrivate, counterRevision } from "./correspondent.js";
 
 function balances(s) {
   const pairs = Object.entries(s.cash).map(([key, n]) => ["FCFA:" + key, n]);
@@ -203,8 +204,45 @@ function checkRole(member, rule) {
   if (member.role === "employee" && rule.permission)
     check(member.permissions.includes(rule.permission), "Droit manquant.", 403);
 }
-export async function execute(companyId, userId, { action, payload, commandId, revision }) {
+export function counterPolicy(action) {
+  check(typeof action === "string", "Action inconnue.");
+  if (Object.hasOwn(privateActions, action))
+    return { roles: ["correspondent"], pin: action !== "saveClient", private: true };
   const rule = policy(action);
+  check(rule.roles.includes("correspondent"), "Action non autorisée.", 403);
+  return { ...rule, roles: ["correspondent"] };
+}
+
+// A recovery and a delayed POST serialize on the same lock. If nothing was
+// posted, seal the key before telling the operator it is safe to start over.
+export async function counterWorkspace(companyId, userId, recovery) {
+  const filter = recovery && { company: companyId, actor: userId, key: uuid(recovery.commandId) };
+  return runTransaction(async (session) => {
+    const company = filter
+      ? await lockOperation(companyId, session)
+      : await Company.findById(companyId).session(session);
+    validateCompany(company);
+    check(company.correspondentWorkspace, "Registre non ouvert.", 403);
+    const account = await Membership.findOne({
+      company: companyId, user: userId, role: "partner", status: "active",
+    }).session(session);
+    check(account, "Accès refusé.", 403);
+    const s = await readState(company, session);
+    const m = s.members.find(row => row.membershipId === account.id);
+    checkRole(m, { roles: ["correspondent"] });
+    const state = correspondentView(s, m, userId);
+    if (!filter) return state;
+    const past = await Command.findOne(filter).session(session).lean();
+    if (!past)
+      await Command.create([{ ...filter, action: "sealed", createdAt: new Date() }], { session });
+    const applied = !!past && past.action !== "sealed" && past.memberId === m.id;
+    return { state, applied, action: applied ? past.action : undefined,
+      ref: applied ? past.result?.ref : undefined, id: applied ? past.result?.id : undefined };
+  });
+}
+
+export async function execute(companyId, userId, { action, payload, commandId, revision, privateRevision }, counter = false) {
+  const rule = counter ? counterPolicy(action) : policy(action);
   const filter = { company: companyId, actor: userId, key: uuid(commandId) };
   check(payload && typeof payload === "object" && !Array.isArray(payload), "Données invalides.");
   const { pin, ...p } = payload;
@@ -228,14 +266,24 @@ export async function execute(companyId, userId, { action, payload, commandId, r
     const role = account.role === "partner" ? "correspondent" : account.role;
     check(m?.role === role, "Le rôle a changé. Rouvrez votre activité.", 403);
     checkRole(m, rule);
+    const partner = role === "correspondent";
+    if (partner) check(company.correspondentWorkspace, "Registre non ouvert.", 403);
     const previous = await Command.findOne(filter).session(session).lean();
     const reply = (result) => ({
       result: result ?? {},
-      state: m.role === "manager" ? visible(s) : { revision: s.revision },
+      state: counter ? correspondentView(s, m, userId) : m.role === "manager" ? visible(s) : { revision: s.revision },
     });
     if (previous) {
       check(previous.signature === signature, "Cette référence de commande est déjà utilisée.", 409);
+      if (partner) check(previous.memberId === m.id, "Vérifiez la référence dans le journal.", 409);
       return reply(previous.result);
+    }
+    if (counter) {
+      check(privateRevision === counterRevision(s, m.id),
+        "Les données de votre établissement ont changé. Vérifiez à nouveau.", 409);
+      if (action === "collectTransfer")
+        check(p.expectedRate === (m.rate ?? s.settings.rate) && p.clientRate != null,
+          "Vérifiez les taux avant de confirmer.", 409);
     }
     check(
       Number.isInteger(revision) && revision === (s ? s.revision : company.operationRevision - 1),
@@ -253,39 +301,56 @@ export async function execute(companyId, userId, { action, payload, commandId, r
       now: new Date().toISOString(),
       commandId,
       pinVerified: rule.pin !== false && !!pin,
+      correspondentWorkspace: partner,
     };
     let result;
+    let privateOnly = rule.private;
     if (action === "adopt") {
       check(!s, "Entreprise déjà ouverte.", 409);
       s = await adoptExisting(company, p, ctx);
+    } else if (rule.private) {
+      result = await privateActions[action](s, p, ctx);
+      recordPrivate(s, m.id, {
+        id: commandId, at: ctx.now, actor: m.name, action,
+        ref: result?.ref || result?.id || p.transferId || commandId,
+      });
+      assertBalances(s);
     } else {
       check(s, "Terminez d’abord l’ouverture.", 409);
       const old = balances(s);
       result = await actions[action](s, p, ctx);
       rebalance(s);
       assertBalances(s);
-      await publishInvites(s, ctx);
-      s.audit.unshift({
-        id: commandId,
-        at: ctx.now,
-        actor: m.name,
-        userId,
-        action,
-        ref: result?.ref || result?.id || p.id || p.transferId || commandId,
-        ...(typeof p.reason === "string" && m.role === "manager"
-          ? { reason: p.reason.slice(0, 300) }
-          : {}),
-        changes: changes(old, s),
-      });
+      privateOnly = partner && ["repayAdvance", "refundTransfer"].includes(action)
+        && old.get("GNF:" + m.id) === m.gnf;
+      if (privateOnly) {
+        recordPrivate(s, m.id, { id: commandId, at: ctx.now, actor: m.name, action, ref: result.ref });
+      } else {
+        await publishInvites(s, ctx);
+        s.audit.unshift({
+          id: commandId,
+          at: ctx.now,
+          actor: m.name,
+          userId,
+          action,
+          ref: result?.ref || result?.id || p.id || p.transferId || commandId,
+          ...(typeof p.reason === "string" && m.role === "manager"
+            ? { reason: p.reason.slice(0, 300) }
+            : {}),
+          changes: changes(old, s),
+        });
+      }
     }
-    s.revision++;
+    if (!privateOnly) s.revision++;
     await Book.updateOne(
       { company: companyId },
       { $set: { data: s } },
       { session, upsert: action === "adopt" },
     );
+    const stored = { ...result };
+    if (partner) delete stored.code;
     await Command.create(
-      [{ ...filter, action, signature, result, revision: s.revision, createdAt: ctx.now }],
+      [{ ...filter, memberId: m.id, action, signature, result: stored, revision: s.revision, createdAt: ctx.now }],
       { session },
     );
     return reply(result);

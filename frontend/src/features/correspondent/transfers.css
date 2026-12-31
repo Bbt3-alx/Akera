@@ -1,0 +1,211 @@
+.akm.akc .akc-transfer .duo:first-child {
+  align-items: start;
+}
+.akm.akc .akc-transfer .akc-pick {
+  justify-self: start;
+  margin-top: -12px;
+  min-height: 32px;
+  font-size: 13px;
+}
+.akm.akc .akc-transfer fieldset {
+  gap: 20px;
+}
+.akm.akc .akc-transfer .facet {
+  min-height: 36px;
+}
+.akm.akc .akc-person {
+  min-height: 40px;
+  padding: 7px 11px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  line-height: 20px;
+}
+.akm.akc .akc-transfer .stacked:has(.akc-person) {
+  gap: 4px;
+}
+.akm.akc .akc-operation label > textarea {
+  margin-top: 4px;
+  font-size: 15px;
+  resize: vertical;
+}
+.akm.akc .akc-operation fieldset {
+  display: contents;
+}
+.akm.akc .akc-sub {
+  display: block;
+}
+.akm.akc .akc-code a {
+  text-decoration: none;
+}
+.akm.akc .akc-code .selectable {
+  user-select: all;
+}
+.akm.akc .akc-allocation {
+  border-top: var(--rule);
+  padding-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.akm.akc .akc-notes {
+  white-space: pre-wrap;
+}
+.akm.akc .akc-index-heading,
+.akm.akc .akc-index-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.85fr) 16px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  border-bottom: var(--rule);
+  width: 100%;
+}
+.akm.akc .akc-index-line {
+  min-height: 54px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  line-height: 21px;
+}
+.akm.akc .akc-index-heading,
+.akm.akc .akc-totals dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.akm.akc .akc-index-line:hover,
+.akm.akc .akc-index-line:focus-visible {
+  background-color: var(--soft);
+}
+.akm.akc .akc-index-line:focus-visible {
+  outline-offset: -3px;
+}
+.akm.akc .akc-index-heading > :nth-child(3),
+.akm.akc .akc-index-line > :nth-child(3) {
+  text-align: right;
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+.akm.akc .akc-index-line > :nth-child(2),
+.akm.akc .akc-index-line > svg {
+  color: var(--muted);
+}
+.akm.akc .akc-totals {
+  padding-block: 14px;
+  margin-bottom: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-block: var(--rule);
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 30px;
+  font-variant-numeric: tabular-nums;
+}
+.akm.akc .akc-totals > div {
+  padding-inline: 24px;
+}
+.akm.akc .akc-totals > div + div {
+  border-left: var(--rule);
+}
+.akm.akc .akc-unresolved {
+  padding: 12px 24px;
+  border-block: var(--rule);
+  margin-bottom: 14px;
+}
+@media (max-width: 980px) {
+  .akm.akc .akc-totals > div,
+  .akm.akc .akc-index-heading,
+  .akm.akc .akc-index-line,
+  .akm.akc .akc-unresolved {
+    padding-inline: 16px;
+  }
+}
+.akm.akc .akc-filter-buttons {
+  display: contents;
+}
+@media (max-width: 680px) {
+  .akm.akc .strip.akc-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .akm.akc .strip.akc-filters input {
+    grid-column: 1 / -1;
+  }
+  .akm.akc .strip.akc-filters select {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+  .akm.akc .strip.akc-client-filters select {
+    flex: 1 1 62%;
+    font-size: 14px;
+  }
+  .akm.akc .strip.akc-client-filters .facet {
+    flex: 1 1 auto;
+  }
+  .akm.akc .akc-filter-buttons {
+    display: flex;
+    justify-content: space-between;
+    gap: 3px;
+  }
+  .akm.akc .akc-filter-buttons .facet.right {
+    flex: 0 0 40px;
+    margin-left: 0;
+  }
+  .akm.akc .akc-filter-buttons .facet.right span {
+    display: none;
+  }
+  .akm.akc .akc-filter-buttons .facet.mobile-sort {
+    font-size: 14px;
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  .akm.akc .akc-transfer .facet,
+  .akm.akc .akc-transfer .akc-pick {
+    min-height: 40px;
+  }
+  .akm.akc .akc-transfer .duo:first-child {
+    align-items: stretch;
+  }
+  .akm.akc .akc-transfer label > input:not([type='checkbox']),
+  .akm.akc .akc-operation label > input:not([type='checkbox']),
+  .akm.akc .akc-operation textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .akm.akc .akc-index-heading,
+  .akm.akc .akc-index-line > svg {
+    display: none;
+  }
+  .akm.akc .akc-index-line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    gap: 4px 12px;
+    font-size: 14px;
+  }
+  .akm.akc .akc-index-line > :nth-child(2) {
+    grid-area: 2/1;
+    font-size: 13px;
+  }
+  .akm.akc .akc-index-line > :nth-child(3) {
+    grid-area: 1/2/3/3;
+    max-width: 38vw;
+  }
+  .akm.akc .akc-index-line .badge {
+    white-space: normal;
+  }
+  .akm.akc .akc-totals {
+    grid-template-columns: 1fr;
+    row-gap: 4px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .akm.akc .akc-totals > div {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 8px;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .akm.akc .akc-totals > div + div {
+    border-left: none;
+  }
+}

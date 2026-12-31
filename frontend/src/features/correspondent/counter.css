@@ -1,0 +1,169 @@
+.akm.akc .akc-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.akc .akc-actions select {
+  width: auto;
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.akc .akm-view .notice {
+  margin-block: 8px 16px;
+  flex-wrap: wrap;
+}
+.akc .akc-overview .balance dl {
+  margin-block: 16px;
+}
+.akc .akc-overview .ledger {
+  margin-bottom: 14px;
+}
+.akc .akc-overview .account {
+  width: 100%;
+  text-align: left;
+  flex-wrap: wrap;
+}
+.akc .akc-overview .money,
+.akc .akc-section .value,
+.akc .akc-overview .value {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.akc .akc-overview .cap {
+  align-items: center;
+}
+.akc .akc-overview .footlink {
+  padding-top: 8px;
+}
+.akc .akc-section {
+  margin: 0 0 16px;
+}
+.akc .akc-section h2 {
+  margin-bottom: 8px;
+}
+.akc .akc-section p {
+  margin-top: 12px;
+}
+.akc .akc-row {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 0.65fr 1fr;
+  width: 100%;
+  padding: 13px 10px;
+  text-align: left;
+  gap: 16px;
+  align-items: center;
+  border-bottom: var(--rule);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.akc .akc-row.three {
+  grid-template-columns: 1.3fr 1fr 0.8fr;
+}
+.akc .akc-row small {
+  display: block;
+  color: var(--muted);
+}
+.akc .akc-row strong {
+  font-weight: 500;
+  text-align: right;
+  color: var(--ink);
+}
+.akc button.akc-row:hover,
+.akc .akc-breakdown summary:hover {
+  background: var(--hover);
+}
+.akc .akc-breakdown {
+  border-bottom: var(--rule);
+  padding-bottom: 4px;
+}
+.akc .akc-breakdown summary {
+  padding: 14px 2px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.akc .akc-breakdown summary strong {
+  float: right;
+  color: var(--ink);
+  font-weight: 500;
+}
+.akc .akc-breakdown summary::after {
+  content: '';
+  display: block;
+  clear: both;
+}
+.akc .akc-breakdown dl {
+  padding: 0 12px;
+}
+.akc .akc-breakdown .line:last-child {
+  border-bottom: none;
+}
+.akc object {
+  width: 100%;
+  height: min(55vh, 660px);
+}
+.akc a.btn {
+  text-decoration: none;
+}
+.akc .line dd,
+.akc .choice span {
+  overflow-wrap: anywhere;
+}
+.akc .akc-actions.titlebar {
+  justify-content: space-between;
+}
+.akc .akm-view .titlebar h1 {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 680px) {
+  .akc .akc-row,
+  .akc .akc-row.three {
+    grid-template-columns: 1.15fr 1fr;
+    padding-inline: 0;
+    gap: 4px 10px;
+  }
+  .akc .akc-row span:nth-child(2) {
+    text-align: right;
+  }
+  .akc .akc-row.three strong {
+    grid-column: 1 / -1;
+  }
+  .akc .akc-overview .account {
+    gap: 6px;
+    padding-inline: 4px;
+  }
+  .akc .akc-overview .account .round {
+    display: none;
+  }
+  .akc .akc-overview .account .money {
+    font-size: 14px;
+  }
+  .akc .akc-overview .card {
+    min-height: 0;
+  }
+  .akc .akc-actions.shortcuts {
+    gap: 8px;
+  }
+  .akc .akc-actions.shortcuts .btn {
+    flex: 1 1 auto;
+    padding-inline: 10px;
+  }
+  .akc .akc-actions.shortcuts .btn.primary {
+    flex-basis: 100%;
+  }
+  .akc .line {
+    gap: 12px;
+  }
+  .akc .line dd {
+    max-width: 62%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .akc *,
+  .akc *::before,
+  .akc *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

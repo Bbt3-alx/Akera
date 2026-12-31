@@ -1,4 +1,5 @@
 import Member from "../models/CompanyMembership.js";
+import { retireLocalTeam } from "./localTeam.js";
 import Invitation from "../models/CompanyInvitation.js";
 import MembershipReturn from "../models/MembershipReturn.js";
 import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
@@ -52,7 +53,7 @@ export function addMember(s, p, opening = false) {
   check(!s.members.some((m) => m.email === address), "Ce membre existe déjà. Consultez sa fiche.");
   const key = opening ? field(p.id, "Identifiant du membre", 64) : id();
   check(
-    /^[a-z0-9-]{6,64}$/i.test(key) && !s.members.some((m) => m.id === key),
+    /^[a-z0-9-]{6,64}$/i.test(key) && !Object.hasOwn(Object.prototype, key) && !s.members.some((m) => m.id === key),
     "Identifiant de membre invalide.",
   );
   const member = {
@@ -258,6 +259,7 @@ async function changeMember(s, p, ctx) {
       );
       check(req, "Demande de retour introuvable.", 409);
       if (op === "return") {
+        if (m.role === "correspondent") retireLocalTeam(s, m.id);
         membership.departure = undefined;
         membership.role = role;
         membership.permissions = [];

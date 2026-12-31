@@ -67,7 +67,7 @@ function patchValues(body) {
 }
 
 // The selected company authorizes access. The profile belongs only to the authenticated account.
-export async function authorize(companyId, userId, session, writing) {
+export async function authorize(companyId, userId, session, writing, role = "manager") {
   const company = writing
     ? await lockOperation(companyId, session)
     : await Company.findById(companyId).session(session).lean();
@@ -80,7 +80,7 @@ export async function authorize(companyId, userId, session, writing) {
     403,
   );
   const manager = await Membership.exists({
-    company: companyId, user: userId, role: "manager", status: "active",
+    company: companyId, user: userId, role, status: "active",
   }).session(session);
   check(manager, "Accès refusé.", 403);
 }
@@ -139,19 +139,19 @@ export function updateCompanyLogo(companyId, userId, body) {
   });
 }
 
-export function getProfile(companyId, userId) {
+export function getProfile(companyId, userId, role = "manager") {
   return runTransaction(async (session) => {
-    await authorize(companyId, userId, session, false);
+    await authorize(companyId, userId, session, false, role);
     const user = await User.findOne(owner(userId)).select(projection).session(session).lean();
     check(user, "Accès refusé.", 403);
     return present(companyId, user);
   });
 }
 
-export function updateProfile(companyId, userId, body) {
+export function updateProfile(companyId, userId, body, role = "manager") {
   const changes = patchValues(body);
   return runTransaction(async (session) => {
-    await authorize(companyId, userId, session, true);
+    await authorize(companyId, userId, session, true, role);
     // Existing users have no profile revision until their first edit.
     const version = body.revision === 0 ? { $in: [null, 0] } : body.revision;
     const user = await User.findOneAndUpdate(
@@ -181,9 +181,9 @@ function validatePasswordChange(body) {
   return encoded;
 }
 
-export async function changePassword(companyId, userId, tokenVersion, body) {
+export async function changePassword(companyId, userId, tokenVersion, body, role = "manager") {
   const password = validatePasswordChange(body);
-  await authorize(companyId, userId, null, false);
+  await authorize(companyId, userId, null, false, role);
   const filter = { ...owner(userId), tokenVersion };
   const user = await User.findOne(filter).select("password").lean();
   check(user, "Accès refusé.", 403);
@@ -197,7 +197,7 @@ export async function changePassword(companyId, userId, tokenVersion, body) {
   // credential read above on every transaction attempt, across all companies.
   const hash = await bcrypt.hash(password, 12);
   return runTransaction(async (session) => {
-    await authorize(companyId, userId, session, true);
+    await authorize(companyId, userId, session, true, role);
     const updated = await User.updateOne(
       { ...filter, password: user.password },
       {

@@ -18,6 +18,7 @@ type Props = {
   lastName?: string
   email?: string
   company: string
+  roleLabel?: string
   items: AccountItem[]
   appearance?: AppearanceAccess
   go: ManagerProps['go']
@@ -35,6 +36,7 @@ export default function AccountPopover({
   lastName,
   email,
   company,
+  roleLabel = 'Gestionnaire',
   items,
   appearance,
   go,
@@ -115,7 +117,7 @@ export default function AccountPopover({
         type="button"
         className="round"
         ref={trigger}
-        aria-label={'Profil de ' + firstName + ' · Gestionnaire'}
+        aria-label={'Profil de ' + firstName + ' · ' + roleLabel}
         aria-haspopup="dialog"
         aria-expanded={expanded}
         aria-controls={expanded ? id : undefined}

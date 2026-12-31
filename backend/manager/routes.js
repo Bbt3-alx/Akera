@@ -12,6 +12,9 @@ import { check } from "./core.js";
 import { Draft } from "./models.js";
 import { saveDraft, openDraft, uuid } from "./opening.js";
 import { getWorkspace, execute, policy, buyerStatement, lookupTransferCode } from "./commands.js";
+import { counterPolicy, counterWorkspace } from "./commands.js";
+import { counterReceipt } from "./correspondentReceipt.js";
+import { acceptLocalInvitation } from "./localTeam.js";
 import { receiptPdf } from "./paymentsReceipt.js";
 import { changePassword, getCompanyLogo, getProfile, updateCompanyLogo, updateProfile } from "./profile.js";
 import { requestEmailChange, confirmEmailChange } from "./emailChange.js";
@@ -70,6 +73,13 @@ router.post(
     res.json(await buyerStatement(req.params.companyId, req.user, req.body.invitationCode));
   }),
 );
+router.post(
+  "/correspondent/accept",
+  rateLimit({ windowMs: 900000, max: 10, keyGenerator: req => String(req.user.id) }),
+  catchAsync(async (req, res) => {
+    res.json(await acceptLocalInvitation(req.user.id, req.body));
+  }),
+);
 router.use(
   "/:companyId",
   (req, res, next) => {
@@ -103,18 +113,52 @@ router.patch(
     res.json(await updateCompanyLogo(req.params.companyId, req.user.id, req.body));
   }),
 );
-router.get(
-  "/:companyId/profile",
+router.use("/:companyId/correspondent", (req, res, next) => {
+  check(req.context.role === "partner", "Accès refusé.", 403);
+  res.set("Cache-Control", "private, no-store");
+  res.locals.counter = true;
+  next();
+});
+router.get("/:companyId/correspondent", catchAsync(async (req, res) => {
+  res.json(await counterWorkspace(req.params.companyId, req.user.id));
+}));
+router.post("/:companyId/correspondent/recover", catchAsync(async (req, res) => {
+  res.json(await counterWorkspace(req.params.companyId, req.user.id, {commandId: req.body?.commandId}));
+}));
+router.post("/:companyId/correspondent/commands",
+  (req, res, next) => {
+    if (counterPolicy(req.body?.action).pin === false) return next();
+    req.body.transactionPin = req.body.payload?.pin;
+    return verifyTransactionPin(req, res, next);
+  },
   catchAsync(async (req, res) => {
-    check(req.context.role === "manager", "Accès refusé.", 403);
-    res.json(await getProfile(req.params.companyId, req.user.id));
+    res.json(await execute(req.params.companyId, req.user.id, req.body, true));
+  })
+);
+router.get("/:companyId/correspondent/receipts/:reference", catchAsync(async (req, res) => {
+  const state = await counterWorkspace(req.params.companyId, req.user.id);
+  const bytes = await counterReceipt(state, req.params.reference);
+  res.type("application/pdf").send(bytes);
+}));
+
+const profilePaths = suffix => ["/:companyId/profile" + suffix, "/:companyId/correspondent/profile" + suffix];
+function profileRole(req, res) {
+  const role = res.locals?.counter ? "partner" : "manager";
+  check(req.context.role === role, "Accès refusé.", 403);
+  return role;
+}
+router.get(
+  profilePaths(""),
+  catchAsync(async (req, res) => {
+    const role = profileRole(req, res);
+    res.json(await getProfile(req.params.companyId, req.user.id, role));
   }),
 );
 router.patch(
-  "/:companyId/profile",
+  profilePaths(""),
   catchAsync(async (req, res) => {
-    check(req.context.role === "manager", "Accès refusé.", 403);
-    res.json(await updateProfile(req.params.companyId, req.user.id, req.body));
+    const role = profileRole(req, res);
+    res.json(await updateProfile(req.params.companyId, req.user.id, req.body, role));
   }),
 );
 const emailLimit = (max) => rateLimit({
@@ -130,25 +174,25 @@ const emailLimit = (max) => rateLimit({
 });
 
 router.post(
-  "/:companyId/profile/email/request",
+  profilePaths("/email/request"),
   emailLimit(5),
   catchAsync(async (req, res) => {
-    check(req.context.role === "manager", "Accès refusé.", 403);
-    res.json(await requestEmailChange(req.params.companyId, req.user.id, req.authSession, req.body));
+    const role = profileRole(req, res);
+    res.json(await requestEmailChange(req.params.companyId, req.user.id, req.authSession, req.body, role));
   }),
 );
 router.post(
-  "/:companyId/profile/email/confirm",
+  profilePaths("/email/confirm"),
   emailLimit(20),
   catchAsync(async (req, res) => {
-    check(req.context.role === "manager", "Accès refusé.", 403);
-    const result = await confirmEmailChange(req.params.companyId, req.user.id, req.authSession, req.body);
+    const role = profileRole(req, res);
+    const result = await confirmEmailChange(req.params.companyId, req.user.id, req.authSession, req.body, role);
     res.clearCookie("token", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" });
     res.json(result);
   }),
 );
 router.post(
-  "/:companyId/profile/password",
+  profilePaths("/password"),
   rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 5,
@@ -164,8 +208,8 @@ router.post(
     },
   }),
   catchAsync(async (req, res) => {
-    check(req.context.role === "manager", "Accès refusé.", 403);
-    const result = await changePassword(req.params.companyId, req.user.id, req.authSession.tokenVersion, req.body);
+    const role = profileRole(req, res);
+    const result = await changePassword(req.params.companyId, req.user.id, req.authSession.tokenVersion, req.body, role);
     res.clearCookie("token", {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",

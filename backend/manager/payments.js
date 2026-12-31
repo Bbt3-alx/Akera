@@ -3,6 +3,19 @@ import { moveCash } from "./treasuryCash.js";
 import { reservationsFor, reserves } from "./treasuryReserves.js";
 import { issueReceipt } from "./paymentsReceipt.js";
 import {
+  clientReceipt,
+  companyTarget,
+  correctedTerms,
+  debtOf,
+  oldest,
+  recordedTerms,
+  recordMovement,
+  requireClient,
+  requireOrigin,
+  useProfit,
+  verifiedClient,
+} from "./privateFinance.js";
+import {
   activateCode,
   convert,
   correspondent,
@@ -38,6 +51,7 @@ export const paymentAccess = {
 };
 
 function collectTransfer(s, p, ctx) {
+  if (ctx.correspondentWorkspace) requireOrigin(ctx);
   const member = correspondent(s, ctx.memberId);
   const currency = p.currency ?? "FCFA";
   const rate = member.rate ?? s.settings.rate;
@@ -51,104 +65,129 @@ function collectTransfer(s, p, ctx) {
   const clientRate = p.clientRate ?? rate;
   const total = currency === "FCFA" ? fixed : convert(fixed, clientRate, "GNF", s.settings.roundFCFA);
   const gross = currency === "GNF" ? fixed : convert(fixed, clientRate, "FCFA", s.settings.roundGNF);
+  check(p.advance == null || typeof p.advance === "boolean", "Mode de transfert invalide.");
   const advance = p.advance === true;
+  const client = advance && ctx.correspondentWorkspace
+    ? verifiedClient(s, member.id, p.clientId)
+    : p.clientId ? requireClient(s, member.id, p.clientId) : null;
   const share = convert(total, rate);
   const loss = Math.max(0, share - gross);
+  check(!loss || !ctx.correspondentWorkspace || p.acceptLoss === true,
+    "Acceptez explicitement la perte avant de confirmer.");
   check(
     amount(p.coverage ?? 0, "Couverture", true) === loss,
     "Couvrez exactement la perte avant de confirmer cette opération.",
   );
-  const t = createTransfer(s, { ...p, correspondentId: member.id }, ctx.now, total, rate, advance);
+  const t = createTransfer(s, { ...p, client: client?.name ?? p.client, correspondentId: member.id },
+    ctx.now, total, rate, advance);
   t.held = advance ? loss : share;
   member.gnf = amount(member.gnf + t.held, "Avoir", true);
   if (advance) trackAdvance(s, t);
   // Private terms never enter the manager response, journal or receipt.
   const terms = (s.private.terms ??= {});
-  terms[t.id] = { fixed, currency, rate: Number(clientRate), gross, loss, repaid: advance ? 0 : gross };
+  terms[t.id] = {
+    fixed, currency, rate: Number(clientRate), gross, share, total, loss, repaid: advance ? 0 : gross,
+    ...(client && { clientId: client.id }), roundGNF: s.settings.roundGNF,
+  };
+  if (loss) recordMovement(s, ctx, "loss", t, loss);
   activateCode(s, t);
   t.shareable = false;
   log(t, ctx, advance ? "Avance confirmée" : "Collecte confirmée");
-  return { id: t.id, ref: t.ref, code: t.code, total: t.total };
+  const receiptId = clientReceipt(s, t, ctx, advance ? "advance" : "cash", advance ? 0 : gross);
+  return { id: t.id, ref: t.ref, code: t.code, total: t.total, receiptId };
 }
 
 function privateTerms(s, t) {
-  const terms = (s.private.terms ??= {});
-  // Imported advances carry only company amounts. Settle in company units.
-  return (terms[t.id] ??= {
-    rate: t.rate,
-    gross: t.companyShare,
-    loss: 0,
-    repaid: t.held,
-  });
+  const terms = recordedTerms(s, t);
+  check(terms, "Le correspondant doit d’abord compléter ce dossier.", 409);
+  return terms;
 }
 
 function repayAdvance(s, p, ctx) {
+  if (ctx.correspondentWorkspace) requireOrigin(ctx);
   const source = requireTransfer(s, p, ctx);
   check(source.advance, "Aucune avance pour ce transfert.");
+  const { clientId } = privateTerms(s, source);
+  if (ctx.correspondentWorkspace || clientId) verifiedClient(s, ctx.memberId, clientId);
   const member = correspondent(s, ctx.memberId);
-  const candidates = [...s.transfers]
-    .reverse()
-    .filter(
-      (t) =>
-        t.advance &&
-        t.correspondentId === ctx.memberId &&
-        t.client === source.client &&
-        t.status !== "incident" &&
-        t.status !== "verify",
-    )
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const candidates = oldest(s.transfers.filter((t) =>
+    t.advance && t.correspondentId === member.id &&
+    (clientId ? s.private.terms?.[t.id]?.clientId === clientId : t === source) &&
+    t.status !== "incident" && t.status !== "verify",
+  ));
+  const byId = new Map(candidates.map((t) => [t.id, t]));
   const allocations = p.allocations;
   check(allocations == null || Array.isArray(allocations), "Répartition invalide.");
-  let remaining = amount(p.amount);
+  const value = amount(p.amount);
+  let remaining = value;
   const rows = allocations ?? candidates.map((t) => ({ transferId: t.id }));
+  const plan = [];
   for (const row of rows) {
     if (!remaining && !allocations) break;
-    const t = candidates.find((t) => t.id === row?.transferId);
-    check(t, "Cette avance ne relève pas du même client et du même correspondant.");
+    const t = byId.get(row?.transferId);
+    check(t, "Avance répétée ou étrangère à cette fiche client.");
+    byId.delete(t.id);
     const terms = privateTerms(s, t);
-    const debt = Math.max(0, terms.gross - terms.repaid);
+    const debt = debtOf(terms);
     const paid = allocations ? amount(row.amount) : Math.min(remaining, debt);
     if (!paid) continue;
     check(paid <= debt && paid <= remaining, "Répartition supérieure à la dette.");
-    terms.repaid += paid;
     remaining -= paid;
-    // Floor the cumulative share, never individual tranches.
-    const target =
-      terms.loss +
-      Number((BigInt(terms.repaid) * BigInt(t.companyShare - terms.loss)) / BigInt(terms.gross));
+    const target = companyTarget(terms, terms.share ?? t.companyShare, terms.repaid + paid);
     const delta = Math.max(0, target - t.held);
     const entry = advanceFor(s, t);
-    check(delta <= entry.due, "Créance incohérente.", 409);
+    check(entry && delta <= entry.due, "Créance incohérente.", 409);
+    const recovered = Math.max(0, (terms.covered ?? 0) - Math.max(0, t.held - target));
+    plan.push({ t, entry, terms, paid, delta, recovered });
+  }
+  check(!remaining, "Répartition incomplète ou supérieure à la dette.");
+  member.gnf = amount(plan.reduce((n, r) => n + r.delta, member.gnf), "Avoir", true);
+  const details = [];
+  for (const { t, entry, terms, paid, delta, recovered } of plan) {
     if (delta) {
-      member.gnf = amount(member.gnf + delta, "Avoir");
       t.held += delta;
       entry.due -= delta;
       log(t, ctx, "Encaissement entreprise · " + delta + " GNF");
     }
+    terms.repaid += paid;
+    if (recovered > (terms.recovered ?? 0)) {
+      recordMovement(s, ctx, "recovery", t, recovered - (terms.recovered ?? 0));
+      terms.recovered = recovered;
+    }
+    details.push({ transferId: t.id, ref: t.ref, amount: paid, balance: debtOf(terms) });
   }
-  check(!remaining, "Répartition incomplète ou supérieure à la dette.");
-  return { ref: source.ref };
+  const receiptId = clientReceipt(s, source, ctx, "repayment", value, details);
+  return { ref: source.ref, receiptId };
 }
 
 function reportDefault(s, p, ctx) {
+  if (ctx.correspondentWorkspace) requireOrigin(ctx);
   const t = requireTransfer(s, p, ctx);
+  check(!["incident", "verify"].includes(t.status), "Ce dossier est en vérification.", 409);
   const entry = advanceFor(s, t);
-  check(entry?.due > 0, "Aucune créance en attente.");
+  check(entry?.due > 0 && !entry.unrecoverable, "Aucune nouvelle créance à signaler.");
   entry.unrecoverable = true;
   log(t, ctx, "Impayé signalé · créance maintenue sur le correspondant");
   return { ref: t.ref };
 }
 
 function coverAdvance(s, p, ctx) {
+  if (ctx.correspondentWorkspace) requireOrigin(ctx);
   const t = requireTransfer(s, p, ctx);
+  check(!["incident", "verify"].includes(t.status), "Ce dossier est en vérification.", 409);
   const a = advanceFor(s, t);
   const value = amount(p.amount);
-  check(a?.unrecoverable && value <= a.due, "Couverture invalide.");
-  privateTerms(s, t);
+  const profit = amount(p.profit ?? 0, "Bénéfices affectés", true);
+  check(a?.unrecoverable && value <= a.due && profit <= value, "Couverture invalide.");
+  const terms = privateTerms(s, t);
   const member = correspondent(s, ctx.memberId);
-  member.gnf = amount(member.gnf + value, "Avoir");
+  const after = amount(member.gnf + value, "Avoir");
+  const allocations = useProfit(s, ctx.memberId, profit, "allocated");
+  terms.covered = (terms.covered ?? 0) + value;
+  member.gnf = after;
   t.held += value;
   a.due -= value;
+  recordMovement(s, ctx, "coverage", t, value, profit, allocations);
   log(t, ctx, "Créance régularisée · " + value + " GNF");
   return { ref: t.ref };
 }
@@ -234,6 +273,15 @@ function requestChange(s, p, ctx) {
   check(kind !== "replace" || !t.paid, "Le bénéficiaire a déjà reçu un versement.");
   const change = { kind, at: ctx.now, actor: ctx.actorName, reason: field(p.reason, "Motif", 300) };
   if (kind === "amount") change.total = amount(p.total, "Nouveau total");
+  if (ctx.correspondentWorkspace && (kind === "cancel" || (kind === "amount" && change.total >= t.paid))) {
+    const total = kind === "cancel" ? t.paid : change.total;
+    const terms = recordedTerms(s, t);
+    if (terms || kind === "amount") {
+      const proposed = correctedTerms(t, privateTerms(s, t), total, convert(total, t.rate), true);
+      check(kind === "cancel" || !t.advance || proposed.repaid <= proposed.gross,
+        "Le montant corrigé est inférieur au montant déjà encaissé.");
+    }
+  }
   if (kind === "name" || kind === "replace") {
     change.beneficiary = field(p.beneficiary, "Nouveau nom", 100);
     check(change.beneficiary !== t.beneficiary, "Nom identique.");
@@ -253,12 +301,14 @@ function approveCancellation(s, t, ctx) {
   const value = Math.min(t.companyShare, convert(t.paid, t.rate));
   const refund = Math.max(0, t.held - value);
   const advance = advanceFor(s, t);
-  if (advance) {
-    const terms = privateTerms(s, t);
-    terms.gross = Math.min(terms.gross, convert(t.paid, terms.rate));
-    terms.loss = Math.max(0, value - terms.gross);
-    advance.due = Math.max(0, value - t.held);
+  const terms = recordedTerms(s, t);
+  if (terms) {
+    const corrected = correctedTerms(t, terms, t.paid, value);
+    corrected.refund = Math.max(0, terms.repaid - corrected.gross);
+    corrected.contributedLoss = terms.loss;
+    s.private.terms[t.id] = corrected;
   }
+  if (advance) advance.due = Math.max(0, value - t.held);
   t.status = "cancelled";
   revokeCode(s, t);
   // The GNF remain held until actual restitution. Reserve only the excess.
@@ -281,15 +331,15 @@ function adjustTotal(s, t, total, ctx, reason) {
   }
   const next = convert(total, t.rate);
   const terms = privateTerms(s, t);
-  const gross = convert(total, terms.rate);
-  const loss = Math.max(0, next - gross);
-  check(loss <= terms.loss, "Le correspondant doit couvrir la perte supplémentaire avant correction.");
+  const corrected = correctedTerms(t, terms, total, next);
   check(
-    !t.advance || terms.repaid <= gross,
+    !t.advance || terms.repaid <= corrected.gross,
     "Le montant corrigé est inférieur au montant déjà encaissé.",
   );
+  if (!t.advance) corrected.repaid = corrected.gross;
+  const alreadyCovered = (terms.covered ?? 0) - (terms.recovered ?? 0);
   const held = t.advance
-    ? loss + Number((BigInt(terms.repaid) * BigInt(next - loss)) / BigInt(gross))
+    ? Math.min(next, companyTarget(corrected, next, terms.repaid) + alreadyCovered)
     : next;
   const delta = held - t.held;
   if (delta < 0) {
@@ -303,8 +353,7 @@ function adjustTotal(s, t, total, ctx, reason) {
   member.gnf = amount(member.gnf + delta, "Avoir", true);
   const a = advanceFor(s, t);
   if (a) a.due = next - held;
-  terms.gross = gross;
-  terms.loss = loss;
+  s.private.terms[t.id] = corrected;
   t.held = held;
   t.companyShare = next;
   log(t, ctx, "Montant corrigé · " + t.total + " → " + total + " FCFA", { reason });
@@ -360,20 +409,37 @@ function decideChange(s, p, ctx) {
 }
 
 async function refundTransfer(s, p, ctx) {
+  if (ctx.correspondentWorkspace) requireOrigin(ctx);
   const t = requireTransfer(s, p, ctx);
   const r = s.refunds.find((r) => r.transferId === t.id && !r.paid);
-  check(r && t.status === "cancelled", "Aucun remboursement à remettre.", 409);
-  const coverage = reserves(s).entries.find((e) => e.id === r.id);
-  check(coverage?.missing === 0, "Réservation insuffisante pour ce remboursement.", 409);
-  const member = correspondent(s, ctx.memberId);
-  member.gnf -= r.amount;
-  t.held -= r.amount;
-  t.companyShare -= r.amount;
-  r.paid = r.amount;
-  r.receipt = ref("RMB");
-  await issueReceipt(s, t, { ref: r.receipt, amount: r.amount }, ctx, true);
-  log(t, ctx, "Restitution confirmée");
-  return { ref: r.receipt };
+  const terms = ctx.correspondentWorkspace ? privateTerms(s, t) : recordedTerms(s, t);
+  const value = terms?.refund ?? 0;
+  check((r || value) && t.status === "cancelled", "Aucun remboursement à remettre.", 409);
+  if (r) {
+    const coverage = reserves(s).entries.find((e) => e.id === r.id);
+    check(coverage?.missing === 0, "Réservation insuffisante pour ce remboursement.", 409);
+    const member = correspondent(s, ctx.memberId);
+    member.gnf -= r.amount;
+    t.held -= r.amount;
+    t.companyShare -= r.amount;
+    r.paid = r.amount;
+    r.receipt = ref("RMB");
+    await issueReceipt(s, t, { ref: r.receipt, amount: r.amount }, ctx, true);
+    if (terms) {
+      const returned = Math.min(r.amount, (terms.covered ?? 0) - (terms.recovered ?? 0));
+      const lossReturned = Math.min(r.amount - returned, (terms.contributedLoss ?? terms.loss) - terms.loss);
+      if (returned) terms.recovered = (terms.recovered ?? 0) + returned;
+      if (returned + lossReturned > 0) recordMovement(s, ctx, "recovery", t, returned + lossReturned);
+    }
+    log(t, ctx, "Restitution confirmée");
+  }
+  const result = { id: t.id, ref: r?.receipt ?? t.ref };
+  if (value) {
+    terms.refund = 0;
+    terms.refunded = value;
+    result.receiptId = clientReceipt(s, t, ctx, "refund", value);
+  }
+  return result;
 }
 
 function resolveOverpayment(s, p, ctx) {

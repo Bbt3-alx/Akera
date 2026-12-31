@@ -47,12 +47,12 @@ async function deliver(email, code) {
   return "email";
 }
 
-export async function requestEmailChange(companyId, userId, auth, body) {
+export async function requestEmailChange(companyId, userId, auth, body, role = "manager") {
   fields(body, ["newEmail", "currentPassword"]);
   const newEmail = body.newEmail.trim().toLowerCase();
   if (address.validate(newEmail).error)
     throw new ApiError(422, "Adresse e-mail invalide.", "VALIDATION_ERROR");
-  await authorize(companyId, userId, null, false);
+  await authorize(companyId, userId, null, false, role);
   const filter = { ...owner(userId), tokenVersion: auth.tokenVersion };
   const user = await User.findOne(filter).select("email password").lean();
   check(user, "Accès refusé.", 403);
@@ -71,7 +71,7 @@ export async function requestEmailChange(companyId, userId, auth, body) {
   request.digest = proof(userId, request, verificationCode).toString("hex");
   const credential = { ...filter, email: user.email, password: user.password };
   await runTransaction(async (session) => {
-    await authorize(companyId, userId, session, true);
+    await authorize(companyId, userId, session, true, role);
     const saved = await User.updateOne({
       ...credential,
       $or: [
@@ -99,7 +99,7 @@ export async function requestEmailChange(companyId, userId, auth, body) {
   return { challengeId: request.challengeId, expiresAt: request.expiresAt.toISOString(), delivery };
 }
 
-export async function confirmEmailChange(companyId, userId, auth, body) {
+export async function confirmEmailChange(companyId, userId, auth, body, role = "manager") {
   fields(body, ["challengeId", "verificationCode"]);
   if (!/^[0-9a-f-]{36}$/.test(body.challengeId) || !/^\d{6}$/.test(body.verificationCode)) throw invalid();
   const filter = {
@@ -111,7 +111,7 @@ export async function confirmEmailChange(companyId, userId, auth, body) {
   let result;
   try {
     result = await runTransaction(async (session) => {
-      await authorize(companyId, userId, session, true);
+      await authorize(companyId, userId, session, true, role);
       const user = await User.findOne({ ...filter, "emailChange.expiresAt": { $gt: new Date(Date.now()) } })
         .select("email +emailChange").session(session).lean();
       const request = user?.emailChange;

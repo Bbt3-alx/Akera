@@ -344,3 +344,160 @@ test("a legacy invitation is converted once and former managers cannot keep thei
   await a.command(c, 1, "settings", { rate: 17, roundGNF: 1, roundFCFA: 1, threshold: 0 }).expect(403);
   assert.equal(ok(await a.call("get", c, c)).members, undefined);
 });
+
+test("counter scope, lost responses, current PIN, partial payments, private journal and snapshots", async () => {
+  const a = await actor(), b = await actor(), other = await actor();
+  const members = [b, other].map((u, i) => ({
+    id: randomUUID(), role: "correspondent", name: i ? "Ali" : "Moussa", email: u.email, gnf: 0,
+  }));
+  const { companyId: c } = ok(await (await begin(a, { mode: "resume", cash: 5000000, cost: 16, members })).open());
+  for (const u of [b, other]) {
+    const invitation = await Invitation.findOne({ company: c, email: u.email });
+    await acceptCompanyInvitation({ invitationId: invitation.id, userEmail: u.email, userId: u.user.id });
+  }
+  const path = c + "/correspondent";
+  const read = async (u = b) => ok(await u.call("get", path, c));
+  const doc = (id, u = b) => u.call("get", path + "/receipts/" + id, c);
+  const recover = async commandId => ok(await b.call("post", path + "/recover", c).send({ commandId }));
+  const send = (s, action, p, commandId = randomUUID(), u = b) => u.call("post", path + "/commands", c).send({
+    action, commandId, revision: s.revision, privateRevision: s.privateRevision, payload: { pin, ...p },
+  });
+  await a.call("get", path, c).expect(403);
+  await b.call("get", c + "/profile", c).expect(403);
+  const profile = ok(await b.call("get", path + "/profile", c));
+  assert.equal(profile.userId, b.user.id);
+  const prefs = ok(await b.call("patch", path + "/profile", c).send({ revision: profile.revision, preferredName: "Moussa" }));
+  assert.equal(prefs.preferredName, "Moussa");
+  const s = await read();
+  assert.equal(s.memberId, members[0].id);
+  await send(s, "cashDeposit", {}).expect(403);
+  const p = { amount: 1000000, beneficiary: "Awa", client: "Fatou Diallo", clientRate: 16.5, expectedRate: 16.4 };
+  const abandoned = randomUUID();
+  assert.equal((await recover(abandoned)).applied, false);
+  await send(s, "collectTransfer", p, abandoned).expect(409);
+  await send(s, "collectTransfer", { ...p, advance: true }).expect(400);
+  const key = randomUUID();
+  const initial = ok(await send(s, "collectTransfer", p, key));
+  const { code, id: transferId, receiptId } = initial.result;
+  assert.match(code, /^TX-/);
+  const lost = await recover(key);
+  assert.equal(lost.applied, true);
+  assert.equal(lost.id, transferId);
+  assert.ok(!JSON.stringify(lost).includes(code));
+  const replay = ok(await send(s, "collectTransfer", p, key));
+  assert.equal(replay.result.code, undefined);
+  assert.equal(replay.state.transfers.length, 1);
+  assert.equal(replay.state.finance.receipts.length, 1);
+  assert.equal(replay.state.finance.physical, 16500000);
+  assert.equal(replay.state.held, 16400000);
+  assert.equal(replay.state.finance.pending, 100000);
+  const received = (await doc(receiptId).expect(200)).body;
+  await doc(receiptId, other).expect(404);
+  await send(await read(other), "revealCode", { transferId }, randomUUID(), other).expect(409);
+  assert.equal((await read(other)).transfers.length, 0);
+  await send(lost.state, "revealCode", { transferId, pin: "000000" }).expect(401);
+  const revealed = ok(await send(lost.state, "revealCode", { transferId }));
+  assert.equal(revealed.result.code, code);
+  assert.equal(revealed.state.revision, lost.state.revision);
+  assert.equal(revealed.state.privateRevision, lost.state.privateRevision + 1);
+  const pay = { transferId, code, amount: 400000, identityChecked: true, agreement: true };
+  const paid = ok(await a.command(c, lost.state.revision, "payTransfer", pay)).state;
+  assert.ok(!JSON.stringify(paid).includes("revealCode"));
+  assert.equal(paid.private, undefined);
+  assert.equal((await read()).payments[0].remaining, 600000);
+  await send(revealed.state, "collectTransfer", p).expect(409);
+  const cancel = { transferId, kind: "cancel", reason: "Demande client" };
+  const suspended = ok(await send(await read(), "requestChange", cancel)).state;
+  await send(suspended, "revealCode", { transferId }).expect(409);
+  ok(await a.command(c, suspended.revision, "decideChange", { ...cancel, approve: false }));
+  assert.equal(ok(await send(await read(), "revealCode", { transferId })).result.code, code);
+  const next = ok(await send(await read(), "requestChange", cancel)).state;
+  ok(await a.command(c, next.revision, "decideChange", { ...cancel, approve: true }));
+  const cancelled = await read();
+  await send(cancelled, "revealCode", { transferId }).expect(409);
+  assert.equal(cancelled.refunds[0].covered, true);
+  const refund = ok(await send(cancelled, "refundTransfer", { transferId }));
+  assert.equal(refund.state.finance.receipts[0].amount, 9900000);
+  const client = ok(await send(refund.state, "saveClient", { name: p.client, phone: "+224620000000" }));
+  const advance = ok(await send(client.state, "collectTransfer", { ...p, clientId: client.result.id, advance: true }));
+  const repaid = ok(await send(advance.state, "repayAdvance", { transferId: advance.result.id, amount: 12000000 }));
+  assert.equal(repaid.state.finance.debt, 4500000);
+  assert.deepEqual((await doc(receiptId).expect(200)).body, received);
+  for (const r of repaid.state.finance.receipts) {
+    const bytes = (await doc(r.id).expect(200)).body;
+    assert.equal(bytes.toString("ascii", 0, 4), "%PDF");
+    assert.deepEqual((await doc(r.id).expect(200)).body, bytes);
+  }
+  assert.equal(new Set(repaid.state.finance.receipts.map(r => r.kind)).size, 4);
+  const newKey = randomUUID();
+  const original = ok(await send(repaid.state, "collectTransfer", p, newKey));
+  const replacement = { transferId: original.result.id, kind: "replace", beneficiary: "Adama", reason: "Client" };
+  const request = ok(await send(original.state, "requestChange", replacement)).state;
+  const changed = ok(await a.command(c, request.revision, "decideChange", { ...replacement, approve: true })).state;
+  const renewed = changed.transfers.find(t => t.id === original.result.id);
+  assert.notEqual(renewed.code, original.result.code);
+  assert.match(renewed.code, /^TX-/);
+  await send(await read(), "revealCode", { transferId: renewed.id }).expect(409);
+  const past = ok(await send(repaid.state, "collectTransfer", p, newKey));
+  assert.ok(!JSON.stringify(past).includes(original.result.code));
+  assert.ok(!JSON.stringify(past).includes(renewed.code));
+  const last = ok(await send(past.state, "collectTransfer", p));
+  const paidInFull = { transferId: last.result.id, code: last.result.code, amount: p.amount, identityChecked: true };
+  ok(await a.command(c, last.state.revision, "payTransfer", paidInFull));
+  await send(await read(), "revealCode", { transferId: last.result.id }).expect(409);
+  assert.ok(!JSON.stringify(await read()).includes(last.result.code));
+  await Membership.updateOne({ company: c, user: b.user.id }, { $set: { status: "suspended" } });
+  await b.call("get", path, c).expect(403);
+  await doc(receiptId).expect(403);
+});
+
+test("two companies, stale republication, counter-only orders and concurrent partial handovers", async () => {
+  const a = await actor(), b = await actor(), other = await actor();
+  const members = [b, other].map((u, i) => ({
+    id: randomUUID(), role: "correspondent", name: i ? "Ali" : "Moussa",
+    email: u.email, gnf: i ? 0 : 38000000,
+  }));
+  const { companyId: c } = ok(await (await begin(a, {
+    mode: "resume", cash: 6000000, cost: 16, members,
+    buyers: [{ id: "buyer001", name: "Bakary" }],
+    exchanges: [{ id: "change01", ref: "CH1", at: "2025-01-01", buyerId: "buyer001", gnf: 32000000, fcfa: 2000000 }],
+    orders: [{ id: "order001", ref: "RT-1053", at: "2025-01-02", exchangeId: "change01",
+      correspondentId: members[0].id, recipient: "Bakary Traoré", amount: 30000000 }],
+  })).open());
+  const { companyId: second } = ok(await (await begin(a, { members: [{...members[0], gnf: 0}] })).open());
+  for (const [company, u] of [[c, b], [c, other], [second, b]]) {
+    const invite = await Invitation.findOne({ company, email: u.email });
+    await acceptCompanyInvitation({ invitationId: invite.id, userEmail: u.email, userId: u.user.id });
+  }
+  const read = async (company, u = b) => ok(await u.call("get", company + "/correspondent", company));
+  const initial = await read(c);
+  const remote = await read(second);
+  assert.equal(remote.held, 0);
+  assert.equal(remote.orders.length, 0);
+  assert.equal(initial.locked, 30000000);
+  await b.call("get", c + "/correspondent", second).expect(403);
+  const send = (s, action, payload, u = b) => u.call("post", c + "/correspondent/commands", c)
+    .send({ commandId: randomUUID(), action, revision: s.revision, privateRevision: s.privateRevision, payload: { pin, ...payload } });
+  const manager = ok(await a.call("get", c, c));
+  ok(await a.command(c, initial.revision, "settings", manager.settings));
+  await send(initial, "collectTransfer", {
+    client: "Awa", beneficiary: "Ali", amount: 200000, expectedRate: 16.4, clientRate: 16.5,
+  }).expect(409);
+  const state = await read(c);
+  assert.equal(state.settings.rate, initial.settings.rate);
+  assert.equal(state.transfers.length, 0);
+  const p = { id: "order001", amount: 10000000 };
+  await send(await read(c, other), "orderDeliver", p, other).expect(403);
+  await send(state, "orderDeliver", { ...p, amount: 30000001 }).expect(409);
+  await send(state, "orderCancel", p).expect(403);
+  const replies = await Promise.all([1,2].map(() => send(state, "orderDeliver", p)));
+  assert.deepEqual(replies.map(r => r.status).sort(), [200, 409]);
+  const after = await read(c);
+  assert.equal(after.orders[0].sent, 10000000);
+  assert.equal(after.orders[0].deliveries.length, 1);
+  assert.equal(after.locked, 20000000);
+  assert.equal(after.held, 28000000);
+  assert.equal(after.available, 8000000);
+  assert.equal(after.finance.privateCash, 0);
+  assert.equal((await read(second)).held, 0);
+});

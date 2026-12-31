@@ -22,6 +22,8 @@ type Props = Pick<ManagerProps, 'go' | 'selected'> & {
   user: AuthUser
   initials: string
   access: ProfileAccess
+  roleLabel?: string
+  labels?: typeof noticeLabels
 }
 type Loaded = Props & { data: Profile }
 const sections = [
@@ -176,7 +178,7 @@ function Identity({ data, user, initials, access, selected }: Loaded) {
   )
 }
 
-function NotificationPreferences({ data, access }: Pick<Loaded, 'data' | 'access'>) {
+function NotificationPreferences({ data, access, labels = noticeLabels }: Pick<Loaded, 'data' | 'access' | 'labels'>) {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const busy = access.saving || access.refreshing
@@ -202,8 +204,8 @@ function NotificationPreferences({ data, access }: Pick<Loaded, 'data' | 'access
         {categories.map((key) => (
           <label className="personal-switch" key={key}>
             <span>
-              {noticeLabels[key][0]}
-              <small>{noticeLabels[key][1]}</small>
+              {labels[key][0]}
+              <small>{labels[key][1]}</small>
             </span>
             <input
               type="checkbox"
@@ -314,7 +316,7 @@ export default function ManagerProfile(props: Props) {
             <h1>
               {user.firstName} {user.lastName}
             </h1>
-            <span className="personal-role">Gestionnaire</span>
+            <span className="personal-role">{props.roleLabel ?? 'Gestionnaire'}</span>
           </div>
         </div>
       ) : (
@@ -344,7 +346,7 @@ export default function ManagerProfile(props: Props) {
       ) : (
         <>
           <Identity {...props} selected={selected} data={data} />
-          {selected === 'notifications' && <NotificationPreferences access={access} data={data} />}
+          {selected === 'notifications' && <NotificationPreferences access={access} data={data} labels={props.labels} />}
           {selected === 'security' && <Security {...props} data={data} />}
         </>
       )}
