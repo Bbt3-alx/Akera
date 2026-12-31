@@ -13,6 +13,8 @@ import { Draft } from "./models.js";
 import { saveDraft, openDraft, uuid } from "./opening.js";
 import { getWorkspace, execute, policy, buyerStatement, lookupTransferCode } from "./commands.js";
 import { receiptPdf } from "./paymentsReceipt.js";
+import { changePassword, getCompanyLogo, getProfile, updateCompanyLogo, updateProfile } from "./profile.js";
+import { requestEmailChange, confirmEmailChange } from "./emailChange.js";
 
 const router = Router();
 router.use(verifyToken, requireVerifiedUser);
@@ -85,6 +87,91 @@ router.get(
   "/:companyId",
   catchAsync(async (req, res) => {
     res.json(await getWorkspace(req.params.companyId, req.user.id));
+  }),
+);
+router.get(
+  "/:companyId/company-logo",
+  catchAsync(async (req, res) => {
+    check(req.context.role === "manager", "Accès refusé.", 403);
+    res.json(await getCompanyLogo(req.params.companyId, req.user.id));
+  }),
+);
+router.patch(
+  "/:companyId/company-logo",
+  catchAsync(async (req, res) => {
+    check(req.context.role === "manager", "Accès refusé.", 403);
+    res.json(await updateCompanyLogo(req.params.companyId, req.user.id, req.body));
+  }),
+);
+router.get(
+  "/:companyId/profile",
+  catchAsync(async (req, res) => {
+    check(req.context.role === "manager", "Accès refusé.", 403);
+    res.json(await getProfile(req.params.companyId, req.user.id));
+  }),
+);
+router.patch(
+  "/:companyId/profile",
+  catchAsync(async (req, res) => {
+    check(req.context.role === "manager", "Accès refusé.", 403);
+    res.json(await updateProfile(req.params.companyId, req.user.id, req.body));
+  }),
+);
+const emailLimit = (max) => rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.user.id),
+  message: {
+    success: false, code: 429, errorCode: "EMAIL_RATE_LIMITED",
+    message: "Trop de tentatives. Réessayez dans quelques minutes.",
+  },
+});
+
+router.post(
+  "/:companyId/profile/email/request",
+  emailLimit(5),
+  catchAsync(async (req, res) => {
+    check(req.context.role === "manager", "Accès refusé.", 403);
+    res.json(await requestEmailChange(req.params.companyId, req.user.id, req.authSession, req.body));
+  }),
+);
+router.post(
+  "/:companyId/profile/email/confirm",
+  emailLimit(20),
+  catchAsync(async (req, res) => {
+    check(req.context.role === "manager", "Accès refusé.", 403);
+    const result = await confirmEmailChange(req.params.companyId, req.user.id, req.authSession, req.body);
+    res.clearCookie("token", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" });
+    res.json(result);
+  }),
+);
+router.post(
+  "/:companyId/profile/password",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => String(req.user.id),
+    message: {
+      success: false,
+      code: 429,
+      errorCode: "PASSWORD_RATE_LIMITED",
+      message: "Trop de tentatives. Patientez 15 minutes avant de réessayer.",
+    },
+  }),
+  catchAsync(async (req, res) => {
+    check(req.context.role === "manager", "Accès refusé.", 403);
+    const result = await changePassword(req.params.companyId, req.user.id, req.authSession.tokenVersion, req.body);
+    res.clearCookie("token", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+    });
+    res.json(result);
   }),
 );
 router.post(

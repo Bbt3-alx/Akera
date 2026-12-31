@@ -1,52 +1,28 @@
 import { useState } from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import Dialog, { money } from './Dialog'
-import type { AuditEntry, ManagerProps } from './types'
+import type { ManagerProps } from './types'
+import { auditLabels as labels, auditDate as date } from './auditLabels'
 
-const labels: Record<string, string> = {
-  settings: 'Taux et règles',
-  invite: 'Invitation',
-  member: 'Accès d’un membre',
-  cashDeposit: 'Dépôt',
-  cashSend: 'Envoi de fonds',
-  cashReceive: 'Réception',
-  cashResolve: 'Écart de caisse',
-  buyerSave: 'Acheteur',
-  buyerAccess: 'Accès de l’acheteur',
-  exchangeCreate: 'Change partenaire',
-  cashPickup: 'Récupération demandée',
-  cashCollect: 'Collecte FCFA',
-  priority: 'Priorité modifiée',
-  orderCreate: 'Ordre de retrait',
-  orderDeliver: 'Remise de GNF',
-  orderCancel: 'Annulation d’ordre',
-  costCorrect: 'Régularisation de coût',
-  collectTransfer: 'Transfert confirmé',
-  repayAdvance: 'Remboursement d’avance',
-  coverAdvance: 'Couverture d’avance',
-  reportDefault: 'Impayé signalé',
-  verifyTransfer: 'Justificatifs vérifiés',
-  payTransfer: 'Versement',
-  requestChange: 'Demande de modification',
-  decideChange: 'Décision',
-  refundTransfer: 'Remboursement',
-  resolveOverpayment: 'Régularisation du trop-versé',
-  reconcile: 'Rapprochement',
-  resolveCheck: 'Écart examiné',
-}
-const date = (iso: string) =>
-  new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
-export default function Audit({ state, run, pending, hidden, selected, go }: ManagerProps) {
-  const [review, setReview] = useState(false)
+export default function Audit({ state, run, pending, hidden, selected, go, goBack }: ManagerProps) {
+  const linkedEvent = selected?.startsWith('event:') ? selected.slice(6) : ''
+  const linkedReview = selected === 'checks' || !!selected?.startsWith('check:')
+  const [review, setReview] = useState(linkedReview)
   const [query, setQuery] = useState('')
   const [since, setSince] = useState('')
-  const [actor, setActor] = useState(selected || '')
+  const [actor, setActor] = useState(linkedEvent || linkedReview ? '' : selected || '')
   const [action, setAction] = useState('')
-  const [entry, setEntry] = useState<AuditEntry>()
+  const [entryId, setEntryId] = useState(linkedEvent)
+  const entry = state.audit.find((e) => e.id === entryId)
+  const closeEntry = () => (linkedEvent ? go('audit') : setEntryId(''))
   const [error, setError] = useState('')
   const [limit, setLimit] = useState(30)
-  const [reportId, setReportId] = useState('')
-  const report = state.checks.find((x) => x.id === reportId) || state.checks[0]
+  const [reportId, setReportId] = useState(selected?.startsWith('check:') ? selected.slice(6) : '')
+  const report = reportId ? state.checks.find((x) => x.id === reportId) : state.checks[0]
+  const selectReport = (id: string) => {
+    if (linkedReview) go('audit', 'check:' + id)
+    else setReportId(id)
+  }
   const rows = state.audit.filter(
     (e) =>
       (!actor || actor === e.userId) &&
@@ -62,7 +38,7 @@ export default function Audit({ state, run, pending, hidden, selected, go }: Man
     setError('')
     try {
       const result = await run(cmd, params)
-      if (result.id) setReportId(String(result.id))
+      if (result.id) selectReport(String(result.id))
     } catch (e) {
       setError((e as Error).message)
     }
@@ -72,7 +48,11 @@ export default function Audit({ state, run, pending, hidden, selected, go }: Man
       <div className="titlebar">
         <h1>Contrôles</h1>
         <div className="row">
-          <button className="btn" aria-pressed={!review} onClick={() => setReview(false)}>
+          <button
+            className="btn"
+            aria-pressed={!review}
+            onClick={() => (linkedReview ? go('audit') : setReview(false))}
+          >
             Journal d’activité
           </button>
           <button className="btn" aria-pressed={review} onClick={() => setReview(true)}>
@@ -94,12 +74,14 @@ export default function Audit({ state, run, pending, hidden, selected, go }: Man
             </button>
           </div>
           {!report ? (
-            <p className="note">Aucun contrôle effectué pour cette entreprise.</p>
+            <p className="note">
+              {reportId ? 'Contrôle indisponible.' : 'Aucun contrôle effectué pour cette entreprise.'}
+            </p>
           ) : (
             <>
               <label>
                 Contrôle
-                <select value={report.id} onChange={(e) => setReportId(e.target.value)}>
+                <select value={report.id} onChange={(e) => selectReport(e.target.value)}>
                   {state.checks.map((c) => (
                     <option key={c.id} value={c.id}>
                       {date(c.at)} · {c.actor} · {c.issues.length} écart(s)
@@ -205,7 +187,7 @@ export default function Audit({ state, run, pending, hidden, selected, go }: Man
           </div>
           {!rows.length && <p className="note">Aucune opération pour ces critères.</p>}
           {rows.slice(0, limit).map((e) => (
-            <button key={e.id} className="audit-row" onClick={() => setEntry(e)}>
+            <button key={e.id} className="audit-row" onClick={() => setEntryId(e.id)}>
               <span>
                 {labels[e.action] || e.action}
                 <small>{e.ref}</small>
@@ -227,8 +209,8 @@ export default function Audit({ state, run, pending, hidden, selected, go }: Man
       {entry && (
         <Dialog
           title={labels[entry.action] || entry.action}
-          onClose={() => setEntry(undefined)}
-          onBack={() => setEntry(undefined)}
+          onClose={closeEntry}
+          onBack={linkedEvent ? goBack : closeEntry}
         >
           <div className="stack">
             <p>

@@ -3,38 +3,40 @@ import {
   Activity,
   ArrowLeftRight,
   Banknote,
-  Building2,
+  Bell,
   ChevronRight,
   Clock,
   Eye,
   EyeOff,
   HandCoins,
   House,
-  KeyRound,
-  LogOut,
   Menu,
-  Moon,
   RefreshCw,
   Search,
   Settings,
-  Sun,
   Users,
-  UserRound,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import { useMe } from '../auth/hooks'
-import { logout } from '../auth/api'
-import { getStorageItem, setStorageItem } from '../../shared/lib/storage'
+import { reminders, useManagerProfile } from './profileAccess'
+import ManagerProfile from './ManagerProfile'
+import { useCompanyLogo } from './companyLogoAccess'
+import { CompanyMark } from './ProfileEditors'
 import Dialog, { BackButton } from './Dialog'
+import AccountPopover, { type AccountItem } from './AccountPopover'
+import { TransactionPin } from './TransactionPin'
+import LogoutDialog from './LogoutDialog'
 import type { ManagerProps } from './types'
 import ManagerHome from './ManagerHome'
 import ManagerTeam from './ManagerTeam'
 import ManagerSettings from './ManagerSettings'
+import GlobalSearch from './GlobalSearch'
+import { managerForSearch, canSearchRegister } from './managerSearch'
 import './manager.css'
 
 type MenuItem = [string, string, LucideIcon]
-type Panel = 'menu' | 'profile' | 'search' | 'quick'
+type Panel = 'menu' | 'profile' | 'appearance' | 'search' | 'quick' | 'notifications' | 'pin' | 'logout'
 const activity: MenuItem[] = [
   ['home', 'Accueil', House],
   ['transactions', 'Transactions', ArrowLeftRight],
@@ -46,17 +48,19 @@ const treasury: MenuItem[] = [
   ['orders', 'Ordre de retrait', Banknote],
   ['transit', 'Fonds en transit', Clock],
 ]
-const account: MenuItem[] = [
-  ['profile', 'Mon profil', UserRound],
-  ['settings', 'Paramètres', Settings],
-  ['security', 'PIN de transaction', KeyRound],
+const account: AccountItem[] = [
+  ['profile', 'Mon profil'],
+  ['profile', 'Notifications', 'notifications'],
+  ['profile', 'Sécurité', 'security'],
+  ['security', 'PIN de transaction'],
 ]
 const quickActions = [activity[1], treasury[1], treasury[2], treasury[0]]
 const titles = Object.fromEntries([
   ...activity,
   ...treasury,
-  ...account,
+  ...account.filter(([, , section]) => !section),
   ...[
+    ['settings', 'Paramètres'],
     ['team', 'Équipe'],
     ['pay', 'Payer'],
     ['advances', 'Avances'],
@@ -100,75 +104,18 @@ function Navigation({ page, go }: Pick<ManagerProps, 'page' | 'go'>) {
   )
 }
 
-function TransferSearch({
-  state,
-  go,
-  close,
-}: Pick<ManagerProps, 'state' | 'go'> & { close: () => void }) {
-  const [query, setQuery] = useState('')
-  const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
-  const term = fold(query)
-  const input = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => input.current?.focus())
-    return () => cancelAnimationFrame(frame)
-  }, [])
-  const matches = state.transfers.filter((t) =>
-    [t.beneficiary, t.ref, t.externalRef, t.code, t.client].some(
-      (value) => value && fold(value).includes(term),
-    ),
-  )
-  return (
-    <>
-      <label>
-        Nom ou référence
-        <input
-          type="search"
-          autoComplete="off"
-          ref={input}
-          value={query}
-          placeholder="Bénéficiaire ou référence d’origine"
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              close()
-            }
-            if (event.key === 'Enter' && matches.length === 1) go('transactions', matches[0].id)
-          }}
-        />
-      </label>
-      <p className="note" role="status">
-        {matches.length === 0
-          ? 'Aucun transfert trouvé.'
-          : matches.length > 12
-            ? 'Les 12 premiers résultats sur ' + matches.length + '. Précisez la recherche.'
-            : matches.length + ' résultat' + (matches.length > 1 ? 's' : '')}
-      </p>
-      <div>
-        {matches.slice(0, 12).map((t) => (
-          <button className="choice" key={t.id} onClick={() => go('transactions', t.id)}>
-            <span className="grow">
-              {t.beneficiary}
-              <small>
-                {t.ref}
-                {t.externalRef && ' · ' + t.externalRef}
-              </small>
-            </span>
-            <ChevronRight size={16} />
-          </button>
-        ))}
-      </div>
-    </>
-  )
-}
-
 export default function ManagerShell(props: ManagerProps) {
   const { state, page, selected, children, go, hidden, toggleHidden } = props
-  const { data } = useMe()
+  const { data, isError } = useMe()
+  const searchUser = isError ? undefined : managerForSearch(data, state.companyId)
   const [panel, setPanel] = useState<Panel>()
-  const [dark, setDark] = useState(() => getStorageItem('akera.manager.theme') !== 'light')
   const user = data?.user
+  const managerId = searchUser && canSearchRegister(state, state.companyId, searchUser) ? searchUser : undefined
+  const personal = useManagerProfile(state.companyId, managerId)
+  const logo = useCompanyLogo(state.companyId, managerId)
+  const { profile: saved, theme } = personal
+  const notices = saved ? reminders(state, saved.notifications) : []
+  const count = notices.reduce((n, item) => n + item.count, 0)
   const company =
     data?.memberships.find((m) => m.companyId === state.companyId)?.companyName || state.companyName
   const firstName =
@@ -176,18 +123,24 @@ export default function ManagerShell(props: ManagerProps) {
   const initials = ((firstName[0] ?? '') + (user?.lastName?.[0] ?? '')).toLocaleUpperCase('fr') || 'G'
   const workspace = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
+  const searchButton = useRef<HTMLButtonElement>(null)
   const home = ['home', 'cash', 'transit'].includes(page)
-  const contentKey = home ? 'home' : page
+  const contentKey = home ? 'home' : page === 'profile' ? page + (selected ?? '') : page
+  const profile = panel === 'profile' || panel === 'appearance'
   const open = (next: string, id?: string) => {
+    if (next === 'appearance') {
+      setPanel('appearance')
+      return
+    }
+    if (next === 'security') {
+      if (!props.pending) setPanel('pin')
+      return
+    }
     setPanel(undefined)
     go(next, id)
   }
   const homeLabel = 'Accueil · ' + company
   const goHome = () => open('home')
-  const toggleTheme = () => {
-    setStorageItem('akera.manager.theme', dark ? 'light' : 'dark')
-    setDark(!dark)
-  }
   useEffect(() => {
     const previous = document.title
     document.title = (titles[page] ?? 'Gestion') + ' · ' + company + ' · Akera'
@@ -197,28 +150,44 @@ export default function ManagerShell(props: ManagerProps) {
   }, [company, page])
   useEffect(() => {
     if (workspace.current) workspace.current.scrollTop = 0
-    if (!document.querySelector('dialog[open]')) main.current?.focus({ preventScroll: true })
+    if (!document.querySelector('dialog[open]') && !document.activeElement?.closest('.personal-nav'))
+      main.current?.focus({ preventScroll: true })
   }, [contentKey])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        if (!document.querySelector('dialog[open]')) setPanel('search')
+        if (props.pending || document.querySelector('dialog[open]')) return
+        // A popover item is removed when the dialog opens. Restore to a persistent control.
+        if (profile) searchButton.current?.focus({ preventScroll: true })
+        setPanel('search')
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [profile, props.pending])
   const close = () => setPanel(undefined)
-  const theme = dark ? 'dark' : 'light'
   const maskLabel = hidden ? 'Afficher les soldes' : 'Masquer les soldes'
-  const themeLabel = dark ? 'Mode clair' : 'Mode sombre'
-  const profile = panel === 'profile'
   const section =
     page === 'team' ? (
-      <ManagerTeam {...props} />
-    ) : ['settings', 'rates', 'security', 'profile'].includes(page) ? (
-      <ManagerSettings {...props} key={page + selected} theme={theme} toggleTheme={toggleTheme} />
+      <ManagerTeam key={selected} {...props} />
+    ) : page === 'profile' && user ? (
+      <ManagerProfile
+        key={user.id}
+        access={personal}
+        user={user}
+        go={open}
+        selected={selected}
+        initials={initials}
+      />
+    ) : ['settings', 'rates', 'security'].includes(page) ? (
+      <ManagerSettings
+        {...props}
+        go={open}
+        key={page + selected}
+        theme={theme}
+        logo={logo}
+      />
     ) : (
       children
     )
@@ -231,7 +200,7 @@ export default function ManagerShell(props: ManagerProps) {
         <aside className="akm-rail">
           <button className="org" title={homeLabel} aria-label={homeLabel} onClick={goHome}>
             <span className="round">
-              <Building2 size={14} />
+              <CompanyMark logo={logo.data?.logo} />
             </span>
             <span className="grow">{company}</span>
           </button>
@@ -261,29 +230,59 @@ export default function ManagerShell(props: ManagerProps) {
             </button>
             <button
               className="btn search"
-              aria-label="Rechercher un transfert"
+              ref={searchButton}
+              aria-haspopup="dialog"
+              disabled={props.pending}
+              aria-label="Rechercher dans Akera"
               aria-keyshortcuts="Control+K Meta+K"
               onClick={() => setPanel('search')}
             >
               <Search size={17} />
               <span className="desktop">
-                Rechercher un transfert <kbd>Ctrl K</kbd>
+                Rechercher dans Akera <kbd>Ctrl K</kbd>
               </span>
             </button>
             <span className="grow desktop" />
+            <button
+              type="button"
+              className="icon akm-bell"
+              aria-haspopup="dialog"
+              aria-label={count ? 'Notifications · ' + count + ' à consulter' : 'Notifications'}
+              title="Notifications"
+              onClick={() => setPanel('notifications')}
+            >
+              <Bell size={17} />
+              {count > 0 && <span aria-hidden />}
+            </button>
             <button className="icon" title={maskLabel} aria-label={maskLabel} onClick={toggleHidden}>
               {hidden ? <Eye size={17} /> : <EyeOff size={17} />}
             </button>
-            <button className="icon" title={themeLabel} aria-label={themeLabel} onClick={toggleTheme}>
-              {dark ? <Sun size={17} /> : <Moon size={17} />}
-            </button>
             <button
-              className="round"
-              aria-label={'Profil de ' + firstName + ' · Gestionnaire'}
-              onClick={() => setPanel('profile')}
+              className="icon"
+              type="button"
+              title="Paramètres"
+              aria-label="Paramètres"
+              onClick={() => open('settings')}
+              disabled={props.pending}
             >
-              {initials}
+              <Settings size={17} aria-hidden />
             </button>
+            <AccountPopover
+              expanded={profile}
+              initialAppearance={panel === 'appearance'}
+              onOpen={() => setPanel('profile')}
+              onClose={close}
+              onRequestLogout={() => setPanel('logout')}
+              initials={initials}
+              avatar={saved?.avatar}
+              firstName={firstName}
+              lastName={user?.lastName}
+              email={user?.email}
+              company={company}
+              items={account}
+              appearance={personal}
+              go={open}
+            />
           </header>
           <main
             className={'akm-view' + (['transactions', 'payments'].includes(page) ? ' wide' : '')}
@@ -291,63 +290,91 @@ export default function ManagerShell(props: ManagerProps) {
             tabIndex={-1}
           >
             {!home && page !== 'pay' && <BackButton onClick={props.goBack} disabled={props.pending} />}
-            {home && <ManagerHome {...props} firstName={firstName} quick={() => setPanel('quick')} />}
+            {home && (
+              <ManagerHome
+                {...props}
+                firstName={saved?.preferredName || firstName}
+                quick={() => setPanel('quick')}
+              />
+            )}
             {section}
           </main>
         </div>
       </div>
-      {panel && (
+      {panel === 'logout' ? (
+        <LogoutDialog onClose={close} />
+      ) : panel === 'pin' ? (
+        <TransactionPin
+          key={state.companyId + '/' + user?.id}
+          companyId={state.companyId}
+          userId={user?.id}
+          onClose={close}
+        />
+      ) : panel && !profile && (
         <Dialog
-          wide
+          wide={panel !== 'notifications'}
           onClose={close}
           title={
-            profile
-              ? 'Mon compte'
-              : panel === 'menu'
-                ? company
-                : panel === 'search'
-                  ? 'Rechercher un transfert'
+            panel === 'menu'
+              ? company
+              : panel === 'search'
+                ? 'Rechercher dans Akera'
+                : panel === 'notifications'
+                  ? 'Notifications'
                   : 'Raccourcis'
           }
         >
-          {panel === 'search' ? (
-            <TransferSearch state={state} go={open} close={close} />
+          {panel === 'notifications' ? (
+            <div className="stack">
+              <p className="note">{company}</p>
+              {personal.loading ? (
+                <p role="status">Chargement…</p>
+              ) : !saved ? (
+                <div>
+                  <p role="alert">Notifications indisponibles.</p>
+                  <button className="btn quiet" onClick={() => void personal.refresh()}>
+                    Réessayer
+                  </button>
+                </div>
+              ) : notices.length ? (
+                <div>
+                  {notices.map((item) => (
+                    <button
+                      type="button"
+                      key={item.label + item.selected}
+                      className="choice"
+                      onClick={() => open(item.page, item.selected)}
+                    >
+                      <span className="grow">{item.label}</span>
+                      <strong>{item.count}</strong>
+                      <ChevronRight size={16} aria-hidden />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="note">
+                  {Object.values(saved.notifications).some(Boolean)
+                    ? 'Aucun rappel dans les catégories activées.'
+                    : 'Tous vos rappels sont désactivés.'}
+                </p>
+              )}
+              <button className="btn" onClick={() => open('profile', 'notifications')}>
+                Gérer mes notifications
+              </button>
+            </div>
+          ) : panel === 'search' ? (
+            <GlobalSearch companyId={state.companyId} userId={searchUser} go={open} close={close} />
           ) : panel === 'menu' ? (
             <Navigation page={page} go={open} />
           ) : (
             <div>
-              {profile && (
-                <>
-                  <p>
-                    {firstName} {user?.lastName}
-                  </p>
-                  <small>{user?.email} · Gestionnaire</small>
-                  <hr />
-                </>
-              )}
-              {(profile ? account : quickActions).map(([key, label, Icon]) => (
+              {quickActions.map(([key, label, Icon]) => (
                 <button className="choice" onClick={() => open(key)} key={key}>
                   <Icon size={17} />
                   <span className="grow">{label}</span>
                   <ChevronRight size={16} />
                 </button>
               ))}
-              {profile && (
-                <>
-                  <button className="choice" onClick={() => open('settings', 'companies')}>
-                    <Building2 size={17} />
-                    <span className="grow">
-                      Mes entreprises<small>{company}</small>
-                    </span>
-                    <ChevronRight size={16} />
-                  </button>
-                  <hr />
-                  <button className="choice" onClick={() => void logout()}>
-                    <LogOut size={17} />
-                    Se déconnecter
-                  </button>
-                </>
-              )}
             </div>
           )}
         </Dialog>

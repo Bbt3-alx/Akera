@@ -82,7 +82,7 @@ const verifyToken = async (req, res, next) => {
     return next(new ApiError(401, "Session expired", "TOKEN_EXPIRED"));
   }
 
-  req.authSession = session;
+  req.authSession = { ...session, tokenVersion: payload.tokenVersion };
   req.user = { id: payload.sub, email: user.email };
   const limitVerifiedRead = req.app?.locals?.limitVerifiedRead;
   if (limitVerifiedRead) return limitVerifiedRead(req, res, next);

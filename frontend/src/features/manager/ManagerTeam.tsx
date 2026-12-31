@@ -366,8 +366,14 @@ function MemberDetails({
 
 export default function ManagerTeam(context: ManagerProps) {
   const { state, pending, selected } = context
-  const [tab, setTab] = useState(selected === 'invitations' ? 'invites' : 'members')
-  const [status, setStatus] = useState('active')
+  const roster = state.members.filter((m) => m.role !== 'buyer')
+  const linkedMember = roster.find((m) => m.id === selected)
+  const [tab, setTab] = useState(
+    selected === 'invitations' || (linkedMember && pendingInvite(linkedMember)) ? 'invites' : 'members',
+  )
+  const [status, setStatus] = useState<string>(
+    linkedMember && !pendingInvite(linkedMember) ? linkedMember.status : 'active',
+  )
   const [role, setRole] = useState('')
   const [query, setQuery] = useState('')
   const [current, setCurrent] = useState(1)
@@ -375,7 +381,6 @@ export default function ManagerTeam(context: ManagerProps) {
   const [overview, setOverview] = useState(false)
   const [operation, setOperation] = useState<Operation>()
   const [notice, setNotice] = useState('')
-  const roster = state.members.filter((m) => m.role !== 'buyer')
   const invites = tab === 'invites'
   const filtered = roster.filter(
     (m) =>
@@ -396,6 +401,7 @@ export default function ManagerTeam(context: ManagerProps) {
   }
   const close = () => {
     if (pending) return
+    if (linkedMember) return context.go('team')
     setOverview(false)
     setFocusId(undefined)
     setOperation(undefined)

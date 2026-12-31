@@ -22,6 +22,8 @@ const notices: Record<SessionNotice, string> = {
   pending: 'Session verrouillée. Vérification de la déconnexion du serveur…',
   unconfirmed: 'La session est verrouillée sur cet appareil. La déconnexion du serveur reste à confirmer.',
   signedOut: 'Vous êtes déconnecté.',
+  passwordChanged: 'Mot de passe modifié. Reconnectez-vous avec votre nouveau mot de passe.',
+  emailChanged: 'Adresse e-mail modifiée. Reconnectez-vous avec votre nouvelle adresse et votre mot de passe habituel.',
   changed: 'Votre session n’est plus active. Reconnectez-vous.',
   expired: 'Votre session a expiré. Reconnectez-vous pour continuer.',
 }

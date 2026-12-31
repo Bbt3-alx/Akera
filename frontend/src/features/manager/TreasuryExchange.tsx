@@ -52,8 +52,9 @@ function downloadStatement(name: string, agreements: Exchange[]) {
 
 export default function TreasuryExchange(api: ManagerProps) {
   const { state: s, go, hidden, page, selected } = api
-  const [view, setView] = useState('')
-  const [buyerId, setBuyerId] = useState('')
+  const linkedBuyer = page === 'exchange' && s.buyers.find((b) => selected === 'buyer:' + b.id)
+  const [view, setView] = useState(linkedBuyer ? 'buyer' : '')
+  const [buyerId, setBuyerId] = useState(linkedBuyer ? linkedBuyer.id : '')
   const [sourceBuyer, setSourceBuyer] = useState('')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
@@ -334,7 +335,12 @@ export default function TreasuryExchange(api: ManagerProps) {
         </Dialog>
       )}
       {view && (
-        <Dialog title={modalTitle[view]} onClose={close} onBack={back} backDisabled={api.pending}>
+        <Dialog
+          title={modalTitle[view]}
+          onClose={linkedBuyer ? () => go('exchange') : close}
+          onBack={linkedBuyer && view === 'buyer' ? api.goBack : back}
+          backDisabled={api.pending}
+        >
           <div className="tr-list stack">
             {view === 'buyers' && (
               <>

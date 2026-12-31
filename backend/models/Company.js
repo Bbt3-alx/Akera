@@ -52,6 +52,14 @@ const companySchema = new Schema(
     },
     operationRevision: { type: Number, default: 0 },
     correspondentWorkspace: Boolean,
+    // Private to the Correspondants manager UI, separate from receipt branding.
+    workspaceLogo: {
+      type: new Schema({
+        revision: { type: Number, min: 0, required: true },
+        logo: { type: String, maxlength: 9216 },
+      }, { _id: false }),
+      select: false,
+    },
     profileVersion: { type: Number, default: 0 },
     freeze: {
       type: new Schema({

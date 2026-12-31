@@ -1,0 +1,459 @@
+.akm .akm-portrait {
+  display: grid;
+  place-items: center;
+  position: relative;
+  border-radius: 50%;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.akm .akm-portrait canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.akm .akm-bell {
+  position: relative;
+  flex: none;
+}
+.akm .akm-bell > span {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.akm .akm-personal {
+  max-width: 700px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.akm .personal-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.akm .personal-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.akm .personal-role {
+  border: var(--rule);
+  border-radius: 4px;
+  padding: 1px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.akm .personal-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 26px;
+  border-bottom: var(--rule);
+}
+.akm .personal-nav button {
+  min-height: 44px;
+  color: var(--muted);
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-size: 14px;
+}
+.akm .personal-nav button[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: currentColor;
+}
+.akm .akm-personal h2 {
+  font-size: 17px;
+  font-weight: 500;
+  margin-bottom: 10px;
+}
+.akm .akm-personal strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+.akm .akm-personal small,
+.akm .personal-credentials small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+  line-height: 19px;
+  font-size: 13px;
+}
+.akm .personal-heading > .akm-portrait,
+.akm .personal-photo .akm-portrait {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  background: var(--select);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 500;
+}
+.akm .personal-photo .akm-portrait {
+  width: 40px;
+  height: 40px;
+  font-size: 15px;
+}
+.akm .personal-row {
+  display: grid;
+  grid-template-columns: minmax(128px, 31%) 1fr;
+  gap: 18px;
+  padding: 17px 0;
+  border-top: var(--rule);
+}
+.akm .personal-row.personal-photo {
+  border-top: 0;
+  padding-top: 0;
+}
+.akm .personal-session {
+  align-items: center;
+}
+.akm .personal-row > :first-child {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 24px;
+}
+.akm .personal-row label {
+  padding-top: 8px;
+}
+.akm .personal-identity {
+  border-bottom: var(--rule);
+}
+.akm .personal-contact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.akm .personal-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  border-radius: 4px;
+}
+.akm .personal-company-mark {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.akm .personal-heading .personal-company-mark {
+  width: 48px;
+  height: 48px;
+}
+.akm .personal-company-mark > .akm-portrait {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.akm .org .personal-company-mark {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: inherit;
+  box-shadow: none;
+  color: inherit;
+}
+.akm .org .personal-company-mark svg {
+  width: 14px;
+  height: 14px;
+}
+.akm .personal-editor {
+  display: contents;
+}
+.akm .personal-editor .sheet.center {
+  --editor-pad: clamp(20px, 6vw, 38px);
+  --surface: var(--bg);
+  width: min(456px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  border-radius: 14px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 23px;
+  color: var(--text);
+  box-shadow: 0 14px 52px #08081933;
+}
+.akm .personal-editor .sheet.center::backdrop {
+  background: #09091066;
+  backdrop-filter: blur(5px);
+}
+.akm .personal-editor .sheet .panel-head {
+  padding: calc(var(--editor-pad) - 6px) calc(var(--editor-pad) - 8px) 8px var(--editor-pad);
+}
+.akm .personal-editor .panel-head h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 26px;
+}
+.akm .personal-editor .panel-body {
+  padding: 12px var(--editor-pad) var(--editor-pad);
+}
+.akm .personal-editor form {
+  display: grid;
+  gap: 18px;
+}
+.akm .personal-editor label,
+.akm .personal-editor .personal-upload-label {
+  display: block;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 20px;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.akm .personal-editor .note {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 23px;
+}
+.akm .personal-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-block: 4px;
+}
+.akm .personal-preview > .akm-portrait {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--select);
+  flex: none;
+  color: var(--ink);
+}
+.akm .personal-preview > span:nth-child(2) {
+  flex: 1 1 90px;
+}
+.akm .personal-preview .btn.personal-remove {
+  margin-left: auto;
+  padding-inline: 12px;
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 14%, var(--bg));
+}
+.akm .personal-preview .btn.personal-remove:hover {
+  background: color-mix(in srgb, var(--red) 20%, var(--bg));
+}
+.akm .personal-editor .personal-upload {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 19px 16px;
+  background: var(--soft);
+  border: var(--rule);
+  color: var(--ink);
+  border-radius: 9px;
+}
+.akm .personal-upload > * {
+  pointer-events: none;
+}
+.akm .personal-upload > svg {
+  color: var(--muted);
+}
+.akm .personal-editor .personal-upload:is(:hover, [data-dragging]) {
+  border-color: var(--blue);
+  background: var(--hover);
+}
+.akm .personal-editor .personal-upload small {
+  margin-top: 3px;
+}
+.akm .personal-editor form > label {
+  margin-bottom: -10px;
+}
+.akm .personal-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+.akm .personal-dialog-actions .btn {
+  min-height: 40px;
+  min-width: 112px;
+  justify-content: center;
+  padding-inline: 20px;
+}
+.akm .personal-editor input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.akm .personal-row .verified {
+  display: flex;
+  margin-top: 0;
+  align-items: center;
+  color: var(--green);
+  gap: 5px;
+}
+.akm .personal-editor .personal-email-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.24em;
+  font-size: 18px;
+}
+.akm .personal-editor .personal-retry-email {
+  justify-self: start;
+  min-height: 36px;
+}
+.akm .personal-status {
+  padding-bottom: 16px;
+  text-align: right;
+  color: var(--green);
+}
+.akm .personal-credentials small[role='alert'] {
+  color: var(--red);
+}
+@media (max-width: 425px) {
+  .akm .personal-credentials .personal-dialog-actions .btn {
+    width: 100%;
+  }
+}
+@media (max-width: 680px), (pointer: coarse) {
+  .akm .personal-edit,
+  .akm .akm-personal .btn,
+  .akm .personal-credentials .btn,
+  .akm .personal-credentials input[type='password'] {
+    min-height: 44px;
+  }
+}
+.akm .personal-row p + .btn {
+  margin-top: 8px;
+}
+.akm .akm-personal .personal-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-size: 15px;
+  letter-spacing: inherit;
+  gap: 18px;
+  padding-block: 16px;
+  border-bottom: var(--rule);
+}
+.akm .personal-switch input[role='switch'] {
+  appearance: none;
+  position: relative;
+  cursor: pointer;
+  background: var(--border);
+  width: 38px;
+  height: 23px;
+  border-radius: 20px;
+  padding: 0;
+}
+.akm .personal-switch input[role='switch']::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto auto 3px;
+  border-radius: 50%;
+  background: white;
+  width: 17px;
+  height: 17px;
+}
+.akm .personal-switch input[role='switch']:checked {
+  background: var(--accent);
+}
+.akm .personal-switch input[role='switch']:checked::before {
+  transform: translateX(15px);
+}
+.akm .akm-personal [aria-disabled='true'] {
+  cursor: wait;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .akm .personal-switch input[role='switch']::before {
+    transition: transform 120ms ease-out;
+  }
+}
+@media (forced-colors: active) {
+  .akm .personal-switch input[role='switch'] {
+    appearance: auto;
+  }
+  .akm .personal-switch input[role='switch']::before {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .akm .personal-editor input {
+    font-size: 16px;
+  }
+  .akm .personal-dialog-actions .btn {
+    min-width: 0;
+    padding-inline: 14px;
+  }
+  .akm .personal-nav {
+    gap: clamp(12px, 4vw, 22px);
+  }
+  .akm .personal-nav button {
+    font-size: 13px;
+  }
+  .akm .personal-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    padding-block: 12px;
+  }
+  .akm .personal-row label {
+    padding-top: 0;
+  }
+  .akm .personal-row input {
+    font-size: 16px;
+  }
+  .akm .personal-heading {
+    gap: 12px;
+  }
+  .akm .personal-heading > .akm-portrait,
+  .akm .personal-heading .personal-company-mark {
+    width: 40px;
+    height: 40px;
+    font-size: 15px;
+  }
+  .akm .personal-name {
+    column-gap: 10px;
+  }
+  .akm .personal-heading h1 {
+    font-size: 22px;
+    line-height: 28px;
+  }
+}
+@media (max-height: 560px), (max-width: 360px) {
+  .akm .personal-editor .sheet.center {
+    --editor-pad: 16px;
+  }
+  .akm .personal-editor .panel-body {
+    padding-top: 6px;
+  }
+  .akm .personal-editor form {
+    gap: 12px;
+  }
+  .akm .personal-editor form > label {
+    margin-bottom: -4px;
+  }
+  .akm .personal-editor .personal-upload {
+    padding: 12px;
+  }
+  .akm .personal-dialog-actions {
+    margin-top: 2px;
+  }
+}
+@media (max-width: 368px) {
+  .akm .akm-top:has(.akm-bell) .mobile-brand {
+    gap: 4px;
+  }
+  .akm .akm-top:has(.akm-bell) .short-id {
+    padding-left: 4px;
+  }
+}

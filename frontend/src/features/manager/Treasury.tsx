@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ManagerProps, ManagerState } from './types'
 import type { Commitment } from './treasuryTypes'
 import { Command, Item, Line, Reason } from './TreasuryControls'
@@ -6,6 +6,20 @@ import TreasuryExchange from './TreasuryExchange'
 import TreasuryCash from './TreasuryCash'
 import Dialog, { money } from './Dialog'
 import './treasury.css'
+
+// Place focus after the workspace has reset its scroll position for this page.
+function useLinkedFocus<T extends HTMLElement>(selected?: string) {
+  const ref = useRef<T>(null)
+  useEffect(() => {
+    if (!selected || !ref.current) return
+    const frame = requestAnimationFrame(() => {
+      ref.current?.focus({ preventScroll: true })
+      ref.current?.scrollIntoView?.({ block: 'center' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [selected])
+  return ref
+}
 
 // An override keeps existing orders but may change the coverage of several
 // other commitments. Preview each affected line before requesting the PIN.
@@ -28,6 +42,7 @@ function priorityPreview(s: ManagerState, target: Commitment) {
 
 function Reservations(api: ManagerProps) {
   const { state: s, hidden, go } = api
+  const linkedRow = useLinkedFocus<HTMLButtonElement>(api.selected)
   const [override, setOverride] = useState('')
   const g = (v: number) => money(v, 'GNF', hidden)
   const r = s.reserves
@@ -66,6 +81,7 @@ function Reservations(api: ManagerProps) {
           <section className="stack" key={e.id}>
             <div className="pair">
               <button
+                ref={api.selected === e.id ? linkedRow : undefined}
                 className="link"
                 onClick={() => {
                   if (e.type === 'refund') go('transactions', transfer(e.id)?.id)
@@ -142,7 +158,11 @@ function Reservations(api: ManagerProps) {
 
 function Results(api: ManagerProps) {
   const { state: s, go, hidden } = api
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const linkedAdjustment = s.adjustments.find((a) => api.selected === 'adjustment:' + a.id)
+  const linkedRow = useLinkedFocus<HTMLElement>(linkedAdjustment?.id)
+  const [month, setMonth] = useState(() =>
+    (linkedAdjustment?.at ?? new Date().toISOString()).slice(0, 7),
+  )
   const [correction, setCorrection] = useState('')
   const [newCost, setNewCost] = useState(0)
   const g = (v: number) => money(v, 'GNF', hidden)
@@ -221,8 +241,8 @@ function Results(api: ManagerProps) {
             <h3>Régularisations de la période</h3>
             <div>
               {changes.map((a) => (
-                <details key={a.id}>
-                  <summary>
+                <details key={a.id} open={a === linkedAdjustment}>
+                  <summary ref={a === linkedAdjustment ? linkedRow : undefined}>
                     {date(a.at)} · {a.source || 'Coût du stock'} · {g(a.delta)}
                   </summary>
                   <p>

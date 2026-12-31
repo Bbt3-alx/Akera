@@ -2033,6 +2033,16 @@
   .akm .akm-form .duo {
     align-items: start;
   }
+  .akm .akm-pin-form {
+    gap: 16px;
+  }
+  .akm .akm-pin-form input[type='password'] {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .akm .akm-pin-form .formfoot .btn {
+    min-height: 44px;
+  }
   .akm .keys {
     font-size: 11px;
     padding-inline: 4px;

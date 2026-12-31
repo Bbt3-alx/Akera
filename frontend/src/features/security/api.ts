@@ -20,24 +20,26 @@ export async function getTransactionPinStatus(): Promise<TransactionPinStatus> {
 
 export async function setupTransactionPin(
   payload: SetupTransactionPinPayload,
+  ...options: [config?: { timeout: number }]
 ): Promise<TransactionPinStatus> {
   const response = await http.post<
     ApiResponse<TransactionPinStatus>,
     ApiResponse<TransactionPinStatus>,
     SetupTransactionPinPayload
-  >('/security/transaction-pin/setup', payload)
+  >('/security/transaction-pin/setup', payload, ...options)
 
   return unwrapApiResponse(response)
 }
 
 export async function changeTransactionPin(
   payload: ChangeTransactionPinPayload,
+  ...options: [config?: { timeout: number }]
 ): Promise<TransactionPinStatus> {
   const response = await http.patch<
     ApiResponse<TransactionPinStatus>,
     ApiResponse<TransactionPinStatus>,
     ChangeTransactionPinPayload
-  >('/security/transaction-pin/change', payload)
+  >('/security/transaction-pin/change', payload, ...options)
 
   return unwrapApiResponse(response)
 }

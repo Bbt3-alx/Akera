@@ -21,6 +21,7 @@ export default function Dialog({
   onClose,
   onBack,
   backDisabled,
+  closeDisabled,
   wide,
   children,
 }: {
@@ -28,6 +29,7 @@ export default function Dialog({
   onClose: () => void
   onBack?: () => void
   backDisabled?: boolean
+  closeDisabled?: boolean
   wide?: boolean
   children: ReactNode
 }) {
@@ -66,7 +68,7 @@ export default function Dialog({
     >
       <header className="panel-head pair">
         <h2 id={label}>{title}</h2>
-        <button type="button" className="icon" aria-label="Fermer" onClick={onClose}>
+        <button type="button" className="icon" aria-label="Fermer" disabled={closeDisabled} onClick={onClose}>
           <X size={19} />
         </button>
       </header>

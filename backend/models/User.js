@@ -7,6 +7,43 @@ const userSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
     password: { type: String, required: true },
     phone: { type: String, required: false },
+    emailChange: {
+      type: new Schema(
+        {
+          challengeId: String,
+          companyId: String,
+          sessionDigest: String,
+          tokenVersion: Number,
+          sourceEmail: String,
+          newEmail: String,
+          digest: String,
+          attempts: Number,
+          requestedAt: Date,
+          expiresAt: Date,
+          delivered: Boolean,
+        },
+        { _id: false },
+      ),
+      select: false,
+    },
+    managerProfile: {
+      type: new Schema(
+        {
+          revision: { type: Number, min: 0 },
+          preferredName: String,
+          avatar: String,
+          theme: { type: String, enum: ["light", "dark", "system"] },
+          notifications: {
+            transfers: Boolean,
+            treasury: Boolean,
+            team: Boolean,
+            checks: Boolean,
+          },
+        },
+        { _id: false },
+      ),
+      select: false,
+    },
     isActive: { type: Boolean, default: true },
     transactionPinHash: {type: String, select: false},
     lastLogin: { type: Date },

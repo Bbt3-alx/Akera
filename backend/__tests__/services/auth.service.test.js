@@ -9,9 +9,10 @@ jest.mock("../../mail/mails.js", () => ({
   sendWelcomeEmail: jest.fn(),
 }));
 
-import { sendVerificationEmail } from "../../mail/mails.js";
+import { sendResetPasswordEmail, sendVerificationEmail } from "../../mail/mails.js";
 import User from "../../models/User.js";
 import {
+  forgotPassword,
   loginUser,
   resendVerificationEmail,
   signupUser,
@@ -118,6 +119,71 @@ describe("auth service email verification", () => {
       statusCode: 403,
       errorCode: "EMAIL_NOT_VERIFIED",
     });
+  });
+});
+
+describe("forgotPassword and email changes", () => {
+  const email = "awa@example.test";
+  const account = { _id: new mongoose.Types.ObjectId() };
+  const previousClientUrl = process.env.CLIENT_URL;
+
+  afterEach(() => {
+    if (previousClientUrl === undefined) delete process.env.CLIENT_URL;
+    else process.env.CLIENT_URL = previousClientUrl;
+    jest.restoreAllMocks();
+    sendResetPasswordEmail.mockReset();
+  });
+
+  it("matches the normalized address at write time and sends only the stored link", async () => {
+    const now = Date.now();
+    jest.spyOn(Date, "now").mockReturnValue(now);
+    process.env.CLIENT_URL = "https://akera.example.test";
+    const issue = jest.spyOn(User, "findOneAndUpdate").mockReturnValue(createLeanQuery(account));
+    const cleanup = jest.spyOn(User, "updateOne").mockResolvedValue({ modifiedCount: 1 });
+
+    const reply = await forgotPassword({ email: "  Awa@Example.Test " });
+
+    expect(issue).toHaveBeenCalledTimes(1);
+    expect(issue).toHaveBeenCalledWith(
+      { email },
+      { $set: { resetPasswordToken: expect.stringMatching(/^[a-f0-9]{40}$/), resetPasswordExpiresAt: now + 3600000 } },
+      { projection: { _id: 1 } },
+    );
+    const token = issue.mock.calls[0][1].$set.resetPasswordToken;
+    expect(sendResetPasswordEmail).toHaveBeenCalledTimes(1);
+    expect(sendResetPasswordEmail).toHaveBeenCalledWith(email, `https://akera.example.test/reset-password/${token}`);
+    expect(cleanup).not.toHaveBeenCalled();
+
+    // A simultaneous change removed the old address before the second write.
+    issue.mockReturnValue(createLeanQuery(null));
+    await expect(forgotPassword({ email })).resolves.toEqual(reply);
+    expect(sendResetPasswordEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not write or send for invalid addresses", async () => {
+    const issue = jest.spyOn(User, "findOneAndUpdate").mockReturnValue(createLeanQuery(null));
+    await expect(forgotPassword({ email: "missing-domain@" })).rejects.toMatchObject({ statusCode: 422 });
+    expect(issue).not.toHaveBeenCalled();
+    expect(sendResetPasswordEmail).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("revokes only the undelivered token (newer request: %s)", async (resend) => {
+    const issue = jest.spyOn(User, "findOneAndUpdate").mockReturnValue(createLeanQuery(account));
+    const cleanup = jest.spyOn(User, "updateOne").mockResolvedValue({ modifiedCount: resend ? 0 : 1 });
+    const deliveryError = new Error("Delivery failed");
+    sendResetPasswordEmail.mockImplementationOnce(async () => {
+      if (resend) await forgotPassword({ email });
+      throw deliveryError;
+    });
+
+    await expect(forgotPassword({ email })).rejects.toBe(deliveryError);
+    const first = issue.mock.calls[0][1].$set.resetPasswordToken;
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(cleanup).toHaveBeenCalledWith(
+      { _id: account._id, email, resetPasswordToken: first },
+      { $unset: { resetPasswordToken: 1, resetPasswordExpiresAt: 1 } },
+    );
+    if (resend) expect(issue.mock.calls[1][1].$set.resetPasswordToken).not.toBe(first);
   });
 });
 

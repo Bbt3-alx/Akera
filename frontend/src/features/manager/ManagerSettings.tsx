@@ -5,56 +5,29 @@ import {
   Building2,
   ChevronRight,
   ClipboardList,
-  KeyRound,
-  Layers,
-  LogOut,
+  LockKeyhole,
   Mail,
-  Moon,
   Percent,
   ShieldCheck,
-  Sun,
   Users,
   UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import { useMe } from '../auth/hooks'
-import { logout } from '../auth/api'
 import { useAcceptInvitation, useMyInvitations, useRejectInvitation } from '../invitations/hooks'
 import { money } from './Dialog'
 import { ZeroDefaultAmount } from './ZeroDefaultAmount'
-import { CompanySettings } from '../settings/CompanySettings'
+import ManagerCompanyProfile from './ManagerCompanyProfile'
+import type { CompanyLogoAccess } from './companyLogoAccess'
 import { MyCompanies } from '../settings/MyCompanies'
 import { Recovery } from '../settings/Recovery'
-import {
-  useChangeTransactionPin,
-  useSetupTransactionPin,
-  useTransactionPinStatus,
-} from '../security/hooks'
-import { setupTransactionPinSchema, changeTransactionPinSchema } from '../security/viewModel'
+import { PinField, TransactionPin } from './TransactionPin'
 import type { ManagerProps } from './types'
 import '../settings/settings.css'
 
-type Props = ManagerProps & { theme: 'dark' | 'light'; toggleTheme: () => void }
+type Props = ManagerProps & { theme: 'dark' | 'light'; logo: CompanyLogoAccess }
 const formatRate = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 8 })
 const fieldRate = (n: number) => Number((n * 5000).toFixed(8))
-
-function PinField({ label, name }: { label: string; name: string }) {
-  return (
-    <label>
-      {label}
-      <input
-        required
-        type="password"
-        name={name}
-        autoComplete="off"
-        maxLength={6}
-        pattern="[0-9]{6}"
-        inputMode="numeric"
-        placeholder="6 chiffres"
-      />
-    </label>
-  )
-}
 
 function ReceivedInvitations({ hidden }: { hidden: boolean }) {
   const inbox = useMyInvitations(true)
@@ -121,95 +94,6 @@ function ReceivedInvitations({ hidden }: { hidden: boolean }) {
       )}
       <p role="status">{message}</p>
       <p role="alert">{(accept.error ?? reject.error)?.message}</p>
-    </section>
-  )
-}
-
-function Security() {
-  const status = useTransactionPinStatus()
-  const setup = useSetupTransactionPin()
-  const change = useChangeTransactionPin()
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const configured = status.data?.configured
-  const busy = setup.isPending || change.isPending
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (busy) return
-    setNotice('')
-    setError('')
-    const form = event.currentTarget
-    const data = new FormData(form)
-    const currentPassword = data.get('password')
-    try {
-      if (configured) {
-        const payload = changeTransactionPinSchema.parse({
-          currentTransactionPin: data.get('current'),
-          newTransactionPin: data.get('next'),
-          confirmNewTransactionPin: data.get('confirm'),
-          currentPassword,
-        })
-        await change.mutateAsync({
-          currentPassword: payload.currentPassword,
-          currentTransactionPin: payload.currentTransactionPin,
-          newTransactionPin: payload.newTransactionPin,
-        })
-      } else {
-        const payload = setupTransactionPinSchema.parse({
-          transactionPin: data.get('next'),
-          confirmTransactionPin: data.get('confirm'),
-          currentPassword,
-        })
-        await setup.mutateAsync({
-          currentPassword: payload.currentPassword,
-          transactionPin: payload.transactionPin,
-        })
-      }
-      setNotice(configured ? 'PIN modifié.' : 'PIN créé.')
-    } catch (e) {
-      setError(
-        data.get('next') !== data.get('confirm')
-          ? 'Les deux saisies du nouveau PIN doivent être identiques.'
-          : e instanceof Error
-            ? e.message
-            : 'Impossible de confirmer la modification.',
-      )
-    } finally {
-      form.reset()
-    }
-  }
-  return (
-    <section className="stack akm-form">
-      <h1>PIN de transaction</h1>
-      {status.error || status.isPaused ? (
-        <div className="stack">
-          <p role="alert">Le statut du PIN est indisponible.</p>
-          <button className="btn" onClick={() => void status.refetch()}>
-            Réessayer
-          </button>
-        </div>
-      ) : !status.data ? (
-        <p role="status">Vérification du PIN…</p>
-      ) : (
-        <form key={String(configured)} className="stack" onSubmit={submit}>
-          {configured && <PinField label="PIN actuel" name="current" />}
-          <div className="duo">
-            <PinField label="Nouveau PIN" name="next" />
-            <PinField label="Confirmer le PIN" name="confirm" />
-          </div>
-          <label>
-            Mot de passe actuel
-            <input type="password" name="password" required autoComplete="current-password" />
-          </label>
-          {error && <p role="alert">{error}</p>}
-          {notice && <p role="status">{notice}</p>}
-          <div className="formfoot">
-            <button disabled={busy} className="btn large primary">
-              {busy ? 'Confirmation…' : configured ? 'Changer le PIN' : 'Créer mon PIN'}
-            </button>
-          </div>
-        </form>
-      )}
     </section>
   )
 }
@@ -306,8 +190,8 @@ function Rates({ state, run, pending, go }: ManagerProps) {
           Seuil de conservation des références de la pièce en FCFA
           <ZeroDefaultAmount name="threshold" value={threshold} onValue={setThreshold} />
           <small>
-            Contrôlez l’identité à chaque retrait. À partir de ce montant initial, le type et le numéro de
-            pièce sont obligatoires.
+            Contrôlez l’identité à chaque retrait. À partir de ce montant initial, le type et le numéro
+            de pièce sont obligatoires.
           </small>
         </label>
         <PinField label="PIN de transaction" name="pin" />
@@ -342,7 +226,7 @@ function Rates({ state, run, pending, go }: ManagerProps) {
 }
 
 export default function ManagerSettings(props: Props) {
-  const { go, page, selected, state, toggleTheme, theme } = props
+  const { go, page, selected, state, theme } = props
   const { data } = useMe()
   if (!data) return <p role="status">Vérification de l’accès…</p>
   const { user } = data
@@ -353,12 +237,8 @@ export default function ManagerSettings(props: Props) {
       <ChevronRight size={16} />
     </button>
   )
-  const themeButton = (
-    <button className="choice" onClick={toggleTheme}>
-      {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}Passer en mode{' '}
-      {theme === 'dark' ? 'clair' : 'sombre'}
-    </button>
-  )
+  if (page === 'settings' && selected === 'company')
+    return <ManagerCompanyProfile companyId={state.companyId} logo={props.logo} />
   if (page === 'settings' && !selected)
     return (
       <div className="stack akm-form">
@@ -373,56 +253,23 @@ export default function ManagerSettings(props: Props) {
         <section>
           <h2>Compte</h2>
           {link(UserRound, 'Mon profil', 'profile')}
-          {link(KeyRound, 'PIN de transaction', 'security')}
-          {link(Layers, 'Mes entreprises', 'settings', 'companies')}
+          {link(LockKeyhole, 'Sécurité du compte', 'profile', 'security')}
           {link(Mail, 'Invitations reçues', 'settings', 'received')}
           {link(ShieldCheck, 'Reprise d’entreprise', 'settings', 'recovery')}
-          {themeButton}
         </section>
       </div>
     )
   return (
     <>
       {page === 'security' ? (
-        <Security />
+        <TransactionPin userId={user.id} companyId={state.companyId} />
       ) : page === 'rates' ? (
         <Rates {...props} />
       ) : selected === 'received' ? (
         <ReceivedInvitations hidden={props.hidden} />
-      ) : page === 'profile' ? (
-        <section className="stack akm-form">
-          <h1>Mon profil</h1>
-          <dl>
-            <div className="line">
-              <dt>Nom</dt>
-              <dd>
-                {user.firstName} {user.lastName}
-              </dd>
-            </div>
-            <div className="line">
-              <dt>Adresse e-mail</dt>
-              <dd>{user.email}</dd>
-            </div>
-            <div className="line">
-              <dt>Entreprise</dt>
-              <dd>{state.companyName} · Gestionnaire</dd>
-            </div>
-          </dl>
-          <div>
-            {link(Layers, 'Mes entreprises', 'settings', 'companies')}
-            {link(KeyRound, 'PIN de transaction', 'security')}
-            {themeButton}
-            <button className="choice" onClick={() => void logout()}>
-              <LogOut size={17} />
-              Se déconnecter
-            </button>
-          </div>
-        </section>
       ) : (
         <div className="ak-settings akm-governance" data-theme={theme}>
-          {selected === 'company' ? (
-            <CompanySettings companyId={state.companyId} section="company" />
-          ) : selected === 'recovery' ? (
+          {selected === 'recovery' ? (
             <Recovery userId={user.id} admin={false} />
           ) : (
             <>

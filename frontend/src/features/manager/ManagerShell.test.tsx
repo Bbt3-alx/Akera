@@ -1,43 +1,17 @@
 // @vitest-environment jsdom
 import { act } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import ManagerShell from './ManagerShell'
 import Treasury from './Treasury'
-import type { ManagerState } from './types'
+import { emptyRegister as state } from './managerFixture'
 
 vi.mock('../auth/hooks', () => ({
   useMe: () => ({ data: { user: { firstName: 'Awa' }, memberships: [] } }),
 }))
 
 let host: HTMLDivElement, root: Root
-const state: ManagerState = {
-  companyName: 'Kalo',
-  companyId: 'kalo',
-  members: [],
-  settings: { rate: 16.4, roundGNF: 100, roundFCFA: 100, threshold: 0 },
-  revision: 4,
-  cash: { main: 0 },
-  openingCash: { main: 0 },
-  cost: 0,
-  estimated: false,
-  transfers: [],
-  receipts: [],
-  advances: [],
-  incidents: [],
-  refunds: [],
-  payments: [],
-  exchanges: [],
-  orders: [],
-  transits: [],
-  movements: [],
-  buyers: [],
-  adjustments: [],
-  priorities: [],
-  reserves: { held: 0, reserved: 0, free: 0, locked: 0, global: 0, entries: [] },
-  audit: [],
-  checks: [],
-}
 
 const go = vi.fn()
 const goBack = vi.fn()
@@ -46,9 +20,11 @@ function render(page: string) {
   const props = { state, page, pending: false, go, goBack, run, hidden: false, toggleHidden: vi.fn() }
   act(() =>
     root.render(
-      <ManagerShell {...props}>
-        {['exchange', 'results'].includes(page) && <Treasury {...props} />}
-      </ManagerShell>,
+      <QueryClientProvider client={new QueryClient()}>
+        <ManagerShell {...props}>
+          {['exchange', 'results'].includes(page) && <Treasury {...props} />}
+        </ManagerShell>
+      </QueryClientProvider>,
     ),
   )
 }
@@ -67,7 +43,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('les deux logos ouvrent l’accueil et le changement d’entreprise reste accessible', () => {
+it('les deux logos ouvrent l’accueil', () => {
   render('settings')
   const buttons = [...host.querySelectorAll('button')]
   const logos = buttons.filter((b) => b.getAttribute('aria-label')?.includes('Accueil · Kalo'))
@@ -77,8 +53,36 @@ it('les deux logos ouvrent l’accueil et le changement d’entreprise reste acc
     ['home', undefined],
     ['home', undefined],
   ])
-  act(() => buttons.find((b) => b.textContent === 'Mes entreprises')!.click())
+})
+
+it('garde Mes entreprises dans Mon compte sans doublon dans les paramètres', () => {
+  render('settings')
+  expect(host.querySelector('main')!.textContent).not.toContain('Mes entreprises')
+  act(() => host.querySelector<HTMLButtonElement>('header [aria-label^="Profil de "]')!.click())
+  const buttons = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Mon compte"] button')]
+  act(() => buttons.find((button) => button.textContent?.startsWith('Mes entreprises'))!.click())
   expect(go).toHaveBeenLastCalledWith('settings', 'companies')
+})
+
+it('garde Sécurité du compte sans raccourci PIN dans les paramètres du gestionnaire', () => {
+  render('settings')
+  const buttons = [...host.querySelectorAll<HTMLButtonElement>('main button')]
+  expect(buttons.some((button) => button.textContent === 'PIN de transaction')).toBe(false)
+  act(() => buttons.find((button) => button.textContent === 'Sécurité du compte')!.click())
+  expect(go).toHaveBeenCalledWith('profile', 'security')
+})
+
+it.each(['light', 'dark'])('conserve le thème %s sans bouton de bascule dans Paramètres', (theme) => {
+  window.localStorage.setItem('akera.manager.theme', theme)
+  try {
+    render('settings')
+    expect(host.querySelector('.akm')?.getAttribute('data-theme')).toBe(theme)
+    const settings = host.querySelector('main')!
+    expect(settings.textContent).toContain('Sécurité du compte')
+    expect(settings.textContent).not.toContain('Passer en mode')
+  } finally {
+    window.localStorage.removeItem('akera.manager.theme')
+  }
 })
 
 it('enregistre le seuil à zéro même si le champ est encore actif à la validation', async () => {

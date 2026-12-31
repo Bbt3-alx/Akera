@@ -25,7 +25,9 @@ export default function TreasuryCash(api: ManagerProps) {
   const [view, setView] = useState('')
   const [status, setStatus] = useState(selected === 'blocked' ? 'blocked' : '')
   const [search, setSearch] = useState('')
-  const [cash, setCash] = useState('main')
+  const linkedCash = page === 'cash' && selected?.startsWith('account:') ? selected.slice(8) : ''
+  const [chosenCash, setCash] = useState('main')
+  const cash = Object.hasOwn(s.cash, linkedCash) ? linkedCash : chosenCash
   const [value, setValue] = useState(0)
   const [operation, setOperation] = useState('complete')
   const fcfa = (v: number) => money(v, 'FCFA', hidden)
@@ -44,7 +46,9 @@ export default function TreasuryCash(api: ManagerProps) {
     setOperation('complete')
   }
   const record = s.transits.find((t) => t.id === (view || selected))
-  const movement = s.movements.find((m) => m.id === view)
+  const movement = page === 'cash' && s.movements.find(
+    (m) => Object.hasOwn(s.cash, m.cashId) && (view ? view === m.id : selected === 'movement:' + m.id),
+  )
 
   const fromTo = (t: Transit) =>
     t.direction === 'out'
@@ -81,7 +85,7 @@ export default function TreasuryCash(api: ManagerProps) {
   return (
     <Dialog
       title={title}
-      onClose={view || record ? previous : close}
+      onClose={view || record || movement ? previous : close}
       onBack={view ? back : api.goBack}
       backDisabled={api.pending}
     >
@@ -364,7 +368,13 @@ export default function TreasuryCash(api: ManagerProps) {
             <h3>Journal de caisse</h3>
             <label>
               Caisse
-              <select value={cash} onChange={(e) => setCash(e.target.value)}>
+              <select
+                value={cash}
+                onChange={(e) => {
+                  if (linkedCash) go('cash', 'account:' + e.target.value)
+                  else setCash(e.target.value)
+                }}
+              >
                 {Object.keys(s.cash).map((k) => (
                   <option key={k} value={k}>
                     {cashName(k)}

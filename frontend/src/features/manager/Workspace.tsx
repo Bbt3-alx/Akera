@@ -131,7 +131,12 @@ export default function Workspace({ companyId }: { companyId: string }) {
     queryKey,
     retry: false,
     refetchOnWindowFocus: !pending,
-    queryFn: ({ signal }) => http.get<ManagerState, ManagerState>(api, { signal }),
+    queryFn: async ({ signal }) => {
+      const data = await http.get<ManagerState, ManagerState>(api, { signal })
+      if (data.companyId !== companyId || (!data.legacy && !Array.isArray(data.members)))
+        throw new Error('Registre indisponible pour cet accès.')
+      return data
+    },
   })
   const params = new URLSearchParams(location.search)
   const requested = params.get('vue') || shortcuts[location.pathname] || 'home'
@@ -255,7 +260,7 @@ export default function Workspace({ companyId }: { companyId: string }) {
     <ManagerShell {...props}>
       {paymentPages.includes(page) && <Payments key={page + '-' + (selected ?? '')} {...props} />}
       {treasuryPages.includes(page) && <Treasury key={page + '-' + (selected ?? '')} {...props} />}
-      {page === 'audit' && <Audit {...props} />}
+      {page === 'audit' && <Audit key={selected} {...props} />}
     </ManagerShell>
   )
 }

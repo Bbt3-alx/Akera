@@ -6,7 +6,7 @@ export const ACCESS_TOKEN_STORAGE_KEY = 'akera.accessToken'
 const locked = 'akera.sessionLocked'
 export const closedPrefix = 'akera.closedSession.'
 
-export type SessionNotice = 'expired' | 'changed' | 'pending' | 'unconfirmed' | 'signedOut'
+export type SessionNotice = 'expired' | 'changed' | 'pending' | 'unconfirmed' | 'signedOut' | 'passwordChanged' | 'emailChanged'
 
 type AuthState = {
   accessToken: string | null

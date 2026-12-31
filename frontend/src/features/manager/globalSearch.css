@@ -1,0 +1,74 @@
+.akm .sheet.center:has(.akm-finder) {
+  width: min(584px, calc(100% - 24px));
+  margin: min(12dvh, 96px) auto auto;
+  max-height: calc(100dvh - min(12dvh, 96px) - 16px);
+}
+.akm .akm-finder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.akm .akm-finder .finder-input {
+  display: block;
+  position: relative;
+}
+.akm .finder-input svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.akm .akm-finder .finder-input input {
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  padding-left: 42px;
+}
+.akm .akm-finder [role='listbox'] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(46dvh, 420px);
+  margin-inline: -8px;
+  padding: 0 2px;
+}
+.akm .akm-finder [role='option'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  line-height: 20px;
+}
+.akm .akm-finder [role='option'] strong,
+.akm .akm-finder [role='option'] small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.akm .akm-finder [role='option'] strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+.akm .akm-finder [role='option'] svg {
+  flex: none;
+  color: var(--muted);
+}
+.akm .akm-finder [role='option']:hover {
+  background: var(--hover);
+}
+.akm .akm-finder [aria-selected='true'] {
+  background: var(--select);
+  box-shadow: inset 3px 0 var(--focus);
+}
+@media (max-height: 560px), (max-width: 560px) {
+  .akm .sheet.center:has(.akm-finder) {
+    margin-top: 12px;
+    max-height: calc(100dvh - 24px);
+  }
+  .akm .akm-finder [role='listbox'] {
+    max-height: max(120px, calc(100dvh - 282px));
+  }
+}

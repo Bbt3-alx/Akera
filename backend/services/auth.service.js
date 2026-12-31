@@ -236,30 +236,31 @@ export async function forgotPassword(payload = {}) {
     throw new ApiError(422, "Invalid email format.", "VALIDATION_ERROR");
   }
 
-  const user = await User.findOne({ email });
-  if (!user) {
-    return {
-      message: "If the email exists, a reset link will be sent",
-    };
-  }
+  const reply = { message: "If the email exists, a reset link will be sent" };
+  const resetPasswordToken = crypto.randomBytes(20).toString("hex");
+  // Match the address at write time. An email change either clears this token
+  // afterwards or has already removed the account from this lookup.
+  const user = await User.findOneAndUpdate(
+    { email },
+    { $set: { resetPasswordToken, resetPasswordExpiresAt: Date.now() + 3600000 } },
+    { projection: { _id: 1 } },
+  ).lean();
+  if (!user) return reply;
 
-  return runTransaction(async (session) => {
-    const resetPasswordToken = crypto.randomBytes(20).toString("hex");
-    const resetPasswordExpiresAt = Date.now() + 3600000;
-
-    user.resetPasswordToken = resetPasswordToken;
-    user.resetPasswordExpiresAt = resetPasswordExpiresAt;
-    await user.save({ session });
-
+  try {
     await sendResetPasswordEmail(
-      user.email,
+      email,
       `${process.env.CLIENT_URL}/reset-password/${resetPasswordToken}`,
     );
-
-    return {
-      message: "Reset link sent if email exists",
-    };
-  });
+  } catch (error) {
+    // A later request may already have replaced the link that failed.
+    await User.updateOne(
+      { _id: user._id, email, resetPasswordToken },
+      { $unset: { resetPasswordToken: 1, resetPasswordExpiresAt: 1 } },
+    );
+    throw error;
+  }
+  return reply;
 }
 
 export async function resetPassword(token, payload = {}) {
@@ -295,12 +296,26 @@ export async function resetPassword(token, payload = {}) {
     );
   }
 
+  const passwordHash = await bcrypt.hash(password, 12);
   return runTransaction(async (session) => {
-    user.password = await bcrypt.hash(password, 12);
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpiresAt = undefined;
-    user.tokenVersion += 1;
-    await user.save({ session });
+    // A password change may have cancelled this link while hashing.
+    const updated = await User.updateOne(
+      {
+        _id: user._id,
+        password: user.password,
+        resetPasswordToken: token,
+        resetPasswordExpiresAt: { $gt: Date.now() },
+      },
+      {
+        $set: { password: passwordHash },
+        $unset: { resetPasswordToken: 1, resetPasswordExpiresAt: 1, emailChange: 1 },
+        $inc: { tokenVersion: 1 },
+      },
+      { session },
+    );
+    if (updated.modifiedCount !== 1) {
+      throw new ApiError(400, "Invalid or expired token", "RESET_TOKEN_INVALID");
+    }
 
     await sendResetSuccessEmail(user.email);
 
