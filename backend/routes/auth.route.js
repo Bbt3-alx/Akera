@@ -5,6 +5,7 @@ import {
   signup,
   login,
   verifyEmail,
+  resendVerification,
   getMe,
   logout,
   forgotPassword,
@@ -13,15 +14,22 @@ import {
 
 const router = Router();
 
+router.use((req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+
 router.post("/signup", catchAsync(signup));
 
 router.post("/verify-email", catchAsync(verifyEmail));
+
+router.post("/resend-verification", catchAsync(resendVerification));
 
 router.post("/login", catchAsync(login));
 
 router.get("/me", verifyToken, catchAsync(getMe));
 
-router.post("/logout", logout);
+router.post("/logout", verifyToken, catchAsync(logout));
 
 router.post("/forgot-password", catchAsync(forgotPassword));
 

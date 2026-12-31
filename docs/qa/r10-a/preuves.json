@@ -1,0 +1,275 @@
+{
+  "AK11": {
+    "avant": {
+      "controles": 31,
+      "ecarts": [
+        "Une révocation confirmée par le serveur",
+        "Onglet B verrouillé avant remise au premier plan",
+        "Données et confirmation masquées au retour en B",
+        "Onglet Chrome gelé puis réactivé sans donnée privée",
+        "Lecture authentifiée avec ancienne session refusée",
+        "Téléchargement avec ancienne session refusé",
+        "Écriture protégée avec ancienne session refusée",
+        "Hors ligne, verrouillage des deux onglets",
+        "Absence de confirmation serveur signalée"
+      ],
+      "evenements": 44,
+      "captures": 9,
+      "etatsMongo": 3,
+      "versions": {
+        "chrome": "159.0.8154.112",
+        "mongo": "7.0.26",
+        "node": "v24.14.1"
+      },
+      "soldeFinal": {
+        "alpha": 49995000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2495000
+      },
+      "operations": [
+        {
+          "company": "Alpha Démo",
+          "code": "QA-261220-6B23",
+          "status": "completed",
+          "beneficiary": "[démo]",
+          "key": "7cbe097cb0b02ffad3b1c243",
+          "amount": 5000,
+          "currency": "FCFA",
+          "partnerDebit": 5000,
+          "companyAmount": 5000,
+          "rate": 82000
+        }
+      ],
+      "recus": [
+        {
+          "company": "Alpha Démo",
+          "code": "QA-261220-6B23",
+          "number": "RCPT-796CEA-000001",
+          "sha256": "980e893aaf77984e7375d702c62c56786414c132e75cdd250f3a9ec6a7d0a111"
+        }
+      ]
+    },
+    "apres": {
+      "controles": 39,
+      "ecarts": [],
+      "evenements": 68,
+      "captures": 11,
+      "etatsMongo": 3,
+      "versions": {
+        "chrome": "159.0.8154.112",
+        "mongo": "7.0.26",
+        "node": "v24.14.1"
+      },
+      "soldeFinal": {
+        "alpha": 49995000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2495000
+      },
+      "operations": [
+        {
+          "company": "Alpha Démo",
+          "code": "QA-261220-6912",
+          "status": "completed",
+          "beneficiary": "[démo]",
+          "key": "7cbe097cb0b02ffad3b1c243",
+          "amount": 5000,
+          "currency": "FCFA",
+          "partnerDebit": 5000,
+          "companyAmount": 5000,
+          "rate": 82000
+        }
+      ],
+      "recus": [
+        {
+          "company": "Alpha Démo",
+          "code": "QA-261220-6912",
+          "number": "RCPT-C728DD-000001",
+          "sha256": "212e42c3d9a5fe72417ee71a6425ce8d648fec82a071f598a1ec0317456dc884"
+        }
+      ]
+    }
+  },
+  "AK12": {
+    "avant": {
+      "controles": 12,
+      "ecarts": [
+        "Retour unique à la connexion, ancien formulaire et validation retirés",
+        "Aucune transaction ni ligne comptable sur expiration",
+        "Guidage vers reprise après expiration"
+      ],
+      "evenements": 14,
+      "captures": 3,
+      "etatsMongo": 2,
+      "versions": {
+        "chrome": "159.0.8154.112",
+        "mongo": "7.0.26",
+        "node": "v24.14.1"
+      },
+      "soldeFinal": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2500000
+      },
+      "operations": [],
+      "recus": []
+    },
+    "apres": {
+      "controles": 60,
+      "ecarts": [],
+      "evenements": 98,
+      "captures": 17,
+      "etatsMongo": 9,
+      "versions": {
+        "chrome": "159.0.8154.112",
+        "mongo": "7.0.26",
+        "node": "v24.14.1"
+      },
+      "soldeFinal": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2500000
+      },
+      "operations": [
+        {
+          "company": "Alpha Démo",
+          "code": "QA-261220-D610",
+          "status": "reversed",
+          "beneficiary": "[démo]",
+          "key": "bac451c57329c2cdb6c98e3d",
+          "amount": 82000,
+          "currency": "GNF",
+          "partnerDebit": 5125,
+          "companyAmount": 5125,
+          "rate": 80000
+        }
+      ],
+      "recus": [
+        {
+          "company": "Alpha Démo",
+          "code": "QA-261220-D610",
+          "number": "RCPT-94BC39-000001",
+          "sha256": "b6ad68b0ac4b5579d282cbfcb48523b43e411aedfa08071c284f0844b1ac41ef"
+        }
+      ]
+    }
+  },
+  "AK13": {
+    "avant": {
+      "controles": 142,
+      "ecarts": [
+        "recherche-390-dark contexte et conséquence",
+        "recherche-390-dark contraste 4,5",
+        "recherche-390-light contexte et conséquence",
+        "recherche-390-light contraste 4,5",
+        "recherche-768-dark contexte et conséquence",
+        "recherche-768-dark contraste 4,5",
+        "recherche-768-light contexte et conséquence",
+        "recherche-768-light contraste 4,5",
+        "recherche-1366-dark contexte et conséquence",
+        "recherche-1366-dark contraste 4,5",
+        "recherche-1366-light contexte et conséquence",
+        "recherche-1366-light contraste 4,5",
+        "recherche-1440-dark contexte et conséquence",
+        "recherche-1440-dark contraste 4,5",
+        "recherche-1440-light contexte et conséquence",
+        "recherche-1440-light contraste 4,5",
+        "fiche-390-dark contexte et conséquence",
+        "fiche-390-dark contraste 4,5",
+        "fiche-390-light contexte et conséquence",
+        "fiche-390-light contraste 4,5",
+        "fiche-768-dark contexte et conséquence",
+        "fiche-768-dark contraste 4,5",
+        "fiche-768-light contexte et conséquence",
+        "fiche-768-light contraste 4,5",
+        "fiche-1366-dark contexte et conséquence",
+        "fiche-1366-dark contraste 4,5",
+        "fiche-1366-light contexte et conséquence",
+        "fiche-1366-light contraste 4,5",
+        "fiche-1440-dark contexte et conséquence",
+        "fiche-1440-dark contraste 4,5",
+        "fiche-1440-light contexte et conséquence",
+        "fiche-1440-light contraste 4,5"
+      ],
+      "evenements": 19,
+      "captures": 37,
+      "etatsMongo": 6,
+      "versions": {
+        "chrome": "159.0.8154.112",
+        "mongo": "7.0.26",
+        "node": "v24.14.1"
+      },
+      "soldeFinal": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2500000
+      },
+      "operations": [
+        {
+          "company": "Alpha Démo",
+          "code": "QA-261220-E398",
+          "status": "reversed",
+          "beneficiary": "Mina Test",
+          "key": "6f5adf83077c470575807f09",
+          "amount": 82000,
+          "currency": "GNF",
+          "partnerDebit": 5000,
+          "companyAmount": 5000,
+          "rate": 82000
+        }
+      ],
+      "recus": [
+        {
+          "company": "Alpha Démo",
+          "code": "QA-261220-E398",
+          "number": "RCPT-87C7BA-000001",
+          "sha256": "f7cc7767921d51697161541324ee464d58622a0a9345a0587c912ecd64e10245"
+        }
+      ]
+    },
+    "apres": {
+      "controles": 142,
+      "ecarts": [],
+      "evenements": 19,
+      "captures": 37,
+      "etatsMongo": 6,
+      "versions": {
+        "chrome": "159.0.8154.112",
+        "mongo": "7.0.26",
+        "node": "v24.14.1"
+      },
+      "soldeFinal": {
+        "alpha": 50000000,
+        "beta": 50000000,
+        "correspondent": 0,
+        "partner": 2500000
+      },
+      "operations": [
+        {
+          "company": "Alpha Démo",
+          "code": "QA-261220-AB49",
+          "status": "reversed",
+          "beneficiary": "Mina Test",
+          "key": "1d823efa59fe33a5e1dd5611",
+          "amount": 82000,
+          "currency": "GNF",
+          "partnerDebit": 5000,
+          "companyAmount": 5000,
+          "rate": 82000
+        }
+      ],
+      "recus": [
+        {
+          "company": "Alpha Démo",
+          "code": "QA-261220-AB49",
+          "number": "RCPT-2519B3-000001",
+          "sha256": "9d1238f51229ec3bf8f795ca95e28ad902511fdae981c2f8fea59d4c10afb5a1"
+        }
+      ]
+    }
+  }
+}

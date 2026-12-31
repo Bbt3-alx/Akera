@@ -1,48 +1,37 @@
 import User from "../models/User.js";
-import {comparePin} from "../utils/hashPin.js";
+import { comparePin } from "../utils/hashPin.js";
 import { ApiError, catchAsync } from "./errorHandler.js";
+import { pinVerificationLimiter } from "./transactionPinRateLimit.js";
 
-async function verifyTransactionPin(
-    req,
-    res,
-    next
-) {
+const checkPin = catchAsync(async (req, res, next) => {
+  const pin = req.body?.transactionPin;
+  if (pin == null || pin === "") {
+    throw new ApiError(401, "Transaction PIN required", "TRANSACTION_PIN_REQUIRED");
+  }
 
-    const {transactionPin} = req.body;
+  if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) {
+    return rejectPin(res, next);
+  }
 
-    if(!transactionPin){
-        throw new ApiError(
-            401,
-            "Transaction PIN required",
-            "PIN_REQUIRED"
-        )
-    }
+  const user = await User.findById(req.user.id).select("+transactionPinHash");
+  if (!user?.transactionPinHash) {
+    throw new ApiError(403, "Transaction PIN not configured", "TRANSACTION_PIN_NOT_CONFIGURED");
+  }
 
-    const user = await User.findById(req.user.id)
-        .select("+transactionPinHash");
+  if (!(await comparePin(pin, user.transactionPinHash))) {
+    return rejectPin(res, next);
+  }
+  next();
+});
 
-    if (!user?.transactionPinHash) {
-        throw new ApiError(
-            403,
-            "Transaction PIN not configured",
-            "PIN_NOT_CONFIGURED"
-        )
-    }
-
-    const valid = await comparePin(
-        transactionPin,
-        user.transactionPinHash
-    );
-
-    if(!valid){
-        throw new ApiError(
-            401,
-            "Invalid Transaction PIN",
-            "INVALID_PIN"
-        );
-    }
-
-    next();
+function rejectPin(res, next) {
+  res.locals.invalidTransactionPin = true;
+  next(new ApiError(401, "Invalid Transaction PIN", "INVALID_TRANSACTION_PIN"));
 }
 
-export default catchAsync(verifyTransactionPin);
+export default function verifyTransactionPin(req, res, next) {
+  return pinVerificationLimiter(req, res, (error) => {
+    if (error) return next(error);
+    return checkPin(req, res, next);
+  });
+}

@@ -2,6 +2,12 @@ paths:
   "/api/v1/transactions":
     post:
       summary: Create a transaction
+      description: |
+        A key is scoped to the active company, authenticated partner and membership.
+        Resend the same key and business fields to retrieve the original transaction
+        without another debit. Leading and trailing whitespace in the beneficiary
+        and description is ignored. An empty description equals an omitted one.
+        Use a different key for a new transfer.
       tags: [Transactions]
       security:
         - bearerAuth: []
@@ -13,19 +19,27 @@ paths:
           application/json:
             schema:
               type: object
-              required: [amount, description, partnerId]
+              required: [inputAmount, inputCurrency, beneficiaryName, idempotencyKey]
               properties:
-                amount:
+                inputAmount:
                   type: number
-                description:
+                  minimum: 0
+                  exclusiveMinimum: true
+                  maximum: 9007199254740991
+                inputCurrency:
                   type: string
-                partnerId:
+                  enum: [FCFA, GNF]
+                beneficiaryName:
+                  type: string
+                  minLength: 3
+                description:
                   type: string
                 idempotencyKey:
                   type: string
+                  description: Nonblank opaque string, matched exactly.
       responses:
         "201":
-          description: Transaction created.
+          description: Created or replayed transaction.
           content:
             application/json:
               schema:
@@ -33,8 +47,20 @@ paths:
                 properties:
                   success:
                     type: boolean
-                  transaction:
-                    $ref: "#/components/schemas/Transaction"
+                  data:
+                    type: object
+                    properties:
+                      transaction:
+                        $ref: "#/components/schemas/Transaction"
+        "409":
+          description: The key is already associated with different transaction details.
+          content:
+            application/json:
+              example:
+                success: false
+                code: 409
+                errorCode: IDEMPOTENCY_KEY_CONFLICT
+                message: Idempotency key already used with different payload
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -95,6 +121,11 @@ paths:
   "/api/v1/transactions/receipt/{id}":
     get:
       summary: Download a transaction receipt
+      description: |
+        The receipt and its transaction must belong to the active company.
+        Managers and employees can download company receipts. Partners can
+        download receipts only for transactions they created. Missing and
+        inaccessible receipts both return 404.
       tags: [Transactions]
       security:
         - bearerAuth: []
@@ -103,7 +134,18 @@ paths:
         - $ref: "#/components/parameters/IdPath"
       responses:
         "200":
-          description: Receipt PDF or receipt payload.
+          description: Receipt PDF attachment.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -190,35 +232,31 @@ paths:
 
   "/api/v1/transactions/{id}/edit":
     put:
-      summary: Update a transaction
+      summary: Legacy transaction edit route disabled
+      description: This legacy mutation route is disabled and returns 410 Gone. Use the modern transaction cancellation, payment, and reversal flows instead.
       tags: [Transactions]
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/CompanyIdHeader"
         - $ref: "#/components/parameters/IdPath"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                description:
-                  type: string
-                amount:
-                  type: number
       responses:
-        "200":
-          description: Transaction updated.
+        "410":
+          description: Legacy transaction route disabled.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MessageResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "404":
-          $ref: "#/components/responses/NotFound"
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  code:
+                    type: integer
+                    example: 410
+                  message:
+                    type: string
+                    example: Legacy transaction route disabled.
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -281,7 +319,8 @@ paths:
 
   "/api/v1/transactions/{id}/restore":
     put:
-      summary: Restore a cancelled or deleted transaction
+      summary: Legacy transaction restore route disabled
+      description: This legacy mutation route is disabled and returns 410 Gone. Use the modern transaction cancellation and reversal flows instead.
       tags: [Transactions]
       security:
         - bearerAuth: []
@@ -289,14 +328,22 @@ paths:
         - $ref: "#/components/parameters/CompanyIdHeader"
         - $ref: "#/components/parameters/IdPath"
       responses:
-        "200":
-          description: Transaction restored.
+        "410":
+          description: Legacy transaction route disabled.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MessageResponse"
-        "404":
-          $ref: "#/components/responses/NotFound"
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  code:
+                    type: integer
+                    example: 410
+                  message:
+                    type: string
+                    example: Legacy transaction route disabled.
         "500":
           $ref: "#/components/responses/ServerError"
 

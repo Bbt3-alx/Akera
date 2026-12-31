@@ -1,0 +1,85 @@
+{
+  "R07": {
+    "controles": 35,
+    "evenements": 75,
+    "captures": 33
+  },
+  "R08": {
+    "controles": 151,
+    "evenements": 429,
+    "captures": 61
+  },
+  "R09": {
+    "controles": 61,
+    "evenements": 94,
+    "captures": 20
+  },
+  "AK07": {
+    "controles": 26,
+    "evenements": 49,
+    "captures": 11
+  },
+  "AK11": {
+    "controles": 39,
+    "evenements": 68,
+    "captures": 11
+  },
+  "AK12": {
+    "controles": 60,
+    "evenements": 98,
+    "captures": 17
+  },
+  "AK13": {
+    "controles": 142,
+    "evenements": 19,
+    "captures": 37
+  },
+  "AK15": {
+    "controles": 41,
+    "evenements": 85,
+    "captures": 10,
+    "avant": [
+      14,
+      25
+    ],
+    "releves": 10,
+    "ecritures": 1162,
+    "recus": 26
+  },
+  "AK19": {
+    "controles": 27,
+    "evenements": 31,
+    "captures": 5,
+    "avant": [
+      22,
+      27
+    ],
+    "releves": 7,
+    "ecritures": 8,
+    "recus": 0
+  },
+  "AK20": {
+    "controles": 25,
+    "evenements": 40,
+    "captures": 6,
+    "avant": [
+      15,
+      25
+    ],
+    "releves": 6,
+    "ecritures": 4,
+    "recus": 0
+  },
+  "AK21": {
+    "controles": 45,
+    "evenements": 25,
+    "captures": 6,
+    "avant": [
+      32,
+      45
+    ],
+    "releves": 6,
+    "ecritures": 4,
+    "recus": 0
+  }
+}

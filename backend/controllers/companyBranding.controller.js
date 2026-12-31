@@ -1,3 +1,5 @@
+import { lockOperation } from "../utils/companyOperation.js";
+import { runTransaction } from "../utils/dbTransaction.js";
 import CompanyBranding from "../models/CompanyBranding.js"
 import CompanyMembership from "../models/CompanyMembership.js"
 import {ApiError} from "../middlewares/errorHandler.js"
@@ -10,7 +12,7 @@ export const getBranding = async (req, res) => {
             "COMPANY_CONTEXT_MISSING"
         );
     }
-    
+
     const {companyId} = req.context;
 
     const branding = await CompanyBranding.findOne({company: companyId})
@@ -47,21 +49,25 @@ export const updateBranding = async (req, res) => {
         receiptPrefix,
     } = req.body
 
-    const branding = await CompanyBranding.findOneAndUpdate(
-        {company: companyId},
-        {
-            $set: {
-                ...(logoUrl && {logoUrl}),
-                ...(primaryColor && {primaryColor}),
-                ...(footerText && {footerText}),
-                ...(receiptPrefix && {receiptPrefix})
+    const branding = await runTransaction(async session => {
+        await lockOperation(companyId, session);
+        return CompanyBranding.findOneAndUpdate(
+            {company: companyId},
+            {
+                $set: {
+                    ...(logoUrl && {logoUrl}),
+                    ...(primaryColor && {primaryColor}),
+                    ...(footerText && {footerText}),
+                    ...(receiptPrefix && {receiptPrefix})
+                }
+            },
+            {
+                new: true,
+                upsert: true,
+                session,
             }
-        },
-        {
-            new: true,
-            upsert: true,
-        }
-    )
+        )
+    });
 
     return res.status(200).json({
         success: true,

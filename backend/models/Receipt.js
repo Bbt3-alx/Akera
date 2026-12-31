@@ -31,9 +31,22 @@ const receiptSchema = new Schema(
       required: true,
     },
 
-    pdfPath: {
+    // Legacy receipts have no token. Never expose the digest in normal reads.
+    verificationTokenHash: {
       type: String,
-      required: true,
+      unique: true,
+      sparse: true,
+      select: false,
+    },
+
+    // Existing receipts still point to a file. New PDFs commit with the payment.
+    pdfPath: String,
+    pdfData: {
+      type: Buffer,
+      select: false,
+      required() {
+        return !this.pdfPath;
+      },
     },
 
     generatedBy: {

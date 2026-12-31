@@ -1,0 +1,131 @@
+.ak-settings {
+  color-scheme: light;
+  --side: #f7f8fc; --bg: white; --text: #171d35; --mut: #515b73;
+  --line: #e0e3ee; --control: #949db9; --elev: white; --hover: #f4f6fe;
+  --sel: #e7eaff; --accent: #464cb7; --cta: #4852c9; --ink: white;
+  --mint: #08785d; --red: #ad2633; --warm: #80500a; --alert: #fff5e7;
+  --rail: clamp(232px, 20.5vw, 286px);
+  min-height: 100dvh; padding-left: var(--rail);
+  font: 400 15px/1.5 Inter, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.018em; color: var(--text); background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.ak-settings[data-theme="dark"] {
+  color-scheme: dark;
+  --side: #0d101e; --bg: #111423; --text: #f5f6ff; --mut: #afb6cc;
+  --line: #303447; --control: #616982; --elev: #1a1e2e; --hover: #1c2136;
+  --sel: #252b4e; --accent: #bab6ff; --cta: #a5afff; --ink: #11173c;
+  --mint: #6fe4b6; --red: #ffa29f; --warm: #ffcd86; --alert: #30283a;
+}
+.ak-settings :focus-visible {outline: 3px solid var(--accent); outline-offset: 2px}
+.ak-settings :is(h1,h2,main)[tabindex="-1"]:focus {outline: none}
+.ak-settings :is(button, a, select):not(:disabled) {cursor: pointer}
+.ak-settings button:disabled {opacity: .63; cursor: not-allowed}
+.ak-settings svg {flex: none; stroke-width: 1.7}
+.ak-settings small {display: block; color: var(--mut); font-size: 13px; margin-top: 4px}
+.ak-settings strong {font-weight: 650}
+.ak-settings :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+  color: var(--text); background: var(--elev); border: 1px solid var(--control);
+  padding: 10px 13px; width: 100%; min-width: 0; max-width: 100%; border-radius: 9px;
+}
+.ak-settings :is(input,textarea)::placeholder {color: var(--mut); opacity: 1}
+.ak-settings input[type=checkbox] {width: 18px; height: 18px; flex: none; accent-color: var(--accent)}
+.ak-settings :is(button,a) {transition: color .14s, background-color .14s}
+.ak-settings h1 {font-size: clamp(27px, 2.55vw, 36px); font-weight: 700; letter-spacing: -.045em; line-height: 1.24}
+.ak-settings h2 {font-size: 22px; font-weight: 680; letter-spacing: -.034em; line-height: 1.3}
+.ak-settings main {margin-inline: auto; padding: 42px clamp(26px,3.7vw,66px) 100px; max-width: 1380px}
+.ak-settings .ak-title, .ak-surface-heading, .ak-settings .ak-actions, .ak-settings .ak-inline {
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+}
+.ak-settings .ak-title, .ak-surface-heading {justify-content: space-between; margin-bottom: 26px}
+.ak-settings .ak-title {flex-wrap: wrap}
+.ak-settings .ak-actions {justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 10px}
+.ak-settings .ak-stack {display: grid; gap: 16px; grid-template-columns: minmax(0,1fr)}
+.ak-settings .ak-avatar {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 43px; height: 43px; flex: none; border-radius: 50%; background: #c4bdff;
+  color: #151930; font-weight: 700; letter-spacing: -.03em;
+}
+.ak-settings .ak-portrait {width: 60px; height: 60px; font-size: 20px}
+.ak-settings .ak-icon, .ak-settings .ak-link, .ak-settings .ak-btn {
+  display: inline-flex; align-items: center; gap: 8px; border-radius: 9px; justify-content: center;
+  font-weight: 550; min-height: 42px; text-decoration: none; line-height: 1.4;
+}
+.ak-settings .ak-btn {border: 1px solid var(--control); padding: 9px 15px}
+.ak-settings .ak-btn:not(:disabled):hover {background: var(--hover); border-color: var(--accent)}
+.ak-settings .ak-btn.primary {color: var(--ink); border-color: var(--cta); background: var(--cta); font-weight: 670}
+.ak-settings .ak-btn.primary:not(:disabled):hover {background: color-mix(in srgb,var(--cta),var(--text) 12%)}
+.ak-settings .ak-btn.danger {color: var(--red)}
+.ak-settings .ak-link {color: var(--accent); min-height: 34px; text-align: left}
+.ak-settings .ak-link:hover {text-decoration: underline}
+.ak-settings .ak-icon {width: 42px; flex: none}
+.ak-settings .ak-icon:hover {background: var(--hover); color: var(--accent)}
+.ak-settings .ak-alert {background: var(--alert); color: var(--warm); border-radius: 10px; padding: 15px 17px; line-height: 1.6; font-size: 14px}
+.ak-settings .ak-info {background: var(--sel); color: var(--text)}
+.ak-settings .ak-success {color: var(--mint)}
+.ak-settings .ak-kv {display: grid; grid-template-columns: minmax(0,38%) minmax(0,1fr); gap: 22px; border-bottom: 1px solid var(--line); padding: 23px 0}
+.ak-settings .ak-kv:first-child {border-top: 1px solid var(--line)}
+.ak-settings .ak-kv .ak-actions {justify-content: flex-start}
+.ak-settings .ak-kv small {margin-top: 7px}
+.ak-settings .ak-rail {
+  position: fixed; inset: 0 auto 0 0; z-index: 5; width: var(--rail);
+  background: var(--side); border-right: 1px solid var(--line);
+  padding-inline: 15px; display: flex; flex-direction: column; overflow: auto;
+}
+.ak-settings .ak-rail-brand {display: flex; align-items: center; padding: 21px 8px 26px; font-weight: 720; font-size: 28px; letter-spacing: -.05em; gap: 10px}
+.ak-rail-brand svg {color: var(--accent)}
+.ak-settings .ak-firm, .ak-settings .ak-navlink {display: flex; gap: 13px; align-items: center; border-radius: 9px; padding: 11px 12px; min-height: 46px; font-weight: 500}
+.ak-settings .ak-firm {border: 1px solid var(--control); margin-inline: 5px; font-size: 14px; min-height: 48px}
+.ak-settings .ak-firm svg:last-child {margin-left: auto}
+.ak-settings .ak-navlink {margin-block: 3px}
+.ak-settings .ak-navlink:hover, .ak-settings .ak-firm:hover {background: var(--hover)}
+.ak-settings .ak-navlink.active {background: var(--sel); color: var(--accent); font-weight: 680}
+.ak-settings .ak-nav-title {font-size: 22px; font-weight: 670; letter-spacing: -.04em; margin: 23px 9px 0}
+.ak-settings .ak-category {font-size: 11px; font-weight: 700; color: var(--mut); letter-spacing: .095em; text-transform: uppercase; margin: 24px 10px 9px}
+.ak-settings .ak-identity {display: flex; align-items: center; gap: 11px; margin-top: auto; padding: 15px 5px; border-top: 1px solid var(--line); font-size: 14px}
+.ak-settings .ak-identity > span:last-child {min-width: 0}
+.ak-settings .ak-crumb {height: 64px; padding: 0 clamp(26px,3.7vw,66px); border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; font-size: 14px}
+.ak-settings .ak-crumb-path {display: flex; align-items: center; gap: 13px; color: var(--mut); min-width: 0; flex: 1}
+.ak-settings .ak-crumb-path strong {font-weight: 530; color: var(--text)}
+.ak-settings .ak-crumb .ak-avatar {width: 34px; height: 34px; font-size: 13px}
+.ak-settings .ak-crumb .ak-mobile, .ak-settings .ak-menu-toggle {display: none}
+.ak-settings .ak-surface {
+  position: fixed; margin: auto; max-height: calc(100dvh - 36px); overscroll-behavior: contain;
+  background: var(--elev); color: var(--text); width: min(536px, 100% - 32px); max-width: 100%;
+  border: 1px solid var(--control); border-radius: 18px; padding: 26px;
+  box-shadow: 0 22px 84px #07091c30; overflow: auto; overflow-wrap: anywhere;
+}
+.ak-surface::backdrop {background: #04061799; backdrop-filter: blur(3px)}
+.ak-settings .ak-panel {margin: 0 0 0 auto; width: min(510px, 100%); height: 100dvh; max-height: 100dvh; border: 0; border-left: 1px solid var(--line); border-radius: 0}
+.ak-settings .ak-surface-heading {margin: 0 0 20px}
+.ak-settings .ak-surface-heading h2 {font-size: 23px}
+.ak-settings .ak-surface label {font-size: 14px; font-weight: 500}
+.ak-settings .ak-surface label :is(input:not([type=checkbox],[type=radio]),select,textarea) {display: block; margin-top: 6px}
+.ak-settings .ak-consent {display: flex; align-items: flex-start; gap: 11px}
+.ak-settings .ak-consent input {margin-top: 2px}
+.ak-settings .ak-quiet {color: var(--mut)}
+.ak-settings .ak-empty {border-block: 1px solid var(--line); padding-block: 28px}
+@media(max-width: 940px) {
+  .ak-settings {padding-left: 0}
+  .ak-settings .ak-rail {display: none}
+  .ak-settings .ak-crumb {padding: 0 16px; gap: 6px}
+  .ak-settings .ak-crumb .ak-mobile {display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 47vw}
+  .ak-settings .ak-menu-toggle {display: inline-flex}
+  .ak-settings .ak-crumb-path {display: block; overflow: hidden}
+  .ak-settings .ak-crumb-path > span:not(.ak-mobile) {display: none}
+  .ak-settings main {padding: 28px 20px 88px}
+}
+@media(max-width: 600px) {
+  .ak-settings .ak-title {margin-bottom: 20px}
+  .ak-settings .ak-title .ak-portrait {width: 44px; height: 44px; font-size: 16px}
+  .ak-settings .ak-kv {grid-template-columns: minmax(0,1fr); gap: 8px; padding: 18px 0}
+  .ak-settings .ak-surface {width: 100%; padding: 18px; margin: auto 0 0; max-height: 96dvh; border-radius: 16px 16px 0 0}
+  .ak-settings .ak-panel {max-height: 100dvh; border: none; border-radius: 0}
+  .ak-settings .ak-surface .ak-actions {padding-bottom: env(safe-area-inset-bottom)}
+  .ak-settings .ak-surface .ak-actions > button {min-height: 44px}
+  .ak-settings :is(input,select,textarea) {font-size: 16px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .ak-settings *, .ak-settings *::before, .ak-settings *::after {animation: none !important; transition: none !important}
+}

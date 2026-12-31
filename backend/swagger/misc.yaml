@@ -1,46 +1,263 @@
 paths:
   "/api/v1/dashboard":
     get:
-      summary: Get dashboard data
+      summary: Legacy dashboard route disabled
+      description: Legacy dashboard is disabled. Use the modern dashboard endpoint when available.
       tags: [Dashboard]
       security:
         - bearerAuth: []
       responses:
-        "200":
-          description: Dashboard data.
+        "410":
+          description: Legacy dashboard route disabled.
           content:
             application/json:
               schema:
                 type: object
-                additionalProperties: true
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  code:
+                    type: integer
+                    example: 410
+                  message:
+                    type: string
+                    example: Legacy dashboard route disabled. Use the modern dashboard endpoint when available.
+
+  "/api/v1/company/dashboard":
+    get:
+      summary: Modern company dashboard
+      description: >-
+        Returns a role-aware dashboard for the active company context. This
+        endpoint requires an Authorization Bearer token, requires a verified
+        user, requires the x-company-id header, and uses the caller's active
+        company membership. Managers see company metrics, company cash, pending
+        invitations, and accounting/trial balance. Employees see company
+        transaction metrics, but company cash and accounting are hidden unless
+        the backend marks them visible. Partners see only their own transaction
+        metrics and partner balance, and do not see company cash, invitations,
+        or accounting.
+      tags: [Dashboard]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdHeader"
+      responses:
+        "200":
+          description: Role-aware active company dashboard.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  code:
+                    type: integer
+                    example: 200
+                  data:
+                    type: object
+                    properties:
+                      company:
+                        type: object
+                        properties:
+                          id:
+                            type: string
+                          name:
+                            type: string
+                          baseCurrency:
+                            type: string
+                            enum: [FCFA, GNF]
+                      viewer:
+                        type: object
+                        properties:
+                          role:
+                            type: string
+                            enum: [manager, employee, partner]
+                            description: Active company membership role.
+                      exchangeRate:
+                        type: object
+                        properties:
+                          configured:
+                            type: boolean
+                          rate:
+                            type: number
+                            nullable: true
+                          from:
+                            type: string
+                            example: FCFA
+                          to:
+                            type: string
+                            example: GNF
+                          updatedAt:
+                            type: string
+                            format: date-time
+                            nullable: true
+                      cash:
+                        type: object
+                        description: Visible for managers unless backend rules change visibility.
+                        properties:
+                          visible:
+                            type: boolean
+                          balance:
+                            type: number
+                            nullable: true
+                          currency:
+                            type: string
+                            nullable: true
+                            enum: [FCFA, GNF]
+                      partnerBalance:
+                        type: object
+                        description: Visible for active partners viewing their own balance.
+                        properties:
+                          visible:
+                            type: boolean
+                          balance:
+                            type: number
+                            nullable: true
+                          currency:
+                            type: string
+                            nullable: true
+                            enum: [FCFA, GNF]
+                      transactions:
+                        type: object
+                        properties:
+                          scope:
+                            type: string
+                            enum: [company, mine]
+                          counts:
+                            type: object
+                            properties:
+                              pending:
+                                type: integer
+                              processing:
+                                type: integer
+                              completed:
+                                type: integer
+                              canceled:
+                                type: integer
+                              canceling:
+                                type: integer
+                              reversed:
+                                type: integer
+                              reversing:
+                                type: integer
+                              total:
+                                type: integer
+                          totals:
+                            type: object
+                            properties:
+                              completedCompanyAmount:
+                                type: number
+                              pendingCompanyAmount:
+                                type: number
+                              todayCompletedCompanyAmount:
+                                type: number
+                          recent:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id:
+                                  type: string
+                                transactionCode:
+                                  type: string
+                                status:
+                                  type: string
+                                beneficiaryName:
+                                  type: string
+                                inputAmount:
+                                  type: number
+                                inputCurrency:
+                                  type: string
+                                  enum: [FCFA, GNF]
+                                companyAmount:
+                                  type: number
+                                companyCurrency:
+                                  type: string
+                                  enum: [FCFA, GNF]
+                                partner:
+                                  type: object
+                                  nullable: true
+                                  additionalProperties: true
+                                createdAt:
+                                  type: string
+                                  format: date-time
+                      invitations:
+                        type: object
+                        description: Visible for managers only.
+                        properties:
+                          visible:
+                            type: boolean
+                          pendingCount:
+                            type: integer
+                            nullable: true
+                      accounting:
+                        type: object
+                        description: Visible for managers unless backend rules change visibility.
+                        properties:
+                          visible:
+                            type: boolean
+                          trialBalance:
+                            type: object
+                            nullable: true
+                            additionalProperties: true
+                          error:
+                            type: string
+                            nullable: true
+                            enum: [TRIAL_BALANCE_ERROR]
+                            description: Set to TRIAL_BALANCE_ERROR when trial balance generation fails.
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/ServerError"
 
-  "/api/v1/receipts/verify/{receiptNumber}":
+  "/api/v1/receipts/verify/{reference}":
     get:
-      summary: Verify a receipt by receipt number
+      summary: Verify the receipt reference from a QR code
+      description: |
+        Public check of the stored snapshot and the linked payment. A valid result
+        requires a matching payment in completed status. The check cannot authenticate
+        the text of a printed copy. No payment or customer details are returned.
       tags: [Receipts]
       security: []
       parameters:
-        - name: receiptNumber
+        - name: reference
           in: path
           required: true
+          description: Opaque QR token, or the receipt number for pre-token receipts only.
           schema:
             type: string
       responses:
         "200":
-          description: Receipt verification result.
+          description: The stored receipt matches a completed payment.
           content:
             application/json:
               schema:
                 type: object
-                additionalProperties: true
+                additionalProperties: false
+                required: [success, valid]
+                properties:
+                  success: { type: boolean, enum: [true] }
+                  valid: { type: boolean, enum: [true] }
         "404":
-          $ref: "#/components/responses/NotFound"
+          description: Unknown reference, inconsistent receipt or unconfirmed payment.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, valid]
+                properties:
+                  success: { type: boolean, enum: [false] }
+                  valid: { type: boolean, enum: [false] }
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -97,21 +314,57 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  "/api/v1/security/setup-transaction-pin":
-    post:
-      summary: Set up or replace the current user's transaction PIN
+  "/api/v1/security/transaction-pin/status":
+    get:
+      summary: Get current user's transaction PIN status
       tags: [Security]
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdHeader"
+      responses:
+        "200":
+          description: Transaction PIN status.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      configured:
+                        type: boolean
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  "/api/v1/security/transaction-pin/setup":
+    post:
+      summary: Configure the current manager's transaction PIN
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdHeader"
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [transactionPin]
+              required: [transactionPin, currentPassword]
               properties:
                 transactionPin:
+                  type: string
+                  format: password
+                  pattern: "^\\d{6}$"
+                currentPassword:
                   type: string
                   format: password
       responses:
@@ -125,6 +378,96 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  "/api/v1/security/transaction-pin/change":
+    patch:
+      summary: Change the current manager's transaction PIN
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentTransactionPin, newTransactionPin, currentPassword]
+              properties:
+                currentTransactionPin:
+                  type: string
+                  format: password
+                  pattern: "^\\d{6}$"
+                newTransactionPin:
+                  type: string
+                  format: password
+                  pattern: "^\\d{6}$"
+                currentPassword:
+                  type: string
+                  format: password
+      responses:
+        "200":
+          description: Transaction PIN changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  "/api/v1/security/setup-transaction-pin":
+    post:
+      summary: Legacy alias for transaction PIN setup
+      tags: [Security]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transactionPin, currentPassword]
+              properties:
+                transactionPin:
+                  type: string
+                  format: password
+                  pattern: "^\\d{6}$"
+                currentPassword:
+                  type: string
+                  format: password
+      responses:
+        "200":
+          description: Transaction PIN configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/ServerError"
 

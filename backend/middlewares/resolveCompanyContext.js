@@ -1,4 +1,10 @@
+import { frozenError, withCompanyIdentity } from "../utils/companyOperation.js";
+import { isObjectIdOrHexString } from "mongoose";
 import { MEMBERSHIP_STATUS } from "../constants/membershipStatus.js";
+import {
+  normalizeCompanyEnabledModules,
+  normalizeCompanyTransferWorkflows,
+} from "../constants/companyModules.js";
 import CompanyMembership from "../models/CompanyMembership.js";
 import { ApiError } from "./errorHandler.js";
 
@@ -16,13 +22,31 @@ const resolveCompanyContext = async (req, res, next) => {
       );
     }
 
+    if (typeof companyId !== "string" || !isObjectIdOrHexString(companyId)) {
+      return next(new ApiError(400, "Invalid company ID", "COMPANY_ID_INVALID"));
+    }
+
     const membership = await CompanyMembership.findOne({
       user: req.user.id,
       company: companyId,
       status: MEMBERSHIP_STATUS.ACTIVE,
-    }).lean();
+    })
+      .populate("company", "_id name status deletedAt freeze.reason businessType transferWorkflows enabledModules")
+      .lean();
 
-    if (!membership) {
+    const company = membership?.company;
+    const frozen = company?.status === "inactive" && company.freeze?.reason === "last_manager_left";
+    // Only the established GET /intent routes may reconcile a prior result.
+    // Their ordinary role, module, owner and key checks still apply.
+    const priorResult = frozen && req.method === "GET" && req.path === "/intent" &&
+      /\/(transactions|correspondent-collections|correspondent-deliveries)$/.test(req.baseUrl);
+    if (frozen && !priorResult) return next(frozenError());
+    if (
+      !company?._id ||
+      company._id.toString() !== companyId.toLowerCase() ||
+      company.deletedAt ||
+      (!priorResult && company.status !== undefined && company.status !== "active")
+    ) {
       return next(
         new ApiError(
           403,
@@ -33,13 +57,21 @@ const resolveCompanyContext = async (req, res, next) => {
     }
 
     req.context = {
-      companyId: membership.company,
+      companyId: company._id,
       membershipId: membership._id,
+      membershipCurrency: membership.currency,
       role: membership.role,
       permissions: membership.permissions || [],
+      company: {
+        id: company._id,
+        name: company.name,
+        businessType: company.businessType || "transfer",
+        transferWorkflows: normalizeCompanyTransferWorkflows(company),
+        enabledModules: normalizeCompanyEnabledModules(company),
+      },
     };
 
-    next();
+    withCompanyIdentity(membership, next);
 
   } catch (error) {
 
