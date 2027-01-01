@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import mongoose from "mongoose";
 import { blankState } from "../manager/core.js";
+import { correspondentView } from "../manager/correspondent.js";
 import { initializePayments, importCollections, paymentActions as act } from "../manager/payments.js";
 import { reserves } from "../manager/treasuryReserves.js";
 
@@ -132,6 +133,53 @@ test("deux caisses, contrôle sur le total initial et conservation du premier re
   assert.equal(records[0].snapshot.remaining, 3_000_000);
   assert.notEqual(records[0].hash, records[1].hash);
   assert.notEqual(records[0].ref, records[1].ref);
+});
+
+test("le correspondant retrouve la demande refusée, sa décision et le transfert d’origine", async (t) => {
+  snapshots(t);
+  for (const [request, label] of [
+    [{ kind: "replace", beneficiary: "Fatou" }, "Remplacement du bénéficiaire refusé"],
+    [{ kind: "name", beneficiary: "Aminata Camara" }, "Correction du nom refusée"],
+    [{ kind: "amount", total: 850_000 }, "Correction du montant refusée"],
+    [{ kind: "cancel" }, "Annulation du solde refusée"],
+  ]) {
+    const s = fixture();
+    const { id: transferId, code } = act.collectTransfer(s, payload, origin);
+    if (request.kind === "name") {
+      // Before payment a spelling correction is immediate, without a decision.
+      await act.payTransfer(s, { transferId, code, ...doc, amount: 400_000, agreement: true }, manager);
+    }
+    const view = () => correspondentView(s, s.members[0], "titulaire").transfers[0];
+    const before = view();
+    act.requestChange(s, { transferId, ...request, reason: "Demande" }, origin);
+    assert.equal(view().canReveal, false);
+    act.decideChange(s, { transferId, approve: false, reason: "Décision fictive" }, manager);
+    const { history, ...after } = view();
+    const { history: previous, ...initial } = before;
+    assert.deepEqual(after, initial);
+    assert.equal(s.transfers[0].code, code);
+    assert.equal(history.length, previous.length + 2);
+    assert.deepEqual(history.at(-1), {
+      at: manager.now, actor: manager.actorName, label, reason: "Décision fictive",
+    });
+  }
+});
+
+test("une levée de suspension, une approbation et un ancien événement ne deviennent pas des refus", () => {
+  const s = fixture();
+  const { id: transferId } = act.collectTransfer(s, payload, origin);
+  const transfer = s.transfers[0];
+  transfer.history.push({ label: "Suspension levée", at: manager.now, actor: manager.actorName });
+  act.requestChange(s, { transferId, kind: "hold", reason: "Contrôle" }, manager);
+  act.decideChange(s, { transferId, approve: false, reason: "Vérifié" }, manager);
+  act.requestChange(s, { transferId, kind: "replace", beneficiary: "Fatou", reason: "Erreur" }, origin);
+  act.decideChange(s, { transferId, approve: true, reason: "Accord" }, manager);
+  const { history, beneficiary } = correspondentView(s, s.members[0], "titulaire").transfers[0];
+  assert.equal(beneficiary, "Fatou");
+  assert.deepEqual(history.slice(-6).map((row) => row.label), [
+    "Suspension levée", "Paiement suspendu", "Suspension levée",
+    "Paiement suspendu", "Aminata → Fatou", "Demande approuvée",
+  ]);
 });
 
 test("conversions sur multiples et arrondi cumulé des avances", () => {

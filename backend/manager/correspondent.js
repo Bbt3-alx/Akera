@@ -51,6 +51,13 @@ function pick(object, fields) {
   );
 }
 
+const refusalLabels = {
+  replace: "Remplacement du bénéficiaire refusé",
+  name: "Correction du nom refusée",
+  amount: "Correction du montant refusée",
+  cancel: "Annulation du solde refusée",
+};
+
 // Neither manager evidence nor a reusable code belongs in the counter snapshot.
 function transferView(t) {
   return {
@@ -59,7 +66,11 @@ function transferView(t) {
       "id ref beneficiary correspondentId client at total initial paid status rate advance externalRef held companyShare previous legacyId",
     ),
     canReveal: canReveal(t),
-    history: t.history.map((h) => pick(h, "at actor label reason")),
+    history: t.history.map((h) => ({
+      ...pick(h, "at actor reason"),
+      // A past suspension without a recorded decision cannot be classified retrospectively.
+      label: own(refusalLabels, h.refusedKind) ?? h.label,
+    })),
     request: t.request && pick(t.request, "kind reason at actor beneficiary total"),
   };
 }

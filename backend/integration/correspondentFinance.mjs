@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { blankState } from "../manager/core.js";
 import { initializePayments, paymentActions } from "../manager/payments.js";
 import { financeActions, financeView } from "../manager/privateFinance.js";
+import { counterReceipt } from "../manager/correspondentReceipt.js";
 import { reserves } from "../manager/treasuryReserves.js";
 
 const act = { ...financeActions, ...paymentActions };
@@ -258,11 +259,38 @@ test("plafonds par transfert, retrait FIFO au PIN et refus atomique des dépasse
   assert.equal(financeView(s, other.memberId).movements.length, 0);
 });
 
+test("un comptant annulé conserve son brut encaissé, même après restitution intégrale", async (t) => {
+  const s = fixture(t);
+  const { id: transferId } = act.collectTransfer(s, { ...payload, amount: 100_000 }, ctx);
+  const initial = structuredClone(view(s).receipts[0]);
+  assert.equal(initial.amount, 1_650_000);
+  change(s, transferId);
+  const cancelled = terms(s, transferId);
+  assert.deepEqual(
+    [cancelled.gross, cancelled.repaid, cancelled.refund],
+    [0, initial.amount, initial.amount],
+  );
+  assert.equal(view(s).physical, initial.amount);
+  assert.equal(s.refunds[0].amount, 1_640_000);
+  await act.refundTransfer(s, { transferId }, ctx);
+  const settled = terms(s, transferId);
+  assert.equal(settled.repaid, initial.amount);
+  assert.equal(settled.refund, 0);
+  assert.equal(view(s).physical, 0);
+  const [refund, cash] = view(s).receipts;
+  assert.deepEqual(cash, initial);
+  assert.equal(refund.kind, "refund");
+  assert.equal(refund.amount, initial.amount);
+});
+
 test("annulation après versement, réservation locale et restitution des deux parts une seule fois", async (t) => {
   const s = fixture(t);
   const transferId = advance(s);
   await pay(s, transferId, 400_000);
   act.repayAdvance(s, { transferId, amount: 8_250_000 }, ctx);
+  const repayment = structuredClone(view(s).receipts[0]);
+  assert.equal(repayment.kind, "repayment");
+  const originalPdf = await counterReceipt({ finance: view(s) }, repayment.id);
   act.withdrawProfit(s, { amount: 25_000 }, ctx);
   change(s, transferId);
   assert.equal(terms(s, transferId).refund, 1_650_000);
@@ -281,6 +309,10 @@ test("annulation après versement, réservation locale et restitution des deux p
   assert.deepEqual([r.kind, r.amount, r.balance], ["refund", 1_650_000, 0]);
   assert.equal(s.receipts[0].amount, 1_640_000);
   assert.equal(view(s).physical, 6_575_000);
+  const after = view(s);
+  assert.deepEqual(after.receipts.find((r) => r.id === repayment.id), repayment);
+  const reprinted = await counterReceipt({ finance: after }, repayment.id);
+  assert.ok(reprinted.equals(originalPdf), "Le PDF du remboursement a changé après restitution.");
   assert.equal(s.members[0].gnf, 6_560_000);
   assert.equal(terms(s, transferId).refund, 0);
   await assert.rejects(refund(ctx));

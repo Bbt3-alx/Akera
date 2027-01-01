@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { after, before, test } from "node:test";
 import { randomBytes, randomUUID } from "node:crypto";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
@@ -23,7 +24,7 @@ app.use("/api/v1/manager", router);
 app.use("/api/v1/company/cash", cash);
 app.use(errorHandler);
 const pin = "012345";
-let replica, hash, acceptCompanyInvitation;
+let replica, hash, acceptCompanyInvitation, server;
 
 before(async () => {
   process.env.JWT_SECRET = randomBytes(32).toString("hex");
@@ -41,8 +42,11 @@ before(async () => {
     await model.createCollection();
     await model.createIndexes();
   }
+  server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
 });
 after(async () => {
+  server?.close();
   await mongoose.disconnect();
   await replica?.stop();
 });
@@ -59,7 +63,7 @@ async function actor() {
   });
   const token = jwt.sign({ sub: user.id, tokenVersion: user.tokenVersion }, process.env.JWT_SECRET);
   function call(method, path, company) {
-    const q = request(app)
+    const q = request(server)
       [method]("/api/v1/manager/" + path)
       .set("Authorization", "Bearer " + token);
     return company ? q.set("x-company-id", company) : q;
@@ -118,7 +122,7 @@ test("one owner, one opening, company and cash isolated, session and PIN require
     .call("post", c + "/commands", c)
     .send({ action: "cashDeposit", revision: 0, commandId: randomUUID(), payload: { amount: 5000 } })
     .expect(401);
-  await request(app)
+  await request(server)
     .post("/api/v1/company/cash/deposits")
     .set("Authorization", "Bearer " + a.token)
     .set("x-company-id", c)
@@ -499,5 +503,16 @@ test("two companies, stale republication, counter-only orders and concurrent par
   assert.equal(after.held, 28000000);
   assert.equal(after.available, 8000000);
   assert.equal(after.finance.privateCash, 0);
+  // Deux confirmations distinctes du même solde, depuis la même révision.
+  const remaining = { id: p.id, amount: after.locked };
+  const final = await Promise.all([1, 2].map(() => send(after, "orderDeliver", remaining)));
+  assert.deepEqual(final.map((r) => r.status).sort(), [200, 409]);
+  const closed = await read(c);
+  assert.equal(closed.orders[0].sent, 30000000);
+  assert.equal(closed.orders[0].deliveries.length, 2);
+  assert.equal(closed.locked, 0);
+  assert.equal(closed.held, 8000000);
+  assert.equal(closed.available, after.available);
+  assert.equal(closed.finance.physical, after.finance.physical - remaining.amount);
   assert.equal((await read(second)).held, 0);
 });

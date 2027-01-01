@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { before, after, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
@@ -26,6 +27,7 @@ import {
 let replica;
 before(async () => {
   process.env.JWT_SECRET = randomUUID();
+  process.env.MAILTRAP_TOKEN = "test";
   process.env.EMAIL_DELIVERY_MODE = "console";
   replica = await MongoMemoryReplSet.create({
     binary: { version: process.env.MONGOMS_VERSION || "7.0.26" },
@@ -227,11 +229,17 @@ test("retrait immédiat, suspension individuelle, suspension du titulaire et ret
   await assert.rejects(acceptLocalInvitation(third.id, c), { statusCode: 403 });
 });
 
-test("HTTP · invitation privée, acceptation, suspension du titulaire et retour après départ", async () => {
+test("HTTP · invitation privée, acceptation, suspension du titulaire et retour après départ", async (t) => {
   const app = express();
   app.use(express.json());
+  const { default: auth } = await import("../routes/auth.route.js");
+  app.use("/auth", auth);
   app.use("/manager", router);
   app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const http = request(server);
   const { company, owner, membership, holder, save, load, s } = await fixture();
   const manager = await user(),
     target = await user(),
@@ -245,11 +253,16 @@ test("HTTP · invitation privée, acceptation, suspension du titulaire et retour
   await Company.updateOne({ _id: c }, { manager: manager.id });
   await Membership.create({ user: manager.id, company: c, role: "manager", currency: "FCFA" });
   await save();
+  const password = randomUUID();
+  await User.updateOne({ _id: target.id }, { password: await bcrypt.hash(password, 4) });
+  const session = await http.post("/auth/login").send({ email: target.email, password }).expect(200);
+  const { accessToken, memberships } = session.body.data;
+  assert.deepEqual(memberships, []);
   function api(actor, method, path) {
-    const token = jwt.sign({ sub: actor.id, tokenVersion: actor.tokenVersion }, process.env.JWT_SECRET);
-    const req = request(app)
-      [method]("/manager/" + path)
-      .set("Authorization", "Bearer " + token);
+    const token = actor === target
+      ? accessToken
+      : jwt.sign({ sub: actor.id, tokenVersion: actor.tokenVersion }, process.env.JWT_SECRET);
+    const req = http[method]("/manager/" + path).set("Authorization", "Bearer " + token);
     return path.startsWith(c) ? req.set("x-company-id", c) : req;
   }
   const counter = c + "/correspondent";
@@ -279,13 +292,15 @@ test("HTTP · invitation privée, acceptation, suspension du titulaire et retour
   assert.deepEqual(result.body.result, { id: entry.id });
   assert.equal(result.body.state.revision, 0);
   assert.equal(result.body.state.privateRevision, 1);
-  await request(app)
+  await http
     .post("/manager/correspondent/accept")
     .send({ invitationCode: entry.invitationCode })
     .expect(401);
   await accept(other, entry.invitationCode).expect(403);
   const accepted = await accept(target, entry.invitationCode).expect(200);
   assert.deepEqual(accepted.body.permissions, permissions);
+  const profile = await http.get("/auth/me").set("Authorization", "Bearer " + accessToken).expect(200);
+  assert.deepEqual(profile.body.data.memberships, []);
   await accept(target, entry.invitationCode).expect(403);
   await api(target, "get", counter).expect(403);
   const edit = { id: entry.id, operation: "update", permissions: ["repay"] };
@@ -299,10 +314,12 @@ test("HTTP · invitation privée, acceptation, suspension du titulaire et retour
     assert.ok(!publicBook.text.includes(value));
   await change(0, "suspend");
   await api(owner, "get", counter).expect(403);
+  await api(target, "get", counter).expect(403);
   await accept(other, code).expect(403);
   await load();
   assert.deepEqual(localPermissions(s, holder.id, target.id), []);
   await change(1, "activate");
+  await api(target, "get", counter).expect(403);
   await load();
   assert.deepEqual(localPermissions(s, holder.id, target.id), ["repay"]);
   assert.deepEqual(localPermissions(s, holder.id, other.id), []);

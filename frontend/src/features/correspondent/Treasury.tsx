@@ -118,13 +118,17 @@ function Cash({ state: s, hidden, go }: Props) {
   )
 }
 
+function profitReference(ref: string, original?: string) {
+  return original && original !== ref ? `${original} · ${ref}` : ref
+}
+
 function allocation(s: State, amount: number) {
   const rows = []
   let rest = amount
   for (const t of [...s.transfers].reverse().sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
     if (!(rest > 0)) break
     const part = Math.min(rest, s.finance.privateTerms[t.id]?.available ?? 0)
-    if (part) rows.push({ ref: t.ref, amount: part })
+    if (part) rows.push({ id: t.id, label: profitReference(t.ref, t.externalRef), amount: part })
     rest -= part
   }
   return rows
@@ -192,7 +196,7 @@ function Confirm(props: Props & { order?: Order; close: () => void; done: (value
           <dl>
             {!order &&
               allocation(state, value).map((row) => (
-                <DetailLine key={row.ref} label={row.ref}>
+                <DetailLine key={row.id} label={row.label}>
                   {gnf(row.amount)}
                 </DetailLine>
               ))}
@@ -315,6 +319,7 @@ function Orders(props: Props) {
 
 function Profits(props: Props) {
   const { state: s, hidden, go } = props
+  const originalRefs = new Map(s.transfers.map((t) => [t.id, t.externalRef]))
   const [confirm, setConfirm] = useState(false)
   const [notice, setNotice] = useState('')
   const f = s.finance
@@ -352,13 +357,13 @@ function Profits(props: Props) {
           if (!v || v.incomplete)
             return (
               <button key={t.id} className="choice" onClick={() => go('advances', t.id)}>
-                {t.ref} · À compléter <ChevronRight size={15} />
+                {profitReference(t.ref, t.externalRef)} · À compléter <ChevronRight size={15} />
               </button>
             )
           return (
             <details key={t.id} className="akc-breakdown">
               <summary>
-                {t.ref} · {t.client} <strong>{gnf(v.available)}</strong>
+                {profitReference(t.ref, t.externalRef)} · {t.client} <strong>{gnf(v.available)}</strong>
               </summary>
               <dl>
                 <DetailLine label="Marge potentielle">{gnf(v.potential)}</DetailLine>
@@ -402,7 +407,7 @@ function Profits(props: Props) {
                 <DetailLine label="Apport physique">{gnf(m.contribution)}</DetailLine>
               )}
               {m.allocations.map((a) => (
-                <DetailLine key={a.transferId} label={a.ref}>
+                <DetailLine key={a.transferId} label={profitReference(a.ref, originalRefs.get(a.transferId))}>
                   {gnf(a.amount)}
                 </DetailLine>
               ))}

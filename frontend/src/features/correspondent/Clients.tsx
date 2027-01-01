@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronRight, Plus, UserPlus } from 'lucide-react'
 import Dialog, { money } from '../manager/Dialog'
+import type { Advance } from '../manager/paymentTypes'
 import { ClientForm } from './ClientFields'
 import { DefaultAction, Reconcile, Repayment } from './AdvanceForms'
 import { DetailLine, ReceiptLink } from './TransferActions'
@@ -15,6 +16,12 @@ import {
   type TransferRow,
 } from './transferData'
 import type { Props } from './types'
+
+// Covering the company share does not settle the customer's debt.
+function defaultStatus(advance: Advance | undefined, debt?: number) {
+  if (!advance?.unrecoverable) return null
+  return advance.due === 0 && debt === 0 ? 'settled' : 'open'
+}
 
 function ClientRecord({
   context,
@@ -141,6 +148,7 @@ function AdvanceRecord({
   const terms = state.finance.privateTerms[t.id]
   const client = state.finance.clients.find((c) => c.id === terms?.clientId)
   const row = state.advances.find((a) => a.transferId === t.id)
+  const status = defaultStatus(row, terms?.debt)
   const receipts = state.finance.receipts.filter(
     (r) => r.transferId === t.id || r.allocations.some((a) => a.transferId === t.id),
   )
@@ -190,7 +198,8 @@ function AdvanceRecord({
           Les encaissements sur ce dossier attendent la vérification du gestionnaire.
         </p>
       )}
-      {row?.unrecoverable && (
+      {status === 'settled' && <p className="note">Impayé régularisé.</p>}
+      {status === 'open' && (
         <p className="notice warn">
           Impayé signalé. Les versements au bénéficiaire restent indépendants de cette dette.
         </p>
@@ -272,7 +281,7 @@ export default function Clients(props: Props) {
     const terms = finance.privateTerms[row.id]
     if (filter === 'debts' && !(terms?.debt > 0)) return false
     if (filter === 'unresolved' && !incomplete(row)) return false
-    if (filter === 'default' && !debts.get(row.id)?.unrecoverable) return false
+    if (filter === 'default' && defaultStatus(debts.get(row.id), terms?.debt) !== 'open') return false
     const match = terms?.clientId ? byClient.get(terms.clientId) : undefined
     return clean(
       [row.ref, row.externalRef, row.client, row.beneficiary, match?.name, match?.phone].join(' '),
@@ -372,6 +381,7 @@ export default function Clients(props: Props) {
           {advances
             ? rows.slice(0, limit).map((row) => {
                 const terms = finance.privateTerms[row.id]
+                const status = defaultStatus(debts.get(row.id), terms?.debt)
                 return (
                   <button
                     type="button"
@@ -390,9 +400,8 @@ export default function Clients(props: Props) {
                     <span>
                       {row.advance && terms ? gnf(terms.debt) : null}
                       {incomplete(row) && <small className="badge wait">À compléter</small>}
-                      {debts.get(row.id)?.unrecoverable && (
-                        <small className="badge stop">Impayé signalé</small>
-                      )}
+                      {status === 'open' && <small className="badge stop">Impayé signalé</small>}
+                      {status === 'settled' && <small className="badge ok">Impayé régularisé</small>}
                     </span>
                     <ChevronRight size={16} aria-hidden />
                   </button>

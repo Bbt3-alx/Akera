@@ -398,11 +398,14 @@ function decideChange(s, p, ctx) {
     } else check(false, "Levez la suspension ou annulez le reliquat.");
   }
   if (t.status === "suspended") rebuildStatus(s, t);
+  // The stored request is authoritative. A standalone hold has no request to refuse.
+  const decision = { reason };
+  if (!p.approve && change.kind !== "hold") decision.refusedKind = change.kind;
   log(
     t,
     ctx,
     !p.approve ? "Suspension levée" : t.status === "cancelled" ? "Solde annulé" : "Demande approuvée",
-    { reason },
+    decision,
   );
   delete t.request;
   return { ref: t.ref };

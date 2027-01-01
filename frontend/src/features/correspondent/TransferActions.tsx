@@ -115,7 +115,7 @@ export function ReceiptLink({
   )
 }
 
-export function ShareCode({ code }: { code: string }) {
+export function ShareCode({ code, focusCopy = false }: { code: string; focusCopy?: boolean }) {
   const [feedback, setFeedback] = useState('')
   const message = encodeURIComponent(
     'Votre code de retrait Akera est ' +
@@ -135,7 +135,7 @@ export function ShareCode({ code }: { code: string }) {
       <p className="meta">Code de retrait</p>
       <p className="value selectable">{code}</p>
       <div className="row">
-        <button type="button" className="btn" onClick={copy}>
+        <button type="button" className="btn" onClick={copy} autoFocus={focusCopy}>
           <Clipboard size={16} aria-hidden /> Copier
         </button>
         <a className="btn" target="_blank" rel="noreferrer" href={'https://wa.me/?text=' + message}>

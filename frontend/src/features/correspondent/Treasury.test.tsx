@@ -188,6 +188,33 @@ async function submit(code: string) {
   })
 }
 
+it('conserve la référence d’origine dans les bénéfices des dossiers encore à compléter', () => {
+  const p = fixture('profits')
+  p.state.transfers[1].externalRef = 'HIST-01'
+  p.state.finance.privateTerms.a.incomplete = true
+  render(p)
+  expect(button('À compléter').textContent).toContain('HIST-01')
+  click('HIST-01')
+  expect(p.go).toHaveBeenCalledWith('advances', 'a')
+})
+
+it('relie le dossier repris, sa ventilation et son historique sans changer la référence interne', () => {
+  const p = fixture('profits')
+  p.state.transfers[1].externalRef = 'HIST-01'
+  render(p)
+  const summary = Array.from(host.querySelectorAll('summary')).find((s) =>
+    s.textContent?.includes('Client A'),
+  )!
+  expect(summary.textContent).toContain('HIST-01')
+  expect(summary.textContent).toContain('TR-A')
+  expect(text('section:last-of-type dl')).toContain('HIST-01·TR-A25000GNF')
+  click('Retirer')
+  fill('50 000')
+  expect(text('form dl')).toContain('HIST-01·TR-A15000GNFTR-B35000GNF')
+  expect(p.run).not.toHaveBeenCalled()
+  expect(p.state.transfers[1].ref).toBe('TR-A')
+})
+
 it('prévisualise les deux prélèvements par ancienneté puis ne confirme que le montant global au PIN', async () => {
   const p = fixture('profits')
   render(p)

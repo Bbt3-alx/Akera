@@ -3,10 +3,14 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Clients from './Clients'
+import Shell from './Shell'
 import Transactions from './Transactions'
 import Transfer from './Transfer'
-import type { Client, PrivateTerms } from './finance'
+import type { Client, ClientReceipt, PrivateTerms } from './finance'
 import type { Props, State, Transfer as TransferRow } from './types'
+
+vi.mock('../manager/profileAccess', () => ({ useManagerProfile: () => ({ theme: 'light' }) }))
+vi.mock('../security/hooks', () => ({ useTransactionPinStatus: () => ({ data: { configured: true } }) }))
 
 const client: Client = {
   id: 'first',
@@ -109,7 +113,7 @@ function fixture(page: string, selected?: string) {
       debt: client.debt + other.debt,
       incomplete: 0,
     },
-    team: {} as State['team'],
+    team: { members: [] },
   }
   return {
     page,
@@ -421,6 +425,80 @@ it('interdit le remplacement après versement et avertit du trop-versé avant la
   })
 })
 
+const cashReceipt: ClientReceipt = {
+  id: 'cash',
+  ref: 'CLI-001',
+  kind: 'cash',
+  at: transfer.at,
+  transferId: transfer.id,
+  transferRef: transfer.ref,
+  client: transfer.client,
+  beneficiary: transfer.beneficiary,
+  total: transfer.total,
+  gross: 16_500_000,
+  amount: 16_500_000,
+  balance: 0,
+  allocations: [],
+}
+
+it('conserve le brut encaissé avant et après la restitution intégrale du comptant annulé', () => {
+  const p = fixture('transactions', 'one')
+  const cancelled: TransferRow = {
+    ...transfer,
+    advance: false,
+    status: 'cancelled',
+    initial: 100_000,
+    total: 100_000,
+    paid: 0,
+    held: 1_640_000,
+    companyShare: 1_640_000,
+    canReveal: false,
+  }
+  p.state.transfers = [cancelled]
+  const cash = { ...cashReceipt, total: cancelled.total, gross: 1_650_000, amount: 1_650_000 }
+  p.state.finance.receipts = [cash]
+  p.state.finance.privateTerms.one = {
+    ...terms,
+    gross: 0,
+    repaid: cash.amount,
+    refund: cash.amount,
+    debt: 0,
+    potential: 0,
+    available: 0,
+  }
+  render(p)
+  expect(text('dialog dl')).toContain('Soldeannulé100000FCFA')
+  expect(text('dialog dl')).toContain('Encaissementbrut1650000GNF')
+  expect(text('dialog dl')).toContain('Àrestituerauclient1650000GNF')
+  expect(text('dialog dl')).not.toContain('Restituéauclient')
+
+  p.state.finance.privateTerms.one.refund = 0
+  cancelled.held = 0
+  cancelled.companyShare = 0
+  p.state.finance.receipts.unshift({ ...cash, id: 'refund', ref: 'CLI-002', kind: 'refund', gross: 0 })
+  render(p)
+  expect(text('dialog dl')).toContain('Encaissementbrut1650000GNF')
+  expect(text('dialog dl')).toContain('Restituéauclient1650000GNF')
+  expect(text('dialog dl')).not.toContain('Àrestituerauclient')
+  expect(button('Restituer')).toBeUndefined()
+  render({ ...p, hidden: true })
+  expect(text('dialog dl')).not.toContain('1650000')
+  expect(p.run).not.toHaveBeenCalled()
+})
+
+it('distingue le reçu initial du comptant corrigé et ne présente pas une avance comme une collecte', () => {
+  const p = fixture('transactions', 'one')
+  p.state.transfers = [{ ...transfer, advance: false, total: 800_000 }]
+  p.state.finance.privateTerms.one = { ...terms, gross: 13_200_000, repaid: 13_200_000, debt: 0 }
+  p.state.finance.receipts = [cashReceipt]
+  render(p)
+  expect(text('dialog dl')).toContain('Encaissementinitial16500000GNF')
+  expect(text('dialog dl')).toContain('Encaissementbrut13200000GNF')
+  render(fixture('transactions', 'one'))
+  expect(text('dialog dl')).toContain('Detteautauxclient16500000GNF')
+  expect(text('dialog dl')).not.toContain('Encaissementbrut')
+})
+
 it('distingue le montant à rendre de la part entreprise et bloque une restitution non couverte', async () => {
   const p = fixture('transactions', 'one')
   p.state.transfers = [{ ...transfer, status: 'cancelled', canReveal: false }]
@@ -491,6 +569,42 @@ it('permet un apport et une affectation de bénéfices sans doubler la part entr
   })
 })
 
+it('distingue la couverture de la part entreprise du remboursement tardif du client', () => {
+  const p = fixture('advances')
+  Object.assign(p.state.advances[0], { unrecoverable: true, due: 0 })
+  const terms = p.state.finance.privateTerms.one
+  Object.assign(terms, { covered: 8_200_000, repaid: 8_250_000, debt: 8_250_000 })
+  render(p)
+  enter('select[aria-label="Filtrer les dossiers"]', 'default')
+  expect(text('.akc-index-line')).toContain('Impayésignalé')
+  choose(transfer.ref)
+  expect(text('dialog')).toContain('Impayésignalé')
+  expect(button('Couvrir l’impayé')).toBeUndefined()
+  expect(button('Encaisser un remboursement')).toBeDefined()
+
+  Object.assign(terms, { repaid: terms.gross, debt: 0, recovered: 8_200_000 })
+  render(p)
+  expect(node('.akc-index-line')).toBeNull()
+  expect(text('dialog')).toContain('Impayérégularisé')
+  expect(text('dialog')).not.toContain('Impayésignalé')
+  expect(button('Encaisser un remboursement')).toBeUndefined()
+  click('dialog [aria-label="Fermer"]')
+  choose('Effacer les filtres')
+  expect(button(transfer.ref).textContent).toContain('Impayé régularisé')
+  expect(p.state.advances[0].unrecoverable).toBe(true)
+  expect(p.run).not.toHaveBeenCalled()
+})
+
+it('ne présente pas un impayé comme régularisé quand la dette client est inconnue', () => {
+  const p = fixture('advances')
+  Object.assign(p.state.advances[0], { unrecoverable: true, due: 0 })
+  delete p.state.finance.privateTerms.one
+  render(p)
+  enter('select[aria-label="Filtrer les dossiers"]', 'default')
+  expect(button(transfer.ref).textContent).toContain('À compléter')
+  expect(button(transfer.ref).textContent).not.toContain('Impayé régularisé')
+})
+
 it('ne déduit ni le brut ni les retraits privés des chiffres de reprise', async () => {
   const p = fixture('advances', 'one')
   delete p.state.finance.privateTerms.one
@@ -514,4 +628,83 @@ it('ne déduit ni le brut ni les retraits privés des chiffres de reprise', asyn
     gross: 16_500_000,
     repaid: 0,
   })
+})
+
+it('ramène le focus à la ligne après le code, même si le montant a ouvert la fiche', async () => {
+  const p = fixture('transactions')
+  p.run.mockResolvedValue({ code: 'TX-12345678' })
+  render(p)
+  enter('[type=search]', 'TR-002')
+  const row = node('tbody .who')
+  click('tbody .num')
+  choose('Afficher le code')
+  expect(document.activeElement).toBe(node('[name=pin]'))
+  await withPin()
+  expect(document.activeElement).toBe(button('Copier'))
+  click('dialog .akm-back')
+  expect(document.activeElement).toBe(button('Afficher le code'))
+  choose('Afficher le code')
+  await withPin()
+  node('dialog [aria-label=Fermer]').focus()
+  click('dialog [aria-label=Fermer]')
+  expect(document.activeElement).toBe(row)
+  expect((node('[type=search]') as HTMLInputElement).value).toBe('TR-002')
+  expect(node('dialog')).toBeNull()
+})
+
+it('revient au filtre quand la transaction ouverte ne fait plus partie des résultats', () => {
+  const p = fixture('transactions')
+  render(p)
+  enter('[aria-label="État"]', 'partial')
+  click('tbody .status')
+  render({
+    ...p,
+    state: { ...p.state, transfers: p.state.transfers.map((t) => ({ ...t, status: 'paid' })) },
+  })
+  click('dialog [aria-label=Fermer]')
+  expect(document.activeElement).toBe(node('[type=search]'))
+})
+
+it('place le curseur dans la recherche après ouverture du dialogue, au clic et par Ctrl+K', () => {
+  const p = fixture('transactions')
+  // Reproduit le choix du premier bouton par showModal dans le navigateur.
+  const open = vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (
+    this: HTMLDialogElement,
+  ) {
+    this.open = true
+    this.querySelector('button')?.focus()
+  })
+  const user = { id: 'user', firstName: 'Moussa', lastName: 'Diallo', email: 'm@example.test', isVerified: true }
+  act(() => root.render(<Shell {...p} user={user} notice="" />))
+  const trigger = node('[aria-label="Rechercher dans Akera"]')
+  trigger.focus()
+  act(() => trigger.click())
+  expect(document.activeElement).toBe(node('dialog input[type=search]'))
+  click('dialog [aria-label=Fermer]')
+  expect(document.activeElement).toBe(trigger)
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+  })
+  expect(document.activeElement).toBe(node('dialog input[type=search]'))
+  open.mockRestore()
+})
+
+it('consomme Entrée dans la recherche pour ne pas activer aussi le bouton de retour du focus', () => {
+  const p = fixture('transactions')
+  const user = { id: 'user', firstName: 'Moussa', lastName: 'Diallo', email: 'm@example.test', isVerified: true }
+  act(() => root.render(<Shell {...p} user={user} notice="" />))
+  const mask = node('[aria-label="Masquer les soldes"]')
+  mask.focus()
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+  })
+  enter('dialog input', 'Caisse')
+  const key = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true })
+  act(() => {
+    node('dialog input').dispatchEvent(key)
+  })
+  expect(key.defaultPrevented).toBe(true)
+  expect(p.go).toHaveBeenCalledExactlyOnceWith('cash', undefined)
+  expect(document.activeElement).toBe(mask)
+  expect(p.toggleHidden).not.toHaveBeenCalled()
 })

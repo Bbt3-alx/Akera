@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 import {
   Activity,
   ArrowLeftRight,
@@ -118,7 +118,7 @@ function Links({ rows, go }: { rows: Link[]; go: Props['go'] }) {
     </div>
   )
 }
-function SearchPanel({ state: s, go }: Props) {
+function SearchPanel({ state: s, go, field }: Props & { field: Ref<HTMLInputElement> }) {
   const [text, setText] = useState('')
   const term = clean(text)
   const results: Link[] = pages.map(([key, label]) => [label, key])
@@ -140,12 +140,15 @@ function SearchPanel({ state: s, go }: Props) {
       <label>
         Référence, nom ou rubrique
         <input
-          autoFocus
+          ref={field}
           type="search"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && matches[0]) go(matches[0][1], matches[0][2])
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing || !matches[0]) return
+            // La fermeture rend le focus au bouton précédent avant l’action native d’Entrée.
+            e.preventDefault()
+            go(matches[0][1], matches[0][2])
           }}
         />
       </label>
@@ -199,6 +202,11 @@ export default function Shell(props: Props & { user: AuthUser; notice: string })
   const notices = reminders(state, saved?.notifications)
   const initials = ((user.firstName?.[0] ?? '') + (user.lastName?.[0] ?? '')).toUpperCase() || 'C'
   const main = useRef<HTMLElement>(null)
+  const searchField = useRef<HTMLInputElement>(null)
+  // Le dialogue natif choisit son premier bouton à l’ouverture, après le montage du champ.
+  useEffect(() => {
+    if (panel === 'search') searchField.current?.focus()
+  }, [panel])
   const company = state.companyName
   const name = saved?.preferredName || user.firstName || state.name
   const title = pages.find(([key]) => key === page)?.[1] ?? 'Accueil'
@@ -417,7 +425,7 @@ export default function Shell(props: Props & { user: AuthUser; notice: string })
       )}
       {panel === 'search' && (
         <Dialog title="Rechercher dans Akera" onClose={close}>
-          <SearchPanel {...props} go={open} />
+          <SearchPanel {...props} go={open} field={searchField} />
         </Dialog>
       )}
       {panel === 'menu' && (

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -190,7 +190,7 @@ function ChangeRequest({ t, context, done }: DetailProps & { done: (message: str
 
 function RevealCode({ t, context }: DetailProps) {
   const [code, setCode] = useState('')
-  if (code) return <ShareCode code={code} />
+  if (code) return <ShareCode code={code} focusCopy />
   return (
     <PinAction
       context={context}
@@ -213,6 +213,19 @@ function RevealCode({ t, context }: DetailProps) {
 
 function TransferDetail({ t, context, close }: DetailProps & { close: () => void }) {
   const [panel, setPanel] = useState<Panel>('detail')
+  const summary = useRef<HTMLDivElement>(null)
+  const previousPanel = useRef<Panel>('detail')
+  useEffect(() => {
+    const previous = previousPanel.current
+    if (panel === previous) return
+    previousPanel.current = panel
+    const dialog = summary.current?.closest('dialog')
+    const target = panel === 'detail'
+      ? dialog?.querySelector<HTMLElement>(`[data-action="${previous}"]`)
+      : dialog?.querySelector<HTMLElement>('select, input')
+    const destination = target ?? summary.current
+    destination?.focus()
+  }, [panel])
   const [message, setMessage] = useState('')
   const { state, hidden, pending, go, run } = context
   const { finance } = state
@@ -228,6 +241,8 @@ function TransferDetail({ t, context, close }: DetailProps & { close: () => void
   const receipts = finance.receipts.filter(
     (row) => row.transferId === t.id || row.allocations?.some((a) => a.transferId === t.id),
   )
+  const original = receipts.find((r) => r.kind === 'cash' && r.transferId === t.id)
+  const refunded = receipts.find((r) => r.kind === 'refund' && r.transferId === t.id)
   const client = finance.clients.find((c) => c.id === terms?.clientId)
   const fcfa = (v: number) => money(v, 'FCFA', hidden)
   const gnf = (v: number) => money(v, 'GNF', hidden)
@@ -254,7 +269,7 @@ function TransferDetail({ t, context, close }: DetailProps & { close: () => void
       closeDisabled={pending}
       backDisabled={pending}
     >
-      <div className="stacked" key={panel}>
+      <div className="stacked" ref={summary} tabIndex={-1} key={panel}>
         <div className="pair">
           <span className="meta selectable">{t.ref}</span>
           <span className={'badge ' + tone}>{status}</span>
@@ -287,10 +302,18 @@ function TransferDetail({ t, context, close }: DetailProps & { close: () => void
             )}
             {terms && (
               <>
+                {!t.advance && original && original.amount !== terms.repaid && (
+                  <DetailLine label="Encaissement initial">{gnf(original.amount)}</DetailLine>
+                )}
+                {/* L’annulation recalcule le prix du service, pas les sommes déjà encaissées. */}
                 <DetailLine label={t.advance ? 'Dette au taux client' : 'Encaissement brut'}>
-                  {gnf(terms.gross)}
+                  {gnf(t.advance ? terms.gross : terms.repaid)}
                 </DetailLine>
                 {t.advance && <DetailLine label="Dette restante">{gnf(terms.debt)}</DetailLine>}
+                {terms.refund > 0 && (
+                  <DetailLine label="À restituer au client">{gnf(terms.refund)}</DetailLine>
+                )}
+                {refunded && <DetailLine label="Restitué au client">{gnf(refunded.amount)}</DetailLine>}
                 <DetailLine label="Taux client privé">{formatRate(terms.rate)}</DetailLine>
               </>
             )}
@@ -332,18 +355,16 @@ function TransferDetail({ t, context, close }: DetailProps & { close: () => void
           )}
           {t.status === 'cancelled' && terms && !reimbursable && (
             <p className="note">
-              {receipts.some((r) => r.kind === 'refund')
-                ? 'Restitution confirmée.'
-                : 'Aucun montant à restituer.'}
+              {refunded ? 'Restitution confirmée.' : 'Aucun montant à restituer.'}
             </p>
           )}
           {reimbursable && (
-            <button className="btn primary large" onClick={() => show('refund')}>
+            <button className="btn primary large" data-action="refund" onClick={() => show('refund')}>
               {refundAmount ? 'Restituer ' + gnf(refundAmount) : 'Récupérer mon apport'}
             </button>
           )}
           {canReveal && (
-            <button className="btn primary large" onClick={() => show('reveal')}>
+            <button className="btn primary large" data-action="reveal" onClick={() => show('reveal')}>
               <Share2 size={16} />
               Afficher le code
             </button>
@@ -354,7 +375,7 @@ function TransferDetail({ t, context, close }: DetailProps & { close: () => void
             </button>
           )}
           {payable && (
-            <button className="btn" onClick={() => show('change')}>
+            <button className="btn" data-action="change" onClick={() => show('change')}>
               <Pencil size={16} />
               Correction ou annulation
             </button>
@@ -473,6 +494,15 @@ function TransferDetail({ t, context, close }: DetailProps & { close: () => void
 export default function Transactions(props: Props) {
   const { state, selected, hidden, go } = props
   const [chosen, setChosen] = useState(selected)
+  const filter = useRef<HTMLInputElement>(null)
+  const origin = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (chosen || !origin.current) return
+    // Le filtre peut avoir retiré la ligne après un changement d’état.
+    const destination = origin.current.isConnected ? origin.current : filter.current
+    origin.current = null
+    destination?.focus()
+  }, [chosen])
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [kind, setKind] = useState('all')
@@ -526,6 +556,7 @@ export default function Transactions(props: Props) {
       </div>
       <div className="strip akc-filters">
         <input
+          ref={filter}
           type="search"
           value={query}
           placeholder="Nom ou référence"
@@ -618,13 +649,21 @@ export default function Transactions(props: Props) {
               </div>
             </dl>
           )}
-          <PaymentRows
-            rows={list.slice((page - 1) * 10, page * 10)}
-            hidden={hidden}
-            onSelect={setChosen}
-            desc={desc}
-            sort={sort}
-          />
+          <div
+            onClickCapture={(event) => {
+              // Toute la ligne est cliquable, y compris les cellules sans focus natif.
+              const row = (event.target as Element).closest('tbody tr')
+              if (row) origin.current = row.querySelector('button')
+            }}
+          >
+            <PaymentRows
+              rows={list.slice((page - 1) * 10, page * 10)}
+              hidden={hidden}
+              onSelect={setChosen}
+              desc={desc}
+              sort={sort}
+            />
+          </div>
           <div className="pair pagination">
             <span className="meta" role="status">
               {list.length} résultat{list.length > 1 ? 's' : ''} · Page {page} sur {pages}
