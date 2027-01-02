@@ -259,7 +259,7 @@ export function TransferDetail({ context, transfer: t }: DetailProps) {
               Encaisser un remboursement
             </button>
           )}
-          {!!receipts.length && (
+          {!hidden && !!receipts.length && (
             <section className="stacked">
               <h3>Justificatifs du client</h3>
               {receipts.map((r) => (

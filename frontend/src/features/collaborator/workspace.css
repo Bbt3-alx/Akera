@@ -61,6 +61,15 @@
 .local-desk .local-heading:hover {
   color: var(--blue);
 }
+.akm.local-access-check {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+}
+.akm.local-access-check:has(+ [hidden] > .local-desk[data-theme='light']) {
+  background: #fff;
+  color: #303345;
+}
 .local-desk .local-searchbar,
 .local-desk .local-query {
   display: flex;
@@ -71,6 +80,10 @@
 .local-desk .local-query {
   position: relative;
   flex: 1 1 auto;
+}
+.local-desk .local-searchbar > .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .local-desk .local-query svg {
   position: absolute;

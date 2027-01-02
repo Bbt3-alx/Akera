@@ -1,4 +1,7 @@
+/// <reference types="node" />
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { URL as NodeURL } from 'node:url'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -160,6 +163,30 @@ it('simule dans les deux sens avec Taux seul, sans identité, PIN, collecte ni i
   ).toBeNull()
   expect(props.run).not.toHaveBeenCalled()
   expect(props.refresh).not.toHaveBeenCalled()
+})
+
+it('laisse le nom long se répartir sur plusieurs lignes en préservant le libellé du récapitulatif', async () => {
+  const styles = document.createElement('style')
+  const source = new NodeURL('./operations.css', import.meta.url)
+  styles.textContent = readFileSync(source, 'utf8')
+  host.className = 'akm akc local-desk'
+  document.head.append(styles)
+  try {
+    render(fixture('transfer', ['transfer']))
+    cashForm()
+    const beneficiary =
+      'Mariama Fictive Camara Diallo au nom exceptionnellement long de la recette locale'
+    enter('beneficiary', beneficiary)
+    await click('Vérifier le transfert')
+    const label = [...host.querySelectorAll('dialog dt')].find(
+      (el) => el.textContent === 'Bénéficiaire',
+    )!
+    expect(label.nextElementSibling?.textContent).toBe(beneficiary)
+    expect(getComputedStyle(label).flexShrink).toBe('0')
+    expect(getComputedStyle(label).overflowWrap).toBe('normal')
+  } finally {
+    styles.remove()
+  }
 })
 
 it('préserve le taux verrouillé, les noms longs et la collecte unique au comptant', async () => {
@@ -438,7 +465,17 @@ it('signale sa propre avance, sans couverture, et affiche la dette soldée aprè
     repaid: 0,
   }
   render(props)
+  const invalid = vi.fn()
+  const submitted = vi.fn()
+  host.addEventListener('invalid', invalid, true)
+  host.addEventListener('submit', submitted, true)
   await click('Signaler un impayé')
+  expect(document.activeElement).toBe(input('pin'))
+  expect(input('pin').value).toBe('')
+  expect(invalid).not.toHaveBeenCalled()
+  expect(submitted).not.toHaveBeenCalled()
+  expect(props.run).not.toHaveBeenCalled()
+  expect(host.querySelector('[role=alert]')).toBeNull()
   await sign('Confirmer le signalement')
   expect(props.run).toHaveBeenCalledWith('reportDefault', { transferId: 'own', pin })
   props.state.transfers[0] = {

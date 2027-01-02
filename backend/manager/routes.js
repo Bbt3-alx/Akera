@@ -15,6 +15,7 @@ import { saveDraft, openDraft, uuid } from "./opening.js";
 import { getWorkspace, execute, policy, buyerStatement, lookupTransferCode } from "./commands.js";
 import { counterPolicy, counterWorkspace } from "./commands.js";
 import { counterReceipt } from "./correspondentReceipt.js";
+import { activityReport, reportCsv, reportPdf } from "./collaboratorReports.js";
 import { acceptLocalInvitation } from "./localTeam.js";
 import { receiptPdf } from "./paymentsReceipt.js";
 import {
@@ -121,6 +122,23 @@ router.get(
   delegated,
   catchAsync(async (req, res) => {
     res.json(await counterWorkspace(req.params.companyId, req.user.id, null, req.params.memberId));
+  }),
+);
+router.post(
+  delegated + "/reports/:format",
+  catchAsync(async (req, res) => {
+    const { companyId, memberId, format } = req.params;
+    check(["preview", "csv", "pdf"].includes(format), "Format de rapport inconnu.", 404);
+    // Keep customer search terms out of URLs. Every read, including a download
+    // after a preview, resolves the current delegation again.
+    const state = await counterWorkspace(companyId, req.user.id, null, memberId);
+    const report = activityReport(state, req.body);
+    if (format === "preview") return res.json(report);
+    const filename = report.scope === "team" ? "activite-etablissement" : "mon-activite";
+    if (format === "csv")
+      return res.attachment(filename + ".csv").type("text/csv").send(reportCsv(report));
+    res.set("Content-Disposition", 'inline; filename="' + filename + '.pdf"');
+    res.type("application/pdf").send(await reportPdf(report));
   }),
 );
 router.post(

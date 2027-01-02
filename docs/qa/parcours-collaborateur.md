@@ -86,6 +86,20 @@ Les résultats ci-dessous concernent des comptes fictifs et ne constituent pas u
 
 La création de la fiche n’impose plus une nouvelle acceptation du taux. La recherche reçoit le focus après ouverture. Le nom long de l’établissement est abrégé dans l’en-tête étroit et reste lisible dans le menu. La vérification des accès ferme les vues collectives devenues interdites. Le filtre distingue les auteurs homonymes. Le journal de l’établissement conserve l’auteur réel sans le divulguer au gestionnaire. Une remise ne peut pas commencer sans PIN configuré.
 
+### Contrôles ciblés à rejouer après les correctifs du guichet
+
+Utiliser une entreprise fictive isolée, deux sessions pour le titulaire et le collaborateur et deux onglets du collaborateur. Relever le taux de la simulation avant tout calcul. Les valeurs de cet exemple ne changent aucun paramètre de l’établissement.
+
+| Cas | Préparation et vérification attendue |
+| --- | --- |
+| 04 · PIN | Ouvrir deux onglets avant la configuration. Créer le PIN dans le premier, puis revenir au second sans actualiser. Après vérification, la bannière doit disparaître. Ne consigner aucune valeur de PIN. |
+| 19 · retrait de Rapports | Garder un rapport collectif ouvert, puis faire retirer Rapports par le titulaire en conservant Transfert. Ralentir la réponse du guichet et revenir à l’onglet. Dès le retour, les lignes, la recherche et le document doivent être inaccessibles. Vérifier le retour à l’accueil sans le menu Rapports. Refaire avec une suspension et avec une réponse en erreur. |
+| Saisie et recherche | En clair et en sombre aux largeurs 320, 390, 1 024 et 1 280 px, vérifier un nom de 75 caractères au récapitulatif. Le libellé Bénéficiaire reste entier. Ctrl+K permet de saisir directement avec focus visible. Un seul clic sur Signaler un impayé ouvre la confirmation sans valider le champ vide. |
+| Justificatif | Ouvrir un reçu depuis sa fiche. Vérifier la lecture intégrée, le PDF sur navigateur compatible, la fermeture et le téléchargement. Corriger ensuite l’orthographe du nom. La fiche change, le reçu d’origine reste identique. Vérifier aussi une avance, un remboursement réparti et une restitution. |
+| Exports | Préparer un transfert personnel, une avance d’un collègue et un remboursement. Contrôler Mon activité puis Rapports avec les droits requis. Filtrer par date UTC, opération, auteur et texte. Comparer les lignes du CSV et du PDF avec la liste. L’avance augmente le nombre de transferts sans augmenter l’encaissé. Vérifier l’absence de bénéfices, de PIN et de codes. Refaire avec montants masqués puis après modification des droits. |
+
+Ces contrôles complètent les 21 scénarios du guide. Leur présence dans ce tableau ne vaut pas validation.
+
 ### À reprendre en recette utilisateur
 
 La relance combinant navigateur et base temporaire n’a pas obtenu d’autorisation automatique dans le délai prévu. La dernière passe navigateur hors ligne et les tests serveur séparés ne couvrent pas toute la chaîne en une seule session. Refaire notamment la création d’une fiche pendant la saisie puis l’avance, l’encaissement par un autre compte et la lecture du reçu. Restent également à vérifier l’inscription depuis un compte neuf, les appareils physiques, la lisibilité et les flux d’impression ou de partage natifs, ainsi que les combinaisons de droits et d’écrans hors des vues échantillonnées. Les essais de coupure et de remise utilisent des simulations.

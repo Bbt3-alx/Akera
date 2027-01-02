@@ -10,7 +10,7 @@ import { PinField } from '../manager/TransactionPin'
 import { personalChanges, type Theme } from '../manager/profileAccess'
 import type { TransactionPinStatus } from '../security/types'
 import { labels } from './accessData'
-import { pinPath, useLocalPin, useLocalProfile } from './localProfile'
+import { notifyPinChange, pinPath, useLocalPin, useLocalProfile } from './localProfile'
 
 type Props = {
   companyId: string
@@ -61,7 +61,7 @@ function PinForm({
         },
       })
       if (!status.configured) throw Error()
-      if (!form.isConnected) return
+      notifyPinChange()
       await client.invalidateQueries({ queryKey: ['localPin'] })
       void client.invalidateQueries({ queryKey: ['security', 'transactionPin'] })
       if (form.isConnected) onPinReady?.()

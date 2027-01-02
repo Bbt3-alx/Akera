@@ -19,6 +19,12 @@
   background-color: var(--soft);
   cursor: default;
 }
+/* A long name can wrap in the value without splitting the field label. */
+.local-desk .akc-operation .line dt {
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow-wrap: normal;
+}
 .akm.akc .acl-directory .akc-index-line {
   text-align: left;
   overflow-wrap: anywhere;

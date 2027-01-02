@@ -239,7 +239,7 @@ test("collecte, code initial et PDF personnels, concurrence, suspension et coupu
     for (const secret of [code, "16400000", "16.4", "companyShare", "available", "earned"])
       assert.equal(json.includes(secret), false);
   }
-  await api(a, "get", "/receipts/" + receiptId)
+  const initial = await api(a, "get", "/receipts/" + receiptId)
     .expect(200)
     .expect("Content-Type", /pdf/);
   await api(b, "get", "/receipts/" + receiptId).expect(404);
@@ -253,6 +253,11 @@ test("collecte, code initial et PDF personnels, concurrence, suspension et coupu
     beneficiary: "Bénéficiaire corrigé",
     reason: "Coquille",
   });
+  const corrected = await read(a);
+  assert.equal(corrected.transfers.find((t) => t.id === id).beneficiary, "Bénéficiaire corrigé");
+  const historical = await api(a, "get", "/receipts/" + receiptId).expect(200);
+  assert.ok(Buffer.isBuffer(initial.body) && initial.body.length > 0);
+  assert.deepEqual(historical.body, initial.body);
   await edit(a, ["reports"]);
   await post(a, "revealCode", { transferId: id }, 403);
   await post(a, "collectTransfer", cash, 403);

@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronRight, Filter, Search } from 'lucide-react'
 import { money } from '../manager/Dialog'
 import { clean, dateTime } from '../correspondent/transferData'
 import type { Activity as Row, OperationProps } from './types'
+import ReportActions from './ReportActions'
 
 const types = {
   cash: 'Transfert',
@@ -44,6 +45,7 @@ function reportAuthors(rows: Row[]) {
   return { authors, label }
 }
 type Props = Pick<OperationProps, 'state' | 'hidden' | 'navigate' | 'receipt'> & {
+  refresh?: OperationProps['refresh']
   reports?: boolean
   recent?: boolean
   query?: string
@@ -53,6 +55,7 @@ export default function Activity({
   hidden,
   navigate,
   receipt,
+  refresh,
   reports = false,
   recent = false,
   query = '',
@@ -80,6 +83,7 @@ export default function Activity({
   const shown = recent ? filtered.slice(0, 6) : filtered
   const applied = !!(from || to || status || kind || author)
   const title = reports ? 'Rapports' : 'Mon activité'
+  const selection = { term, author, kind, status, from, to }
   return (
     <section className="stack">
       {recent ? (
@@ -93,7 +97,27 @@ export default function Activity({
         <>
           <div className="titlebar">
             <h1>{title}</h1>
+            <ReportActions
+              key={JSON.stringify([
+                state.userId,
+                state.companyId,
+                state.memberId,
+                state.permissions,
+                state.revision,
+                state.privateRevision,
+                reports,
+                hidden,
+                selection,
+              ])}
+              state={state}
+              team={reports}
+              filters={selection}
+              count={filtered.length}
+              hidden={hidden}
+              refresh={refresh}
+            />
           </div>
+          {hidden && <p className="note">Affichez les montants pour exporter la sélection.</p>}
           <div className="local-searchbar">
             <label className="local-query">
               <Search size={16} />
@@ -223,7 +247,7 @@ export default function Activity({
           {shown.map((r) => {
             const open = r.transferId
               ? () => navigate('detail', r.transferId)
-              : r.receipt
+              : r.receipt && !hidden
                 ? () => void receipt(r.receipt!)
                 : undefined
             const content = (

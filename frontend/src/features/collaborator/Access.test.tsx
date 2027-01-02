@@ -15,6 +15,7 @@ import Account from './Account'
 import Workspace from './Workspace'
 import { focusManager } from '@tanstack/react-query'
 import { joinUrl, localApi, spacePath } from './accessData'
+import { pinRefreshKey } from './localProfile'
 
 const adapter = http.defaults.adapter
 const user = {
@@ -40,6 +41,19 @@ let root: Root
 let calls: { url: string; method: string; payload?: Record<string, unknown> }[]
 let changed: boolean, configured: boolean
 let suspended = false
+let waitingForWorkspace: Promise<void> | undefined
+
+function delayWorkspace() {
+  let finish!: () => void
+  waitingForWorkspace = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  return async () => {
+    waitingForWorkspace = undefined
+    await act(async () => finish())
+    await settle()
+  }
+}
 
 function Destination() {
   const { memberId } = useParams()
@@ -117,6 +131,7 @@ beforeEach(() => {
   useAuthStore.getState().setAccessToken('local')
   useCompaniesStore.getState().clearActiveCompanyId()
   suspended = changed = configured = false
+  waitingForWorkspace = undefined
   calls = []
   pinReady.mockClear()
   host = document.createElement('div')
@@ -126,6 +141,7 @@ beforeEach(() => {
     const url = config.url!
     const method = config.method!
     calls.push({ url, method, payload: config.data ? JSON.parse(config.data) : undefined })
+    if (url === base) await waitingForWorkspace
     let data: unknown
     if (url === localApi + '/preview') data = offered
     if (url === localApi + '/accept')
@@ -213,7 +229,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('ferme la recherche et retire les rapports de la vue et du cache au retour de focus', async () => {
+it('masque le rapport et la recherche avant la réponse du serveur puis évacue les lignes révoquées', async () => {
   configured = true
   await show('/guichet?vue=reports')
   expect(host.textContent).toContain('Client du collègue')
@@ -229,7 +245,12 @@ it('ferme la recherche et retire les rapports de la vue et du cache au retour de
     })
     await settle()
   }
+  const resume = delayWorkspace()
   await wake()
+  expect(host.textContent).toContain('Vérification des accès')
+  expect(host.querySelector('dialog')?.closest('[hidden][inert]')).toBeTruthy()
+  expect(host.querySelector('main .local-ledger')?.closest('[hidden][inert]')).toBeTruthy()
+  await resume()
   expect(host.querySelector('dialog')).toBeNull()
   expect(host.textContent).not.toContain('Client du collègue')
   expect(host.querySelector('h1')?.textContent).toContain('Bonjour')
@@ -254,6 +275,81 @@ it('vérifie une tentative interrompue uniquement dans son espace, sans rejouer 
   expect(host.textContent).toContain('CLI-42')
   expect(localStorage.getItem(key)).toBeNull()
   expect(localStorage.getItem(other)).toBe('tentative-autre')
+})
+
+it('revalide le PIN sur un simple retour de fenêtre et conserve le filtre si les droits restent identiques', async () => {
+  await show('/guichet?vue=reports')
+  expect(host.textContent).toContain('Créer mon PIN')
+  const field = host.querySelector<HTMLInputElement>('main input[type=search]')!
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Binta')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  configured = true
+  const resume = delayWorkspace()
+  await act(() => {
+    window.dispatchEvent(new Event('focus'))
+  })
+  expect(host.textContent).toContain('Vérification des accès')
+  await resume()
+  expect(host.textContent).not.toContain('Créer mon PIN')
+  expect(host.textContent).toContain('Client du collègue')
+  expect(field.isConnected).toBe(true)
+  expect(field.value).toBe('Binta')
+  expect(field.closest('[inert]')).toBeNull()
+})
+
+it('revalide le PIN dans un autre onglet sans utiliser les données du signal', async () => {
+  await show('/guichet')
+  expect(host.textContent).toContain('Créer mon PIN')
+  const signal = async () => {
+    await act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: pinRefreshKey, newValue: 'refresh' }))
+    })
+    await settle()
+  }
+  await signal()
+  expect(host.textContent).toContain('Créer mon PIN')
+  configured = true
+  await signal()
+  expect(host.textContent).not.toContain('Créer mon PIN')
+})
+
+it('masque la journée restaurée pendant une reprise de la page avec suspension', async () => {
+  await show('/guichet')
+  const resume = delayWorkspace()
+  await act(() => {
+    focusManager.setFocused(false)
+  })
+  expect(host.querySelector('.local-summary')?.closest('[hidden][inert]')).toBeTruthy()
+  suspended = true
+  await act(() => {
+    focusManager.setFocused(true)
+  })
+  expect(host.querySelector('.local-summary')?.closest('[hidden][inert]')).toBeTruthy()
+  await resume()
+  expect(host.textContent).toContain('Établissement indisponible')
+  expect(host.querySelector('.local-summary')).toBeNull()
+})
+
+it('ne présente pas une ancienne journée en cache avant la première lecture', async () => {
+  queryClient.setQueryData(['collaborator', user.id, offered.companyId, offered.memberId], {
+    ...offered,
+    userId: user.id,
+    name: 'Ancienne',
+    activity: [],
+    orders: [],
+    transfers: [],
+    debts: [],
+    clients: [],
+    receipts: [],
+  })
+  const resume = delayWorkspace()
+  await show('/guichet')
+  expect(host.textContent).not.toContain('Ancienne')
+  expect(host.querySelector('.local-summary')).toBeNull()
+  await resume()
+  expect(host.textContent).toContain('Bonjour, Awa')
 })
 
 it('shows the holder and permissions before accepting a private invitation', async () => {
