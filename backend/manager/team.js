@@ -1,5 +1,6 @@
 import Member from "../models/CompanyMembership.js";
 import { retireLocalTeam } from "./localTeam.js";
+import { interruptOrders } from "./orderClaims.js";
 import Invitation from "../models/CompanyInvitation.js";
 import MembershipReturn from "../models/MembershipReturn.js";
 import CompanyExchangeRate from "../models/CompanyExchangeRate.js";
@@ -141,6 +142,8 @@ export async function syncTeam(s, session) {
         : membership.status === "left" && membership.role === "manager"
           ? "employee"
           : membership.role;
+    if (record.role === "correspondent" && (role !== record.role || membership.status !== "active"))
+      interruptOrders(s, record.id);
     if (record.role !== role) record.permissions = [];
     Object.assign(record, {
       role,
@@ -268,6 +271,7 @@ async function changeMember(s, p, ctx) {
       m.returnRequested = false;
     }
     m.status = membership.status = op === "deny" ? "left" : op === "suspend" ? "suspended" : "active";
+    if (m.role === "correspondent" && m.status !== "active") interruptOrders(s, m.id);
     membership.accessVersion += 1;
     await membership.save({ session });
   }

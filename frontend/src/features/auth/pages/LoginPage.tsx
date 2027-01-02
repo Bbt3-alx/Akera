@@ -17,6 +17,7 @@ import { useCompaniesStore } from '../../companies/store.ts'
 import { useAuthStore, type SessionNotice } from '../store.ts'
 import { useLogin } from '../hooks.ts'
 import { getSafeReturnTo } from '../navigation.ts'
+import { joinUrl } from '../../collaborator/accessData'
 
 const notices: Record<SessionNotice, string> = {
   pending: 'Session verrouillée. Vérification de la déconnexion du serveur…',
@@ -41,9 +42,9 @@ export function LoginPage() {
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const mutation = useLogin()
-  const setCompany = useCompaniesStore((state) => state.setActiveCompanyId)
   const clearCompany = useCompaniesStore((state) => state.clearActiveCompanyId)
   const returnTo = getSafeReturnTo(searchParams.get('returnTo'))
+  const joining = returnTo === joinUrl
   const message = (location.state as { message?: string } | null)?.message
   const {
     formState: { errors, isSubmitting },
@@ -66,22 +67,18 @@ export function LoginPage() {
         navigate(returnTo, { replace: true })
         return
       }
-      const [membership] = payload.memberships
-      if (payload.memberships.length === 1 && membership) {
-        setCompany(membership.companyId)
-        navigate('/app', { replace: true })
-      } else {
-        clearCompany()
-        navigate(payload.memberships.length ? '/select-company' : '/welcome', {
-          replace: true,
-        })
-      }
+      // A single company membership can coexist with several independent
+      // establishments. The selector auto-opens only after checking both.
+      clearCompany()
+      navigate(payload.memberships.length ? '/select-company' : '/welcome', {
+        replace: true,
+      })
     } catch (error) {
       if (
         error instanceof AppApiError &&
         error.errorCode === 'EMAIL_NOT_VERIFIED'
       ) {
-        navigate(`/verify-email?email=${encodeURIComponent(email)}`, {
+        navigate(`/verify-email?email=${encodeURIComponent(email)}` + (joining ? '&join=local' : ''), {
           replace: true,
         })
       }
@@ -92,7 +89,7 @@ export function LoginPage() {
     <AuthPage>
       <BrandMark showIcon={false} />
       <div className="auth-header" style={{ marginTop: 16 }}>
-        <p style={{ marginTop: 0 }}>Accès sécurisé à votre espace</p>
+        <p style={{ marginTop: 0 }}>{joining ? 'Connectez-vous avec l’adresse invitée pour rejoindre un établissement.' : 'Accès sécurisé à votre espace'}</p>
       </div>
       {notice && <AuthNotice tone={notice === 'unconfirmed' ? 'error' : 'info'}>{notices[notice]}</AuthNotice>}
       {message ? <AuthNotice tone="success">{message}</AuthNotice> : null}
@@ -141,10 +138,17 @@ export function LoginPage() {
       <div className="auth-divider" />
       <p className="auth-footer">
         Nouveau sur Akera ?{' '}
-        <Link className="auth-secondary-link" to="/register">
+        <Link className="auth-secondary-link" to={joining ? '/register?join=local' : '/register'}>
           Créer un compte
         </Link>
       </p>
+      {!joining && (
+        <p className="auth-footer">
+          <Link className="auth-secondary-link" to={'/login?returnTo=' + joinUrl}>
+            Rejoindre un établissement
+          </Link>
+        </p>
+      )}
     </AuthPage>
   )
 }

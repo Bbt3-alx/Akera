@@ -31,7 +31,8 @@ export function ProtectedRoute({
   const meQuery = useMe(requireCompany)
   const lost = requireCompany && activeCompanyId && meQuery.data &&
     !meQuery.data.memberships.some(m => m.companyId === activeCompanyId && m.status === 'active')
-  const gate = useConnectionGate(requireCompany || location.pathname.startsWith('/settings/'), meQuery)
+  const localSpace = location.pathname.startsWith('/collaborateur/')
+  const gate = useConnectionGate(requireCompany || localSpace || location.pathname.startsWith('/settings/'), meQuery)
 
   useEffect(() => {
     if (lost) clearCompanyQueries(client)
@@ -48,7 +49,7 @@ export function ProtectedRoute({
 
   if (!accessToken) {
     // Never carry a private transaction code or search string across sessions.
-    const destination = notice || location.pathname.startsWith('/app')
+    const destination = notice || localSpace || location.pathname.startsWith('/app')
       ? '/login' : '/login?returnTo=' + encodeURIComponent(location.pathname)
     return <Navigate to={destination} replace />
   }

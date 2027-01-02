@@ -72,6 +72,8 @@ function collectTransfer(s, p, ctx) {
     : p.clientId ? requireClient(s, member.id, p.clientId) : null;
   const share = convert(total, rate);
   const loss = Math.max(0, share - gross);
+  check(!ctx.delegated || !loss,
+    "Ce taux nécessite l’intervention de votre correspondant. Veuillez le contacter pour poursuivre.");
   check(!loss || !ctx.correspondentWorkspace || p.acceptLoss === true,
     "Acceptez explicitement la perte avant de confirmer.");
   check(

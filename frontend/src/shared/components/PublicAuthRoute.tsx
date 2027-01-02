@@ -4,6 +4,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useMe } from '../../features/auth/hooks.ts'
 import { useAuthStore } from '../../features/auth/store.ts'
 import { useCompaniesStore } from '../../features/companies/store.ts'
+import { joinUrl } from '../../features/collaborator/accessData'
 
 type PublicAuthRouteProps = {
   children: ReactNode
@@ -16,6 +17,8 @@ export function PublicAuthRoute({ children }: PublicAuthRouteProps) {
   const meQuery = useMe()
   const user = meQuery.data?.user
   const isVerifyEmailRoute = location.pathname === '/verify-email'
+  const search = new URLSearchParams(location.search)
+  const joining = search.get('returnTo') === joinUrl || search.get('join') === 'local'
 
   if (!accessToken) {
     return children
@@ -37,11 +40,12 @@ export function PublicAuthRoute({ children }: PublicAuthRouteProps) {
     return (
       <Navigate
         replace
-        to={`/verify-email?email=${encodeURIComponent(user.email)}`}
+        to={`/verify-email?email=${encodeURIComponent(user.email)}` + (joining ? '&join=local' : '')}
       />
     )
   }
 
+  if (joining) return <Navigate to={joinUrl} replace />
   if (activeCompanyId) {
     return <Navigate to="/app" replace />
   }

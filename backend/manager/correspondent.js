@@ -2,8 +2,9 @@ import { check } from "./core.js";
 import { financeActions, financeView } from "./privateFinance.js";
 import { teamActions, teamView } from "./localTeam.js";
 import { reservationsFor } from "./treasuryReserves.js";
+import { orderView } from "./orderClaims.js";
 
-function canReveal(t) {
+export function canReveal(t) {
   return (
     !!t.code && t.shareable === false && t.paid < t.total && ["pending", "partial"].includes(t.status)
   );
@@ -51,7 +52,7 @@ function pick(object, fields) {
   );
 }
 
-const refusalLabels = {
+export const refusalLabels = {
   replace: "Remplacement du bénéficiaire refusé",
   name: "Correction du nom refusée",
   amount: "Correction du montant refusée",
@@ -75,9 +76,21 @@ function transferView(t) {
   };
 }
 
+function localActor(s, memberId, event) {
+  const author = own(s.private.eventAuthors, event.localEvent);
+  return author?.memberId === memberId ? author.name : event.actor;
+}
+
+export function localHistory(s, memberId) {
+  return s.transfers.filter((t) => t.correspondentId === memberId).map((t) => ({
+    ...t,
+    history: t.history.map((h) => ({ ...h, actor: localActor(s, memberId, h) })),
+  }));
+}
+
 export function correspondentView(s, m, userId) {
   const local = (row) => row.correspondentId === m.id;
-  const transfers = s.transfers.filter(local).map(transferView);
+  const transfers = localHistory(s, m.id).map(transferView);
   const ids = new Set(transfers.map((t) => t.id));
   const rate = m.rate ?? s.settings.rate;
   const clientRate = own(s.private.clientRates, m.id);
@@ -86,7 +99,8 @@ export function correspondentView(s, m, userId) {
     const change = log.changes?.find((c) => c.currency === "GNF" && c.account === m.id);
     if (change)
       journal.push({
-        ...pick(log, "id at actor action ref"),
+        ...pick(log, "id at action ref"),
+        actor: localActor(s, m.id, log),
         delta: change.after - change.before,
       });
   }
@@ -112,10 +126,7 @@ export function correspondentView(s, m, userId) {
     payments: s.payments
       .filter((p) => ids.has(p.transferId))
       .map((p) => pick(p, "at amount ref transferId actor remaining")),
-    orders: s.orders.filter(local).map((o) => ({
-      ...pick(o, "id ref at actor recipient amount sent cancelled correspondentId reason"),
-      deliveries: o.deliveries.map((d) => pick(d, "at actor amount")),
-    })),
+    orders: s.orders.filter(local).map((o) => orderView(s, o, { userId, memberId: m.id })),
     ...reservationsFor(s, m.id),
     journal: journal.sort((a, b) => b.at.localeCompare(a.at)),
     finance: financeView(s, m.id),

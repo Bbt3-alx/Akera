@@ -10,6 +10,7 @@ import { AuditTimelinePage } from '../features/auditTimeline/pages/AuditTimeline
 import { CompanyCashPage } from '../features/companyCash/pages/CompanyCashPage.tsx'
 import { CreateCompanyPage } from '../features/companies/pages/CreateCompanyPage.tsx'
 import { CompanySelectPage } from '../features/companies/pages/CompanySelectPage.tsx'
+import JoinEstablishment from '../features/collaborator/Access.tsx'
 import { WelcomePage } from '../features/companies/pages/WelcomePage.tsx'
 import { OnboardingReadyPage } from '../features/companies/pages/OnboardingReadyPage.tsx'
 import { CorrespondentCollectionPage } from '../features/correspondentCollection/pages/CorrespondentCollectionPage.tsx'
@@ -103,6 +104,23 @@ export const router = createBrowserRouter([
         <WelcomePage />
       </ProtectedRoute>
     ),
+  },
+  {
+    path: '/rejoindre-etablissement',
+    errorElement: routeErrorElement,
+    element: (
+      <ProtectedRoute requireCompany={false}>
+        <JoinEstablishment />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/collaborateur/:companyId/:memberId',
+    errorElement: routeErrorElement,
+    lazy: async () => {
+      const { default: LocalRoute } = await import('../features/collaborator/LocalRoute.tsx')
+      return { element: <ProtectedRoute requireCompany={false}><LocalRoute /></ProtectedRoute> }
+    },
   },
   {
     path: '/join-company',

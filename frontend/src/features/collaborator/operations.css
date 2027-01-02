@@ -1,0 +1,48 @@
+.akm.akc .acl-collect .duo {
+  align-items: flex-start;
+}
+.akm.akc .acl-collect .akc-person {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+  text-align: left;
+}
+.akm.akc .acl-collect .pair {
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.akm.akc .acl-collect .pair strong {
+  color: var(--ink);
+}
+.akm.akc .acl-collect input[readonly] {
+  background-color: var(--soft);
+  cursor: default;
+}
+.akm.akc .acl-directory .akc-index-line {
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.akm.akc .sheet .acl-directory .akc-index-line,
+.akm.akc .sheet .acl-directory .akc-index-heading {
+  padding-inline: 4px;
+}
+@media (max-width: 680px) {
+  .akm.akc .acl-collect .duo {
+    align-items: stretch;
+  }
+  .akm.akc .acl-directory input,
+  .akm.akc .acl-collect .facet,
+  .akm.akc .acl-collect .btn {
+    min-height: 44px;
+  }
+  .akm.akc .acl-collect .facet {
+    flex: 1;
+    justify-content: center;
+    padding-inline: 4px;
+  }
+  .akm.akc .acl-directory input {
+    font-size: 16px;
+  }
+}

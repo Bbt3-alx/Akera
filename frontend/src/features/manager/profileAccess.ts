@@ -87,17 +87,21 @@ function observeAppearance(onChange: () => void) {
 const systemDark = () => !!window.matchMedia?.('(prefers-color-scheme: dark)').matches
 
 // Profile data belongs to the authenticated person. It is not part of the company book.
-export function useManagerProfile(companyId: string, userId?: string, counter = false) {
+export function useManagerProfile(companyId: string, userId?: string, counter = false, localMemberId?: string) {
   const client = useQueryClient()
   const company = useCompaniesStore((s) => s.activeCompanyId)
   const session = useAuthStore((s) => s.accessToken)
   const [initialSession] = useState(session)
-  const enabled = !!session && session === initialSession && !!userId && companyId === company
-  const queryKey = [counter ? 'counterProfile' : 'managerProfile', companyId, userId]
-  const url = '/manager/' + companyId + (counter ? '/correspondent' : '') + '/profile'
+  const enabled = !!session && session === initialSession && !!userId && (!!localMemberId || companyId === company)
+  const queryKey = localMemberId
+    ? ['localProfile', companyId, localMemberId, userId]
+    : [counter ? 'counterProfile' : 'managerProfile', companyId, userId]
+  const url = localMemberId
+    ? '/manager/collaborator/' + companyId + '/' + encodeURIComponent(localMemberId) + '/profile'
+    : '/manager/' + companyId + (counter ? '/correspondent' : '') + '/profile'
   const current = () =>
     enabled &&
-    useCompaniesStore.getState().activeCompanyId === companyId &&
+    (!!localMemberId || useCompaniesStore.getState().activeCompanyId === companyId) &&
     useAuthStore.getState().accessToken === session
   const [saving, setSaving] = useState(false)
   const busy = useRef(false)

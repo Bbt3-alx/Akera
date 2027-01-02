@@ -341,3 +341,89 @@ test("HTTP · invitation privée, acceptation, suspension du titulaire et retour
   assert.deepEqual((await api(owner, "get", counter).expect(200)).body.team.members, []);
   await accept(other, code).expect(403);
 });
+
+test("HTTP · aperçu, sélection et compte personnel sans adhésion à l’entreprise", async (t) => {
+  const app = express();
+  app.use(express.json());
+  app.use("/manager", router);
+  app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const http = request(server);
+  const { company, owner, membership, holder, invite, edit, save, load, ctx, s } = await fixture();
+  const target = await user(), other = await user(), second = await user();
+  const secondMembership = await Membership.create({
+    user: second.id, company: company.id, role: "partner", currency: "GNF",
+  });
+  const otherHolder = {
+    ...holder, id: randomUUID(), name: "Oumar", email: second.email,
+    membershipId: secondMembership.id, userId: second.id,
+  };
+  s.members.push(otherHolder);
+  const entry = await invite(target);
+  await teamActions.inviteCollaborator(s, { name: "Fatou", email: target.email, permissions: ["rate"] },
+    { ...ctx, memberId: otherHolder.id, userId: second.id });
+  const invitation = { invitationCode: entry.invitationCode };
+  const currentPassword = randomUUID();
+  await User.updateOne({ _id: target.id }, { password: await bcrypt.hash(currentPassword, 4) });
+  await save();
+  function api(method, path, actor = target) {
+    const token = jwt.sign({ sub: actor.id, tokenVersion: actor.tokenVersion }, process.env.JWT_SECRET);
+    return http[method]("/manager/collaborator/" + path).set("Authorization", "Bearer " + token);
+  }
+  const base = company.id + "/" + holder.id;
+  assert.deepEqual((await api("get", "spaces").expect(200)).body, []);
+  await api("get", base + "/profile").expect(403);
+  const denied = await api("post", "preview", other).send(invitation).expect(403);
+  assert.ok(!denied.text.includes(holder.name));
+  const first = (await api("post", "preview").send(invitation).expect(200)).body;
+  assert.deepEqual(first, {
+    companyId: company.id, companyName: company.name, memberId: holder.id, ownerName: holder.name,
+    collaboratorId: entry.id, permissions,
+  });
+  assert.deepEqual((await api("get", "spaces").expect(200)).body, []);
+  await api("post", "accept").send(invitation).expect(409);
+  await edit(entry, "update", { permissions: ["order"] });
+  await save();
+  await api("post", "accept").send({ ...invitation, preview: first }).expect(409);
+  const preview = (await api("post", "preview").send(invitation).expect(200)).body;
+  await api("post", "accept").send({ ...invitation, preview }).expect(200);
+  await api("post", "preview").send(invitation).expect(403);
+  assert.deepEqual((await api("get", "spaces").expect(200)).body, [preview]);
+  await api("get", company.id + "/" + otherHolder.id + "/profile").expect(403);
+  await acceptLocalInvitation(target.id, teamView(s, otherHolder.id).members[0]);
+  const spaces = (await api("get", "spaces").expect(200)).body;
+  assert.equal(spaces.length, 2);
+  assert.deepEqual(spaces.map(x => x.ownerName).sort(), ["Moussa", "Oumar"]);
+  assert.equal(await Membership.countDocuments({ user: target.id }), 0);
+  assert.deepEqual((await api("get", "spaces", other).expect(200)).body, []);
+  await api("get", base + "/pin", other).expect(403);
+  assert.equal((await api("get", base + "/pin").expect(200)).body.configured, false);
+  await api("post", base + "/pin").send({ currentPassword, transactionPin: "124567" }).expect(200);
+  await api("patch", base + "/pin").send({
+    currentPassword, currentTransactionPin: "124567", newTransactionPin: "613705",
+  }).expect(200);
+  assert.equal((await api("get", base + "/pin").expect(200)).body.configured, true);
+  assert.equal((await User.findById(owner.id).select("+transactionPinHash")).transactionPinHash, undefined);
+  const profile = (await api("get", base + "/profile").expect(200)).body;
+  assert.equal(profile.userId, target.id);
+  assert.equal((await api("patch", base + "/profile").send({ revision: profile.revision, theme: "dark" }).expect(200)).body.theme, "dark");
+  await load();
+  await edit(entry, "suspend", { reason: "Pause" });
+  await save();
+  await api("get", base + "/profile").expect(403);
+  await api("get", base + "/pin").expect(403);
+  await edit(entry, "activate", { reason: "Retour" });
+  await save();
+  await Membership.updateOne({ _id: membership.id }, { status: "suspended" });
+  assert.deepEqual((await api("get", "spaces").expect(200)).body.map(x => x.ownerName), ["Oumar"]);
+  await api("get", base + "/profile").expect(403);
+  await Membership.updateOne({ _id: membership.id }, { status: "active" });
+  assert.equal((await api("get", "spaces").expect(200)).body.length, 2);
+  const newPassword = randomUUID();
+  await api("post", base + "/profile/password").send({
+    currentPassword, newPassword, confirmPassword: newPassword,
+  }).expect(200);
+  await api("get", base + "/profile").expect(401);
+});

@@ -17,6 +17,8 @@ import type {
 } from '../../invitations/types.ts'
 import { AppApiError } from '../../../shared/api/types.ts'
 import { storedCompanyId, useCompaniesStore } from '../store.ts'
+import { AccessList } from '../../collaborator/Access'
+import { useLocalSpaces } from '../../collaborator/accessData'
 
 export function CompanySelectPage() {
   const navigate = useNavigate()
@@ -35,6 +37,8 @@ export function CompanySelectPage() {
     (state) => state.setActiveCompanyId,
   )
   const meQuery = useMe()
+  const spaces = useLocalSpaces(accessLost ? undefined : meQuery.data?.user.id)
+  const singleDirectSpace = spaces.isSuccess && spaces.data.length === 0
   const myInvitationsQuery = useMyInvitations()
   const acceptInvitationMutation = useAcceptInvitation()
   const rejectInvitationMutation = useRejectInvitation()
@@ -62,7 +66,7 @@ export function CompanySelectPage() {
 
   useEffect(() => {
     if (
-      !accessLost && !companyChanged && onlyCompanyId &&
+      !accessLost && !companyChanged && singleDirectSpace && onlyCompanyId &&
       !myInvitationsQuery.isLoading &&
       !hasPendingInvitations
     ) {
@@ -76,6 +80,7 @@ export function CompanySelectPage() {
     myInvitationsQuery.isLoading,
     navigate,
     onlyCompanyId,
+    singleDirectSpace,
     setActiveCompanyId,
   ])
 
@@ -130,14 +135,15 @@ export function CompanySelectPage() {
           <h1 className="text-2xl font-semibold">
             {hasPendingInvitations
               ? 'Invitations en attente'
-              : 'Aucun espace accessible'}
+              : spaces.data?.length ? 'Mes espaces' : 'Accès aux espaces'}
           </h1>
           <p className="mt-3 text-sm leading-6 text-slate-600">
             {hasPendingInvitations
               ? 'Acceptez une invitation ci-dessous ou créez votre propre espace.'
-              : 'Créez votre entreprise pour commencer, ou attendez une invitation.'}
+              : 'Choisissez un établissement, utilisez un code ou créez votre entreprise.'}
           </p>
 
+          <AccessList spaces={spaces} />
           <InvitationList
             acceptingInvitationId={
               acceptInvitationMutation.isPending
@@ -178,7 +184,7 @@ export function CompanySelectPage() {
     )
   }
 
-  if (!accessLost && !companyChanged && memberships.length === 1 && !hasPendingInvitations) {
+  if (!accessLost && !companyChanged && singleDirectSpace && memberships.length === 1 && !hasPendingInvitations) {
     return <CompanySelectShell>Redirection…</CompanySelectShell>
   }
 
@@ -203,6 +209,7 @@ export function CompanySelectPage() {
           </Link>
         </div>
 
+        <AccessList spaces={spaces} />
         <InvitationList
           acceptingInvitationId={
             acceptInvitationMutation.isPending

@@ -1,5 +1,8 @@
 import { Building2, LogIn, Mail, Globe2, CircleHelp } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useMe } from '../../auth/hooks'
+import { AccessList } from '../../collaborator/Access'
+import { useLocalSpaces } from '../../collaborator/accessData'
 
 const choices = [
   {
@@ -24,6 +27,7 @@ const choices = [
 
 export function WelcomePage() {
   const navigate = useNavigate()
+  const spaces = useLocalSpaces(useMe().data?.user.id)
   return (
     <main className="min-h-screen bg-[#f5f7f9] text-[#111318]">
       <header className="flex min-h-16 flex-wrap items-center justify-between border-b border-slate-300 px-5 sm:px-7">
@@ -41,6 +45,7 @@ export function WelcomePage() {
         <p className="mt-4 text-center text-lg text-slate-600">
           Créez votre entreprise ou rejoignez une entreprise existante.
         </p>
+        <AccessList spaces={spaces} />
         <div className="mt-12 grid w-full gap-5 md:grid-cols-3">
           {choices.map(({ description, icon: Icon, title, to }) => (
             <button

@@ -14,6 +14,7 @@ import {
 } from '../../../shared/components/AuthUI.tsx'
 import { getFrenchErrorMessage } from '../../../shared/utils/frenchError.ts'
 import { useResendVerification, useVerifyEmail } from '../hooks.ts'
+import { joinUrl } from '../../collaborator/accessData'
 
 const schema = z.object({
   code: z.string().regex(/^\d{6}$/, 'Saisissez le code à 6 chiffres.'),
@@ -37,7 +38,7 @@ export function VerifyEmailPage() {
 
   const submit = handleSubmit(async ({ code }) => {
     await verify.mutateAsync({ code })
-    navigate('/welcome', { replace: true })
+    navigate(params.get('join') === 'local' ? joinUrl : '/welcome', { replace: true })
   })
 
   async function handleResend() {

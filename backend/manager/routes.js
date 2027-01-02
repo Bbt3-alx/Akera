@@ -1,3 +1,4 @@
+import localAccess from "./localAccess.js";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { isObjectIdOrHexString } from "mongoose";
@@ -16,7 +17,13 @@ import { counterPolicy, counterWorkspace } from "./commands.js";
 import { counterReceipt } from "./correspondentReceipt.js";
 import { acceptLocalInvitation } from "./localTeam.js";
 import { receiptPdf } from "./paymentsReceipt.js";
-import { changePassword, getCompanyLogo, getProfile, updateCompanyLogo, updateProfile } from "./profile.js";
+import {
+  changePassword,
+  getCompanyLogo,
+  getProfile,
+  updateCompanyLogo,
+  updateProfile,
+} from "./profile.js";
 import { requestEmailChange, confirmEmailChange } from "./emailChange.js";
 
 const router = Router();
@@ -75,11 +82,89 @@ router.post(
 );
 router.post(
   "/correspondent/accept",
-  rateLimit({ windowMs: 900000, max: 10, keyGenerator: req => String(req.user.id) }),
+  rateLimit({ windowMs: 900000, max: 10, keyGenerator: (req) => String(req.user.id) }),
   catchAsync(async (req, res) => {
     res.json(await acceptLocalInvitation(req.user.id, req.body));
   }),
 );
+router.use(
+  "/collaborator",
+  (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    next();
+  },
+  localAccess,
+);
+
+// The scope is explicit: a team invitation grants no company membership.
+const delegated = "/collaborator/:companyId/:memberId";
+router.use(delegated, (req, res, next) => {
+  check(
+    isObjectIdOrHexString(req.params.companyId) && /^[a-z0-9-]{6,64}$/i.test(req.params.memberId),
+    "Établissement invalide.",
+    400,
+  );
+  next();
+});
+function validateCounterPin(req, res, next) {
+  if (req.body?.action === "orderClaim") return checkClaimPin(req, res, next);
+  if (counterPolicy(req.body?.action).pin === false) return next();
+  req.body.transactionPin = req.body.payload?.pin;
+  return verifyTransactionPin(req, res, next);
+}
+const checkClaimPin = catchAsync(async (req, res, next) => {
+  const { configured } = await getTransactionPinStatus(req.user.id);
+  check(configured, "Créez votre PIN personnel avant de commencer une remise.", 403);
+  next();
+});
+router.get(
+  delegated,
+  catchAsync(async (req, res) => {
+    res.json(await counterWorkspace(req.params.companyId, req.user.id, null, req.params.memberId));
+  }),
+);
+router.post(
+  delegated + "/recover",
+  catchAsync(async (req, res) => {
+    res.json(
+      await counterWorkspace(
+        req.params.companyId,
+        req.user.id,
+        { commandId: req.body?.commandId },
+        req.params.memberId,
+      ),
+    );
+  }),
+);
+router.post(
+  delegated + "/commands",
+  validateCounterPin,
+  catchAsync(async (req, res) => {
+    res.json(
+      await execute(req.params.companyId, req.user.id, req.body, true, {
+        delegatedMemberId: req.params.memberId,
+        authSession: req.authSession,
+      }),
+    );
+  }),
+);
+router.get(
+  delegated + "/receipts/:reference",
+  catchAsync(async (req, res) => {
+    const state = await counterWorkspace(
+      req.params.companyId,
+      req.user.id,
+      null,
+      req.params.memberId,
+    );
+    const bytes = await counterReceipt(
+      { finance: { receipts: state.receipts } },
+      req.params.reference,
+    );
+    res.type("application/pdf").send(bytes);
+  }),
+);
+
 router.use(
   "/:companyId",
   (req, res, next) => {
@@ -119,29 +204,44 @@ router.use("/:companyId/correspondent", (req, res, next) => {
   res.locals.counter = true;
   next();
 });
-router.get("/:companyId/correspondent", catchAsync(async (req, res) => {
-  res.json(await counterWorkspace(req.params.companyId, req.user.id));
-}));
-router.post("/:companyId/correspondent/recover", catchAsync(async (req, res) => {
-  res.json(await counterWorkspace(req.params.companyId, req.user.id, {commandId: req.body?.commandId}));
-}));
-router.post("/:companyId/correspondent/commands",
-  (req, res, next) => {
-    if (counterPolicy(req.body?.action).pin === false) return next();
-    req.body.transactionPin = req.body.payload?.pin;
-    return verifyTransactionPin(req, res, next);
-  },
+router.get(
+  "/:companyId/correspondent",
   catchAsync(async (req, res) => {
-    res.json(await execute(req.params.companyId, req.user.id, req.body, true));
-  })
+    res.json(await counterWorkspace(req.params.companyId, req.user.id));
+  }),
 );
-router.get("/:companyId/correspondent/receipts/:reference", catchAsync(async (req, res) => {
-  const state = await counterWorkspace(req.params.companyId, req.user.id);
-  const bytes = await counterReceipt(state, req.params.reference);
-  res.type("application/pdf").send(bytes);
-}));
+router.post(
+  "/:companyId/correspondent/recover",
+  catchAsync(async (req, res) => {
+    res.json(
+      await counterWorkspace(req.params.companyId, req.user.id, { commandId: req.body?.commandId }),
+    );
+  }),
+);
+router.post(
+  "/:companyId/correspondent/commands",
+  validateCounterPin,
+  catchAsync(async (req, res) => {
+    res.json(
+      await execute(req.params.companyId, req.user.id, req.body, true, {
+        authSession: req.authSession,
+      }),
+    );
+  }),
+);
+router.get(
+  "/:companyId/correspondent/receipts/:reference",
+  catchAsync(async (req, res) => {
+    const state = await counterWorkspace(req.params.companyId, req.user.id);
+    const bytes = await counterReceipt(state, req.params.reference);
+    res.type("application/pdf").send(bytes);
+  }),
+);
 
-const profilePaths = suffix => ["/:companyId/profile" + suffix, "/:companyId/correspondent/profile" + suffix];
+const profilePaths = (suffix) => [
+  "/:companyId/profile" + suffix,
+  "/:companyId/correspondent/profile" + suffix,
+];
 function profileRole(req, res) {
   const role = res.locals?.counter ? "partner" : "manager";
   check(req.context.role === role, "Accès refusé.", 403);
@@ -161,24 +261,29 @@ router.patch(
     res.json(await updateProfile(req.params.companyId, req.user.id, req.body, role));
   }),
 );
-const emailLimit = (max) => rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => String(req.user.id),
-  message: {
-    success: false, code: 429, errorCode: "EMAIL_RATE_LIMITED",
-    message: "Trop de tentatives. Réessayez dans quelques minutes.",
-  },
-});
+const emailLimit = (max) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => String(req.user.id),
+    message: {
+      success: false,
+      code: 429,
+      errorCode: "EMAIL_RATE_LIMITED",
+      message: "Trop de tentatives. Réessayez dans quelques minutes.",
+    },
+  });
 
 router.post(
   profilePaths("/email/request"),
   emailLimit(5),
   catchAsync(async (req, res) => {
     const role = profileRole(req, res);
-    res.json(await requestEmailChange(req.params.companyId, req.user.id, req.authSession, req.body, role));
+    res.json(
+      await requestEmailChange(req.params.companyId, req.user.id, req.authSession, req.body, role),
+    );
   }),
 );
 router.post(
@@ -186,8 +291,18 @@ router.post(
   emailLimit(20),
   catchAsync(async (req, res) => {
     const role = profileRole(req, res);
-    const result = await confirmEmailChange(req.params.companyId, req.user.id, req.authSession, req.body, role);
-    res.clearCookie("token", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" });
+    const result = await confirmEmailChange(
+      req.params.companyId,
+      req.user.id,
+      req.authSession,
+      req.body,
+      role,
+    );
+    res.clearCookie("token", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+    });
     res.json(result);
   }),
 );
@@ -209,7 +324,13 @@ router.post(
   }),
   catchAsync(async (req, res) => {
     const role = profileRole(req, res);
-    const result = await changePassword(req.params.companyId, req.user.id, req.authSession.tokenVersion, req.body, role);
+    const result = await changePassword(
+      req.params.companyId,
+      req.user.id,
+      req.authSession.tokenVersion,
+      req.body,
+      role,
+    );
     res.clearCookie("token", {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -241,12 +362,17 @@ router.post(
 router.post(
   "/:companyId/commands",
   (req, res, next) => {
+    if (req.body?.action === "orderClaim") return checkClaimPin(req, res, next);
     if (policy(req.body?.action).pin === false) return next();
     req.body.transactionPin = req.body.payload?.pin;
     return verifyTransactionPin(req, res, next);
   },
   catchAsync(async (req, res) => {
-    res.json(await execute(req.params.companyId, req.user.id, req.body));
+    res.json(
+      await execute(req.params.companyId, req.user.id, req.body, false, {
+        authSession: req.authSession,
+      }),
+    );
   }),
 );
 router.get(

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowRight, ChevronRight, Wallet } from 'lucide-react'
 import Dialog, { money } from '../manager/Dialog'
 import type { Order } from '../manager/treasuryTypes'
+import OrderHandoff from '../collaborator/OrderHandoff'
 import { DetailLine, PinAction } from './TransferActions'
 import { dateTime, digits, formatRate, integer, rateNumber } from './transferData'
 import type { Props, State } from './types'
@@ -224,6 +225,7 @@ function Confirm(props: Props & { order?: Order; close: () => void; done: (value
 
 function Orders(props: Props) {
   const { state: s, go, selected, hidden, pending } = props
+  const [devices] = useState(() => new Map<string, string>())
   const [all, setAll] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [notice, setNotice] = useState('')
@@ -266,7 +268,7 @@ function Orders(props: Props) {
         </button>
       ))}
       {order && (
-        <Dialog title="Ordre de retrait" onClose={() => !pending && go('orders')}>
+        <Dialog title="Ordre de retrait" onClose={() => !pending && go('orders')} closeDisabled={pending}>
           <div className="stack">
             <div>
               <h3>{order.recipient}</h3>
@@ -293,7 +295,10 @@ function Orders(props: Props) {
                 <strong>{gnf(d.amount)}</strong>
               </div>
             ))}
-            {remaining(order) > 0 && (
+            {'claimRequired' in order && order.claimRequired ? (
+              <OrderHandoff key={order.id} owner order={order} devices={devices}
+                run={props.run} refresh={props.refresh} pending={pending} hidden={hidden} />
+            ) : remaining(order) > 0 && (
               <button className="btn primary" onClick={() => setConfirm(true)}>
                 Remettre des fonds
               </button>

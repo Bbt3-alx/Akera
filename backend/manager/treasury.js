@@ -1,6 +1,7 @@
 import { amount, check, field, id } from "./core.js";
 import { cashActions, findItem, stamp } from "./treasuryCash.js";
 import { orderRest, reservationsFor, reserves } from "./treasuryReserves.js";
+import { assertOrderIdle, orderClaim, orderDeliver, orderRelease, orderResolve, orderReview } from "./orderClaims.js";
 export { reserves, rebalance, reservationsFor } from "./treasuryReserves.js";
 export { moveCash } from "./treasuryCash.js";
 export { initializeTreasury, importLegacyTreasury } from "./treasuryOpening.js";
@@ -124,30 +125,10 @@ function orderCreate(s, p, ctx) {
   return { id: order.id, ref: order.ref };
 }
 
-function orderDeliver(s, p, ctx) {
-  const o = findItem(s.orders, p.id, "Ordre");
-  check(
-    ctx.role === "correspondent" && o.correspondentId === ctx.memberId,
-    "Ordre non attribué à ce correspondant.",
-    403,
-  );
-  const m = findItem(s.members, ctx.memberId, "Correspondant");
-  const value = amount(p.amount);
-  check(value <= orderRest(o) && value <= m.gnf, "Remise supérieure au reliquat disponible.", 409);
-  if (o.exchangeId) {
-    const e = findItem(s.exchanges, o.exchangeId, "Change");
-    check(e.delivered + value <= e.gnf, "Change déjà réglé.", 409);
-    e.delivered += value;
-  }
-  m.gnf -= value;
-  o.sent += value;
-  o.deliveries.push({ at: ctx.now, actor: ctx.actorName, amount: value });
-  return { ref: o.ref };
-}
-
 function orderCancel(s, p, ctx) {
   const o = findItem(s.orders, p.id, "Ordre");
   check(orderRest(o) > 0, "Cet ordre est déjà soldé.", 409);
+  assertOrderIdle(s, o);
   const reason = field(p.reason, "Motif", 300);
   if (o.exchangeId) {
     const change = findItem(s.exchanges, o.exchangeId, "Change");
@@ -163,6 +144,10 @@ export const treasuryAccess = {
   cashCollect: { roles: ["employee"], permission: "collect" },
   cashReceive: { roles: ["manager", "employee"], permission: "pay" },
   cashResolve: { roles: ["manager", "employee"] },
+  orderClaim: { roles: ["correspondent"], pin: false },
+  orderRelease: { roles: ["correspondent"], pin: false },
+  orderReview: { roles: ["correspondent"], pin: false },
+  orderResolve: { roles: ["correspondent"] },
   orderDeliver: { roles: ["correspondent"] },
 };
 
@@ -174,6 +159,10 @@ export const treasuryActions = {
   exchangeCreate,
   priority,
   orderCreate,
+  orderClaim,
+  orderRelease,
+  orderReview,
+  orderResolve,
   orderDeliver,
   orderCancel,
 };

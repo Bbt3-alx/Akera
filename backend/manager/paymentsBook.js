@@ -20,7 +20,10 @@ export function correspondent(s, memberId) {
 }
 
 export function log(t, ctx, label, details = {}) {
-  t.history.push({ at: ctx.now, actor: ctx.actorName, label, ...details });
+  t.history.push({
+    at: ctx.now, actor: ctx.holderName ?? ctx.actorName, label, ...details,
+    ...(ctx.localEvent && { localEvent: ctx.localEvent }),
+  });
 }
 
 export function activateCode(s, t) {

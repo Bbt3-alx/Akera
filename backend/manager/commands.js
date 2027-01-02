@@ -1,3 +1,4 @@
+import { delegatedSession, authorizeLocal, recordLocal, delegatedView } from "./delegation.js";
 import { createHash } from "node:crypto";
 import { lockOperation } from "../utils/companyOperation.js";
 import { runTransaction } from "../utils/dbTransaction.js";
@@ -10,7 +11,13 @@ import { adoptExisting, assertBalances, previewLegacy, safeInput, uuid } from ".
 import { paymentActions, paymentAccess } from "./payments.js";
 import { treasuryActions, treasuryAccess } from "./treasury.js";
 import { rebalance } from "./treasuryReserves.js";
-import { privateActions, correspondentView, recordPrivate, counterRevision } from "./correspondent.js";
+import {
+  privateActions,
+  correspondentView,
+  recordPrivate,
+  counterRevision,
+  localHistory,
+} from "./correspondent.js";
 
 function balances(s) {
   const pairs = Object.entries(s.cash).map(([key, n]) => ["FCFA:" + key, n]);
@@ -39,7 +46,11 @@ export function reconcile(s, _, ctx) {
   for (const log of [...s.audit].reverse())
     for (const row of log.changes ?? []) {
       const key = row.currency + ":" + row.account;
-      requireMatch((expected.get(key) ?? 0) === row.before, log.ref, "Rupture dans le journal de caisse");
+      requireMatch(
+        (expected.get(key) ?? 0) === row.before,
+        log.ref,
+        "Rupture dans le journal de caisse",
+      );
       expected.set(key, row.after);
     }
   for (const [key, n] of balances(s))
@@ -102,7 +113,11 @@ const actions = {
     return { ref: issue.ref };
   },
 };
-const access = { ...paymentAccess, ...treasuryAccess, reconcile: { roles: ["manager"], pin: false } };
+const access = {
+  ...paymentAccess,
+  ...treasuryAccess,
+  reconcile: { roles: ["manager"], pin: false },
+};
 export function policy(action) {
   check(
     typeof action === "string" && (Object.hasOwn(actions, action) || action === "adopt"),
@@ -113,12 +128,14 @@ export function policy(action) {
 
 function visible(s) {
   const { private: internal, transfers, ...view } = s;
+  const companyEvent = ({ localEvent, ...event }) => event;
   return {
     ...view,
+    audit: s.audit.map(companyEvent),
     transfers: transfers.map((t) => {
-      if (t.shareable === true && ["partial", "pending"].includes(t.status)) return t;
-      const { code, ...withoutCode } = t;
-      return withoutCode;
+      const row = { ...t, history: t.history.map(companyEvent) };
+      if (t.shareable !== true || !["partial", "pending"].includes(t.status)) delete row.code;
+      return row;
     }),
   };
 }
@@ -215,7 +232,29 @@ export function counterPolicy(action) {
 
 // A recovery and a delayed POST serialize on the same lock. If nothing was
 // posted, seal the key before telling the operator it is safe to start over.
-export async function counterWorkspace(companyId, userId, recovery) {
+async function currentDelegation(s, memberId, userId, session) {
+  check(s, "Registre non ouvert.", 403);
+  const viewer = delegatedSession(s, memberId, userId);
+  // A stale book cannot confer access if the holder no longer has an active membership.
+  check(
+    await Membership.exists({
+      _id: viewer.owner.membershipId,
+      company: s.companyId,
+      user: viewer.owner.userId,
+      role: "partner",
+      status: "active",
+    }).session(session),
+    "Établissement inaccessible.",
+    403,
+  );
+  return viewer;
+}
+
+function localView(s, viewer) {
+  return delegatedView({ ...s, transfers: localHistory(s, viewer.memberId) }, viewer);
+}
+
+export async function counterWorkspace(companyId, userId, recovery, delegatedMemberId) {
   const filter = recovery && { company: companyId, actor: userId, key: uuid(recovery.commandId) };
   return runTransaction(async (session) => {
     const company = filter
@@ -223,25 +262,52 @@ export async function counterWorkspace(companyId, userId, recovery) {
       : await Company.findById(companyId).session(session);
     validateCompany(company);
     check(company.correspondentWorkspace, "Registre non ouvert.", 403);
-    const account = await Membership.findOne({
-      company: companyId, user: userId, role: "partner", status: "active",
-    }).session(session);
-    check(account, "Accès refusé.", 403);
     const s = await readState(company, session);
-    const m = s.members.find(row => row.membershipId === account.id);
-    checkRole(m, { roles: ["correspondent"] });
-    const state = correspondentView(s, m, userId);
+    let viewer, m;
+    if (delegatedMemberId) {
+      viewer = await currentDelegation(s, delegatedMemberId, userId, session);
+      m = viewer.owner;
+    } else {
+      const account = await Membership.findOne({
+        company: companyId,
+        user: userId,
+        role: "partner",
+        status: "active",
+      }).session(session);
+      check(account, "Accès refusé.", 403);
+      m = s.members.find((row) => row.membershipId === account.id);
+      checkRole(m, { roles: ["correspondent"] });
+    }
+    const state = viewer ? localView(s, viewer) : correspondentView(s, m, userId);
     if (!filter) return state;
     const past = await Command.findOne(filter).session(session).lean();
     if (!past)
       await Command.create([{ ...filter, action: "sealed", createdAt: new Date() }], { session });
-    const applied = !!past && past.action !== "sealed" && past.memberId === m.id;
-    return { state, applied, action: applied ? past.action : undefined,
-      ref: applied ? past.result?.ref : undefined, id: applied ? past.result?.id : undefined };
+    if (past && past.action !== "sealed") {
+      check(
+        past.memberId === m.id && past.delegationId === viewer?.member.id,
+        "Référence étrangère à cet établissement.",
+        403,
+      );
+    }
+    const applied = !!past && past.action !== "sealed";
+    return {
+      state,
+      applied,
+      action: applied ? past.action : undefined,
+      ref: applied ? past.result?.ref : undefined,
+      id: applied ? past.result?.id : undefined,
+    };
   });
 }
 
-export async function execute(companyId, userId, { action, payload, commandId, revision, privateRevision }, counter = false) {
+export async function execute(
+  companyId,
+  userId,
+  { action, payload, commandId, revision, privateRevision },
+  counter = false,
+  { delegatedMemberId, authSession } = {},
+) {
   const rule = counter ? counterPolicy(action) : policy(action);
   const filter = { company: companyId, actor: userId, key: uuid(commandId) };
   check(payload && typeof payload === "object" && !Array.isArray(payload), "Données invalides.");
@@ -254,36 +320,66 @@ export async function execute(companyId, userId, { action, payload, commandId, r
     const company = await lockOperation(companyId, session);
     validateCompany(company);
     let s = await readState(company, session);
-    const account = await Membership.findOne({
-      company: companyId,
-      user: userId,
-      status: "active",
-    }).session(session);
-    check(account, "Accès refusé.", 403);
-    const m = s
-      ? s.members.find((x) => x.membershipId === account.id)
-      : { id: account.id, role: account.role, status: account.status, name: "Gestionnaire" };
-    const role = account.role === "partner" ? "correspondent" : account.role;
-    check(m?.role === role, "Le rôle a changé. Rouvrez votre activité.", 403);
+    const viewer =
+      delegatedMemberId && counter
+        ? await currentDelegation(s, delegatedMemberId, userId, session)
+        : undefined;
+    let m;
+    if (viewer) {
+      m = viewer.owner;
+      authorizeLocal(s, viewer, action, p);
+    } else {
+      const account = await Membership.findOne({
+        company: companyId,
+        user: userId,
+        status: "active",
+      }).session(session);
+      check(account, "Accès refusé.", 403);
+      m = s
+        ? s.members.find((x) => x.membershipId === account.id)
+        : { id: account.id, role: account.role, status: account.status, name: "Gestionnaire" };
+      check(
+        m?.role === (account.role === "partner" ? "correspondent" : account.role),
+        "Le rôle a changé. Rouvrez votre activité.",
+        403,
+      );
+    }
+    const role = m.role;
     checkRole(m, rule);
     const partner = role === "correspondent";
     if (partner) check(company.correspondentWorkspace, "Registre non ouvert.", 403);
     const previous = await Command.findOne(filter).session(session).lean();
     const reply = (result) => ({
       result: result ?? {},
-      state: counter ? correspondentView(s, m, userId) : m.role === "manager" ? visible(s) : { revision: s.revision },
+      state: viewer
+        ? localView(s, viewer)
+        : counter
+          ? correspondentView(s, m, userId)
+          : m.role === "manager"
+            ? visible(s)
+            : { revision: s.revision },
     });
     if (previous) {
-      check(previous.signature === signature, "Cette référence de commande est déjà utilisée.", 409);
+      check(
+        previous.signature === signature && previous.delegationId === viewer?.member.id,
+        "Cette référence de commande est déjà utilisée.",
+        409,
+      );
       if (partner) check(previous.memberId === m.id, "Vérifiez la référence dans le journal.", 409);
       return reply(previous.result);
     }
     if (counter) {
-      check(privateRevision === counterRevision(s, m.id),
-        "Les données de votre établissement ont changé. Vérifiez à nouveau.", 409);
-      if (action === "collectTransfer")
-        check(p.expectedRate === (m.rate ?? s.settings.rate) && p.clientRate != null,
-          "Vérifiez les taux avant de confirmer.", 409);
+      check(
+        privateRevision === counterRevision(s, m.id),
+        "Les données de votre établissement ont changé. Vérifiez à nouveau.",
+        409,
+      );
+      if (action === "collectTransfer" && !viewer)
+        check(
+          p.expectedRate === (m.rate ?? s.settings.rate) && p.clientRate != null,
+          "Vérifiez les taux avant de confirmer.",
+          409,
+        );
     }
     check(
       Number.isInteger(revision) && revision === (s ? s.revision : company.operationRevision - 1),
@@ -294,7 +390,10 @@ export async function execute(companyId, userId, { action, payload, commandId, r
       session,
       companyId,
       userId,
-      actorName: m.name,
+      actorName: viewer?.member.name ?? m.name,
+      ...(viewer && { holderName: m.name, localEvent: id() }),
+      delegated: !!viewer,
+      authSession,
       role: m.role,
       permissions: m.permissions || [],
       memberId: m.id,
@@ -311,7 +410,10 @@ export async function execute(companyId, userId, { action, payload, commandId, r
     } else if (rule.private) {
       result = await privateActions[action](s, p, ctx);
       recordPrivate(s, m.id, {
-        id: commandId, at: ctx.now, actor: m.name, action,
+        id: commandId,
+        at: ctx.now,
+        actor: ctx.actorName,
+        action,
         ref: result?.ref || result?.id || p.transferId || commandId,
       });
       assertBalances(s);
@@ -321,17 +423,41 @@ export async function execute(companyId, userId, { action, payload, commandId, r
       result = await actions[action](s, p, ctx);
       rebalance(s);
       assertBalances(s);
-      privateOnly = partner && ["repayAdvance", "refundTransfer"].includes(action)
-        && old.get("GNF:" + m.id) === m.gnf;
+      privateOnly =
+        partner &&
+        [
+          "repayAdvance",
+          "refundTransfer",
+          "orderClaim",
+          "orderRelease",
+          "orderReview",
+          "orderResolve",
+        ].includes(action) &&
+        old.get("GNF:" + m.id) === m.gnf;
       if (privateOnly) {
-        recordPrivate(s, m.id, { id: commandId, at: ctx.now, actor: m.name, action, ref: result.ref });
+        recordPrivate(s, m.id, {
+          id: commandId,
+          at: ctx.now,
+          actor: ctx.actorName,
+          action,
+          ref: result.ref ?? p.id,
+        });
       } else {
         await publishInvites(s, ctx);
+        // A command key is only unique per user. This server-generated event
+        // links every affected transfer to its operator in the private book.
+        if (viewer)
+          (s.private.eventAuthors ??= {})[ctx.localEvent] = {
+            memberId: m.id,
+            id: viewer.member.id,
+            name: ctx.actorName,
+          };
         s.audit.unshift({
           id: commandId,
           at: ctx.now,
           actor: m.name,
-          userId,
+          userId: viewer ? m.userId : userId,
+          ...(viewer && { localEvent: ctx.localEvent }),
           action,
           ref: result?.ref || result?.id || p.id || p.transferId || commandId,
           ...(typeof p.reason === "string" && m.role === "manager"
@@ -341,6 +467,7 @@ export async function execute(companyId, userId, { action, payload, commandId, r
         });
       }
     }
+    if (viewer) recordLocal(s, viewer, action, p, result, ctx);
     if (!privateOnly) s.revision++;
     await Book.updateOne(
       { company: companyId },
@@ -350,7 +477,18 @@ export async function execute(companyId, userId, { action, payload, commandId, r
     const stored = { ...result };
     if (partner) delete stored.code;
     await Command.create(
-      [{ ...filter, memberId: m.id, action, signature, result: stored, revision: s.revision, createdAt: ctx.now }],
+      [
+        {
+          ...filter,
+          memberId: m.id,
+          delegationId: viewer?.member.id,
+          action,
+          signature,
+          result: stored,
+          revision: s.revision,
+          createdAt: ctx.now,
+        },
+      ],
       { session },
     );
     return reply(result);

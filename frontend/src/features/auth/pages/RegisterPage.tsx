@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { LockKeyhole, Mail, UserRound } from 'lucide-react'
 import { useForm } from 'react-hook-form'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 
 import {
@@ -31,6 +31,8 @@ type Values = z.infer<typeof schema>
 
 export function RegisterPage() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const joining = params.get('join') === 'local'
   const mutation = useRegister()
   const {
     formState: { errors, isSubmitting },
@@ -55,7 +57,7 @@ export function RegisterPage() {
       email,
       password: values.password,
     })
-    navigate(`/verify-email?email=${encodeURIComponent(email)}`, {
+    navigate(`/verify-email?email=${encodeURIComponent(email)}` + (joining ? '&join=local' : ''), {
       replace: true,
     })
   })
@@ -64,7 +66,7 @@ export function RegisterPage() {
     <AuthPage>
       <BrandMark label="Akera Financial" showLabel={false} />
       <AuthHeader
-        subtitle="Rejoignez Akera Financial pour gérer vos opérations d’entreprise."
+        subtitle={joining ? 'Utilisez l’adresse e-mail invitée par votre correspondant.' : 'Rejoignez Akera Financial pour gérer vos opérations d’entreprise.'}
         title="Créer un compte"
       />
       <form className="auth-form" onSubmit={submit}>

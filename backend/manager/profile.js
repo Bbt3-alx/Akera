@@ -7,6 +7,7 @@ import Membership from "../models/CompanyMembership.js";
 import { lockOperation } from "../utils/companyOperation.js";
 import { runTransaction } from "../utils/dbTransaction.js";
 import { check } from "./core.js";
+import { requireLocalProfile } from "./localTeam.js";
 
 const categories = ["transfers", "treasury", "team", "checks"];
 const projection = "_id phone lastLogin managerProfile";
@@ -79,6 +80,9 @@ export async function authorize(companyId, userId, session, writing, role = "man
     "Accès refusé.",
     403,
   );
+  if (role?.localMemberId) {
+    return requireLocalProfile(companyId, userId, role.localMemberId, session);
+  }
   const manager = await Membership.exists({
     company: companyId, user: userId, role, status: "active",
   }).session(session);
