@@ -125,6 +125,61 @@ it('agrège toutes les pages, conserve la position et masque les informations se
   expect(host.textContent?.replace(/\s/g, '')).not.toContain('5000000FCFA')
 })
 
+it('oriente un dépôt Mobile Money vers son dossier même depuis un lien de paiement direct', () => {
+  const p = props('pay')
+  const t = p.state.transfers[0]
+  Object.assign(t, { mobileId: 'mm-1', status: 'pending', paid: 0, previous: 0 })
+  t.history = [{ label: 'Dépôt demandé', actor: 'Moussa', at: t.at }]
+  act(() => root.render(<Payments {...p} selected={t.id} />))
+  expect(node('dialog').textContent).toContain('Dépôt demandé')
+  expect(node('dialog').textContent).not.toMatch(/code|Préparer un versement|Correction ou annulation/i)
+  expect(node('dialog input')).toBeNull()
+  click('dialog .btn.primary')
+  expect(p.go).toHaveBeenCalledWith('mobileMoney', 'mm-1')
+  expect(lookup).not.toHaveBeenCalled()
+  expect(p.run).not.toHaveBeenCalled()
+})
+
+it('ne présente pas un dépôt confirmé comme un retrait avec pièce vérifiée', () => {
+  const p = props()
+  const t = p.state.transfers[0]
+  Object.assign(t, { mobileId: 'mm-4', status: 'paid', paid: t.total, previous: 0 })
+  p.state.payments.push({
+    id: 'v1', ref: 'MM-4', transferId: t.id, at: t.at, actor: 'Gestionnaire',
+    cashId: 'main', amount: t.total, rate: t.rate, cost: 0, margin: 0, before: t.total, after: 0,
+    identityChecked: false, agreement: false, remaining: 0,
+  })
+  act(() => root.render(<Payments {...p} selected={t.id} />))
+  expect(node('dialog').textContent).not.toMatch(/Pièce vérifiée|Contrôle d’identité/)
+  expect(node('dialog').textContent).toContain('Voir l’opération Mobile Money')
+  click('dialog .btn.primary')
+  expect(p.go).toHaveBeenCalledWith('mobileMoney', 'mm-4')
+})
+
+it('écarte un dépôt Mobile Money même si le contrôle du code le retourne par erreur', async () => {
+  const p = props('pay')
+  p.state.transfers[0].mobileId = 'mm-2'
+  act(() => root.render(<Payments {...p} />))
+  type('dialog input', 'TX-00000001')
+  await submit()
+  expect(p.go).toHaveBeenCalledWith('mobileMoney', 'mm-2')
+  expect(node('input[name=identityChecked]')).toBeNull()
+  expect(p.run).not.toHaveBeenCalled()
+})
+
+it('abandonne la préparation si le dossier actualisé relève de Mobile Money', async () => {
+  const p = props('pay')
+  act(() => root.render(<Payments {...p} />))
+  type('dialog input', 'TX-00000001')
+  await submit()
+  expect(node('input[name=identityChecked]')).toBeTruthy()
+  const state = { ...p.state, transfers: [{ ...p.state.transfers[0], mobileId: 'mm-3' }] }
+  act(() => root.render(<Payments {...p} state={state} />))
+  expect(node('dialog input')).toBeNull()
+  expect(node('dialog').textContent).toContain('Traiter le dépôt Mobile Money')
+  expect(p.run).not.toHaveBeenCalled()
+})
+
 it('refuse le code externe, exige la pièce de la tranche et ne soumet qu’après vérification et PIN', async () => {
   const p = props('pay')
   act(() => root.render(<Payments {...p} />))

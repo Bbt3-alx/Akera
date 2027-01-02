@@ -233,6 +233,11 @@ export function reminders(s: ManagerState, prefs: Notifications, now = Date.now(
     if (count > 0) rows.push({ label, count, page, selected })
   }
   if (prefs.transfers) {
+      add(
+        'Dépôts Mobile Money en attente',
+        s.mobileMoney?.operations.filter((op) => op.status === 'pending').length ?? 0,
+        'mobileMoney',
+      )
     add(
       'Dossiers à vérifier',
       s.transfers.filter((t) => t.status === 'verify').length,

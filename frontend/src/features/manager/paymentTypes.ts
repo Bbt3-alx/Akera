@@ -24,6 +24,7 @@ export type History = {
 }
 export type Transfer = {
   id: string
+  mobileId?: string
   ref: string
   beneficiary: string
   correspondentId: string

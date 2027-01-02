@@ -4,6 +4,7 @@ import { Schema, model } from "mongoose";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import { check, id } from "./core.js";
+import { mobileReceipt } from "./mobileReceipt.js";
 import { getCorrespondentReceipt } from "../services/correspondentReceipt.service.js";
 
 // Snapshot and payment commit in the same transaction. Rendering is retryable
@@ -34,6 +35,11 @@ export async function issueReceipt(s, transfer, payment, ctx, refund = false) {
     remaining: refund ? 0 : transfer.total - transfer.paid,
     kind: refund ? "refund" : "payment",
   };
+  if (!refund && transfer.mobileId) {
+    // The same immutable confirmation is available in both journals.
+    s.receipts.unshift({ ...record, mobileId: transfer.mobileId });
+    return;
+  }
   const token = "v4." + randomBytes(32).toString("hex");
   await Receipt.create(
     [
@@ -57,6 +63,7 @@ export async function verifyReceipt(token) {
 export async function receiptPdf(s, reference) {
   const receipt = s.receipts.find((r) => r.ref === reference);
   check(receipt, "Reçu introuvable.", 404);
+  if (receipt.mobileId) return mobileReceipt(s, receipt.mobileId);
   const legacy = s.transfers.find((t) => t.id === receipt.transferId)?.legacyId;
   if (legacy && reference === "COR-" + legacy.toUpperCase()) {
     return (await getCorrespondentReceipt(s.companyId, legacy)).pdfData;

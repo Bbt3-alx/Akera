@@ -111,7 +111,9 @@ export default function Workspace({ companyId, memberId }: Scope) {
         ? 'Opération enregistrée' + (r.ref ? ' · ' + r.ref : '') + '. Ne la ressaisissez pas.'
         : 'Aucune écriture enregistrée pour cette tentative.'
       setNotice(
-        note + ' Si des espèces ont pu être remises, vérifiez l’ordre avant toute nouvelle remise.',
+        r.action === 'requestMobile'
+          ? note + ' Consultez la demande dans Mobile Money.'
+          : note + ' Si des espèces ont pu être remises, vérifiez l’ordre avant toute nouvelle remise.',
       )
     } catch {
       setNotice('Vérification indisponible. Ne recommencez pas l’opération.')

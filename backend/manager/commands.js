@@ -9,6 +9,7 @@ import { Book, Command } from "./models.js";
 import { syncTeam, teamActions, publishInvites } from "./team.js";
 import { adoptExisting, assertBalances, previewLegacy, safeInput, uuid } from "./opening.js";
 import { paymentActions, paymentAccess } from "./payments.js";
+import { mobileActions } from "./mobileMoney.js";
 import { treasuryActions, treasuryAccess } from "./treasury.js";
 import { rebalance } from "./treasuryReserves.js";
 import {
@@ -99,6 +100,7 @@ export function reconcile(s, _, ctx) {
 }
 
 const actions = {
+  ...mobileActions,
   ...paymentActions,
   ...treasuryActions,
   ...teamActions,
@@ -114,6 +116,7 @@ const actions = {
   },
 };
 const access = {
+  requestMobile: { roles: ["correspondent"] },
   ...paymentAccess,
   ...treasuryAccess,
   reconcile: { roles: ["manager"], pin: false },
@@ -382,7 +385,7 @@ export async function execute(
         "Les données de votre établissement ont changé. Vérifiez à nouveau.",
         409,
       );
-      if (action === "collectTransfer" && !viewer)
+      if ((action === "collectTransfer" || action === "requestMobile") && !viewer)
         check(
           p.expectedRate === (m.rate ?? s.settings.rate) && p.clientRate != null,
           "Vérifiez les taux avant de confirmer.",

@@ -10,6 +10,7 @@ import type { ManagerProps, ManagerState } from './types'
 import { RuleFields } from './OpeningFields'
 import { money } from './Dialog'
 import Reports from '../reports/Reports'
+import MobileWorkspace from '../mobileMoney/MobileWorkspace'
 import ManagerShell from './ManagerShell'
 import Audit from './Audit'
 import Payments from './Payments'
@@ -29,6 +30,7 @@ const pages = [
   'security',
   'audit',
   'reports',
+  'mobileMoney',
 ]
 const shortcuts: Record<string, string> = {
   '/app/collections': 'transactions',
@@ -52,7 +54,8 @@ function Existing({ state, run, pending }: ManagerProps) {
         <h1>Reprendre {state.companyName}</h1>
         <p className="note">
           Ce registre reprend les avoirs, transferts et retraits déjà saisis dans Akera. Après
-          confirmation, les opérations financières de cette entreprise passent par le nouveau circuit.
+          confirmation, les opérations financières de cette entreprise passent par le nouveau
+          circuit.
         </p>
         <form
           className="stack"
@@ -129,7 +132,9 @@ export default function Workspace({ companyId }: { companyId: string }) {
   >(undefined)
   const api = '/manager/' + companyId
   const queryKey = ['manager', companyId]
+  const params = new URLSearchParams(location.search)
   const query = useQuery({
+    refetchInterval: !pending && params.get('vue') === 'mobileMoney' ? 15000 : false,
     queryKey,
     retry: false,
     refetchOnWindowFocus: !pending,
@@ -140,7 +145,6 @@ export default function Workspace({ companyId }: { companyId: string }) {
       return data
     },
   })
-  const params = new URLSearchParams(location.search)
   const requested = params.get('vue') || shortcuts[location.pathname] || 'home'
   const page = pages.includes(requested) ? requested : 'home'
   const selected =
@@ -148,7 +152,8 @@ export default function Workspace({ companyId }: { companyId: string }) {
   // Only follow history entries created inside this company's workspace.
   const previous = location.state?.managerPrevious
   const hasPrevious = previous?.companyId === companyId
-  const canNavigate = () => !busy.current && useCompaniesStore.getState().activeCompanyId === companyId
+  const canNavigate = () =>
+    !busy.current && useCompaniesStore.getState().activeCompanyId === companyId
   const go: ManagerProps['go'] = (next, key) => {
     if (!canNavigate()) return
     if (!query.isFetching) void query.refetch()
@@ -260,6 +265,15 @@ export default function Workspace({ companyId }: { companyId: string }) {
   if (state.legacy) return <Existing {...props} />
   return (
     <ManagerShell {...props}>
+      {page === 'mobileMoney' && (
+        <MobileWorkspace
+          key={companyId}
+          role="manager"
+          cash={state.cash.main}
+          onDismissSelection={() => go('mobileMoney')}
+          {...props}
+        />
+      )}
       {paymentPages.includes(page) && <Payments key={page + '-' + (selected ?? '')} {...props} />}
       {treasuryPages.includes(page) && <Treasury key={page + '-' + (selected ?? '')} {...props} />}
       {page === 'reports' && <Reports {...props} key={companyId + '/' + (selected ?? '')} />}

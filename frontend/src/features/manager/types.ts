@@ -37,6 +37,7 @@ export type AuditEntry = {
   changes?: Array<{ account: string; before: number; after: number; currency: string }>
 }
 export type ManagerState = {
+  mobileMoney?: import('../mobileMoney/types').MobileData
   companyId: string
   companyName: string
   revision: number

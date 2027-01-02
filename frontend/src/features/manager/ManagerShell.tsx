@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Smartphone,
   Users,
   Wallet,
   type LucideIcon,
@@ -42,6 +43,7 @@ const activity: MenuItem[] = [
   ['home', 'Accueil', House],
   ['transactions', 'Transactions', ArrowLeftRight],
   ['payments', 'Paiements', HandCoins],
+  ['mobileMoney', 'Mobile Money', Smartphone],
   ['reports', 'Rapports', ChartNoAxesCombined],
 ]
 const treasury: MenuItem[] = [

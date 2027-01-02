@@ -234,7 +234,7 @@ function TransferDetail({ t, context, close }: DetailProps & { close: () => void
   const { finance } = state
   const terms = finance.privateTerms[t.id]
   const refund = state.refunds.find((row) => row.transferId === t.id && !row.paid)
-  const payable = isPayable(t)
+  const payable = !t.mobileId && isPayable(t)
   const canReveal = payable && t.canReveal
   const refundAmount = terms?.refund
   const reimbursable = t.status === 'cancelled' && !!terms && (refundAmount > 0 || !!refund)
@@ -331,7 +331,12 @@ function TransferDetail({ t, context, close }: DetailProps & { close: () => void
               <DetailLine label="Bénéfices retirables">{gnf(terms.available)}</DetailLine>
             )}
           </dl>
-          {t.request && (
+          {t.mobileId && (
+            <button className="btn" onClick={() => go('mobileMoney', t.mobileId)}>
+              Voir l’opération Mobile Money
+            </button>
+          )}
+          {!t.mobileId && t.request && (
             <div className="stacked">
               <h3>{changes[t.request.kind]}</h3>
               <p className="notice warn">Paiement suspendu pendant l’examen du dossier.</p>
@@ -351,7 +356,7 @@ function TransferDetail({ t, context, close }: DetailProps & { close: () => void
           {t.status === 'incident' && (
             <p className="notice warn">Le paiement reste bloqué pendant l’examen du trop-versé.</p>
           )}
-          {(!terms || terms.incomplete) && (
+          {!t.mobileId && (!terms || terms.incomplete) && (
             <button className="btn" onClick={() => go('advances', t.id)}>
               À compléter · Vérifier le dossier
             </button>

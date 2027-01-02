@@ -98,7 +98,9 @@ export default function Workspace({ companyId, user }: { companyId: string; user
       throw Error('Établissement indisponible.')
     return state
   }
+  const params = new URLSearchParams(location.search)
   const query = useQuery({
+    refetchInterval: !pending && params.get('vue') === 'mobileMoney' ? 15000 : false,
     queryKey,
     retry: false,
     gcTime: 0,
@@ -106,7 +108,6 @@ export default function Workspace({ companyId, user }: { companyId: string; user
     queryFn: async ({ signal }) => check(await http.get<State, State>(url, { signal, timeout: 15000 })),
   })
   const state = query.data
-  const params = new URLSearchParams(location.search)
   const page = params.get('vue') || routes[location.pathname] || 'home'
   const selected = params.get('id') || undefined
   const previous = location.state?.counterScope === scope
@@ -154,6 +155,7 @@ export default function Workspace({ companyId, user }: { companyId: string; user
       if (applied) {
         const t = response.state.transfers.find((row) => row.id === id || row.ref === ref)
         const destinations: Record<string, string> = {
+          requestMobile: 'mobileMoney',
           withdrawProfit: 'profits',
           orderDeliver: 'orders',
           inviteCollaborator: 'team',
@@ -167,7 +169,7 @@ export default function Workspace({ companyId, user }: { companyId: string; user
         else if (next === 'orders') {
           const order = response.state.orders.find((row) => row.ref === ref)
           if (order) q.set('id', order.id)
-        } else if (id && ['team', 'clients'].includes(next)) q.set('id', id)
+        } else if (id && ['team', 'clients', 'mobileMoney'].includes(next)) q.set('id', id)
         void navigate('/app/dashboard?' + q, { replace: true })
       }
       setNotice(

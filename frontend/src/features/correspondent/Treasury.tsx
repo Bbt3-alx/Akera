@@ -19,6 +19,7 @@ const actions: Record<string, string> = {
   setClientRate: 'Taux client',
   saveClient: 'Fiche client',
   collectTransfer: 'Collecte',
+  requestMobile: 'Collecte Mobile Money',
   repayAdvance: 'Remboursement',
   coverAdvance: 'Couverture',
   refundTransfer: 'Restitution',
@@ -37,8 +38,11 @@ const format = (hidden: boolean) => (n: number) => money(n, 'GNF', hidden)
 function Cash({ state: s, hidden, go }: Props) {
   const gnf = format(hidden)
   const [scope, setScope] = useState('all')
-  const entries = s.journal.filter((e) => scope === 'all' || (scope === 'company') === (e.delta != null))
+  const entries = s.journal.filter(
+    (e) => scope === 'all' || (scope === 'company') === (e.delta != null),
+  )
   const transfers = new Map(s.transfers.map((t) => [t.ref, t]))
+  const mobile = new Map((s.mobileMoney?.operations ?? []).map((op) => [op.ref, op]))
   const orders = new Map(s.orders.map((o) => [o.ref, o]))
   const movements = new Map(s.finance.movements.map((m) => [m.ref, m]))
   return (
@@ -91,7 +95,16 @@ function Cash({ state: s, hidden, go }: Props) {
           const t = transfers.get(e.ref)
           const o = orders.get(e.ref)
           const withdrawal = movements.get(e.ref)
-          const link = t ? 'transactions' : o ? 'orders' : withdrawal ? 'profits' : undefined
+          const op = mobile.get(e.ref)
+          const link = t
+            ? 'transactions'
+            : o
+              ? 'orders'
+              : op
+                ? 'mobileMoney'
+                : withdrawal
+                  ? 'profits'
+                  : undefined
           const body = (
             <>
               <span>
@@ -107,7 +120,11 @@ function Cash({ state: s, hidden, go }: Props) {
             </>
           )
           return link ? (
-            <button className="akc-row three" key={e.id} onClick={() => go(link, t?.id || o?.id)}>
+            <button
+              className="akc-row three"
+              key={e.id}
+              onClick={() => go(link, t?.id || o?.id || op?.id)}
+            >
               {body}
             </button>
           ) : (
@@ -137,7 +154,9 @@ function allocation(s: State, amount: number) {
   return rows
 }
 
-function Confirm(props: Props & { order?: Order; close: () => void; done: (value: number) => void }) {
+function Confirm(
+  props: Props & { order?: Order; close: () => void; done: (value: number) => void },
+) {
   const { order, state, run, hidden, close, done, pending } = props
   const max = order ? remaining(order) : state.finance.available
   const [raw, setRaw] = useState('')
@@ -206,7 +225,9 @@ function Confirm(props: Props & { order?: Order; close: () => void; done: (value
             <DetailLine label={order ? 'Reste réservé' : 'Bénéfices restants'}>
               {gnf(max - value)}
             </DetailLine>
-            <DetailLine label="Caisse après remise">{gnf(state.finance.physical - value)}</DetailLine>
+            <DetailLine label="Caisse après remise">
+              {gnf(state.finance.physical - value)}
+            </DetailLine>
           </dl>
         )}
         <label className="check">
@@ -273,7 +294,11 @@ function Orders(props: Props) {
         </button>
       ))}
       {order && (
-        <Dialog title="Ordre de retrait" onClose={() => !pending && go('orders')} closeDisabled={pending}>
+        <Dialog
+          title="Ordre de retrait"
+          onClose={() => !pending && go('orders')}
+          closeDisabled={pending}
+        >
           <div className="stack">
             <div>
               <h3>{order.recipient}</h3>
@@ -301,12 +326,22 @@ function Orders(props: Props) {
               </div>
             ))}
             {'claimRequired' in order && order.claimRequired ? (
-              <OrderHandoff key={order.id} owner order={order} devices={devices}
-                run={props.run} refresh={props.refresh} pending={pending} hidden={hidden} />
-            ) : remaining(order) > 0 && (
-              <button className="btn primary" onClick={() => setConfirm(true)}>
-                Remettre des fonds
-              </button>
+              <OrderHandoff
+                key={order.id}
+                owner
+                order={order}
+                devices={devices}
+                run={props.run}
+                refresh={props.refresh}
+                pending={pending}
+                hidden={hidden}
+              />
+            ) : (
+              remaining(order) > 0 && (
+                <button className="btn primary" onClick={() => setConfirm(true)}>
+                  Remettre des fonds
+                </button>
+              )
             )}
           </div>
           {confirm && (
@@ -339,7 +374,11 @@ function Profits(props: Props) {
       <div className="titlebar akc-actions">
         <h1>Bénéfices</h1>
         <ReportLink go={go} topic="profits" />
-        <button className="btn primary" disabled={f.available <= 0} onClick={() => setConfirm(true)}>
+        <button
+          className="btn primary"
+          disabled={f.available <= 0}
+          onClick={() => setConfirm(true)}
+        >
           <Wallet size={16} />
           Retirer
         </button>
@@ -356,9 +395,9 @@ function Profits(props: Props) {
         <DetailLine label="Marge en attente">{gnf(f.pending)}</DetailLine>
       </dl>
       <p className="note">
-        La marge acquise suit le plus faible des deux pourcentages, encaissé et versé. Les retraits et
-        les montants affectés à un impayé sont déduits. Un retrait utilise les gains disponibles les plus
-        anciens en premier.
+        La marge acquise suit le plus faible des deux pourcentages, encaissé et versé. Les retraits
+        et les montants affectés à un impayé sont déduits. Un retrait utilise les gains disponibles
+        les plus anciens en premier.
       </p>
       <section>
         <h2>Par transfert</h2>
@@ -374,7 +413,8 @@ function Profits(props: Props) {
           return (
             <details key={t.id} className="akc-breakdown">
               <summary>
-                {profitReference(t.ref, t.externalRef)} · {t.client} <strong>{gnf(v.available)}</strong>
+                {profitReference(t.ref, t.externalRef)} · {t.client}{' '}
+                <strong>{gnf(v.available)}</strong>
               </summary>
               <dl>
                 <DetailLine label="Marge potentielle">{gnf(v.potential)}</DetailLine>
@@ -385,7 +425,9 @@ function Profits(props: Props) {
                   <DetailLine label="Restitué ou à restituer">{gnf(v.repaid - v.gross)}</DetailLine>
                 )}
                 {t.status === 'cancelled' ? (
-                  <DetailLine label="Versé avant annulation">{money(t.paid, 'FCFA', hidden)}</DetailLine>
+                  <DetailLine label="Versé avant annulation">
+                    {money(t.paid, 'FCFA', hidden)}
+                  </DetailLine>
                 ) : (
                   <DetailLine label="Versé">
                     {money(t.paid, 'FCFA', hidden)} / {money(t.total, 'FCFA', hidden)}
@@ -418,7 +460,10 @@ function Profits(props: Props) {
                 <DetailLine label="Apport physique">{gnf(m.contribution)}</DetailLine>
               )}
               {m.allocations.map((a) => (
-                <DetailLine key={a.transferId} label={profitReference(a.ref, originalRefs.get(a.transferId))}>
+                <DetailLine
+                  key={a.transferId}
+                  label={profitReference(a.ref, originalRefs.get(a.transferId))}
+                >
                   {gnf(a.amount)}
                 </DetailLine>
               ))}
@@ -459,8 +504,8 @@ function Rates(props: Props) {
         <DetailLine label="Arrondi à la baisse">{money(roundFCFA)}</DetailLine>
       </dl>
       <p className="note">
-        Votre taux client s’applique aux prochains transferts GNF vers FCFA. Vous pouvez le modifier pour
-        une seule opération lors de la saisie.
+        Votre taux client s’applique aux prochains transferts GNF vers FCFA. Vous pouvez le modifier
+        pour une seule opération lors de la saisie.
       </p>
       {saved && (
         <p className="green" role="status">

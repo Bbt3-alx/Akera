@@ -441,6 +441,37 @@ const cashReceipt: ClientReceipt = {
   allocations: [],
 }
 
+it('renvoie vers Mobile Money sans code ni correction et conserve le reçu et la restitution', () => {
+  const p = fixture('transactions', 'one')
+  p.state.transfers = [
+    {
+      ...transfer,
+      mobileId: 'mm-1',
+      advance: false,
+      status: 'pending',
+      paid: 0,
+      history: [{ label: 'Dépôt demandé', actor: 'Moussa', at: transfer.at }],
+    },
+  ]
+  p.state.finance.receipts = [cashReceipt]
+  p.state.finance.privateTerms.one = { ...terms, debt: 0, repaid: cashReceipt.amount }
+  render(p)
+  expect(button('Afficher le code')).toBeUndefined()
+  expect(button('Correction ou annulation')).toBeUndefined()
+  expect(button('Reçu de transfert')).toBeTruthy()
+  expect(node('dialog').textContent).toContain('Dépôt demandé')
+  choose('Voir l’opération Mobile Money')
+  expect(p.go).toHaveBeenCalledWith('mobileMoney', 'mm-1')
+
+  p.state.transfers[0].status = 'cancelled'
+  p.state.finance.privateTerms.one.refund = cashReceipt.amount
+  render(p)
+  expect(button('Reçu de transfert')).toBeTruthy()
+  choose('Restituer')
+  expect(button('Confirmer la restitution')).toBeTruthy()
+  expect(p.run).not.toHaveBeenCalled()
+})
+
 it('conserve le brut encaissé avant et après la restitution intégrale du comptant annulé', () => {
   const p = fixture('transactions', 'one')
   const cancelled: TransferRow = {

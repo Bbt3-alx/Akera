@@ -1,4 +1,8 @@
 export const auditLabels: Record<string, string> = {
+  requestMobile: 'Demande de dépôt Mobile Money',
+  confirmMobile: 'Dépôt Mobile Money confirmé',
+  rejectMobile: 'Demande Mobile Money refusée',
+  postMobile: 'Mobile Money au guichet',
   settings: 'Taux et règles',
   invite: 'Invitation',
   member: 'Accès d’un membre',

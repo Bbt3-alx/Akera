@@ -17,6 +17,7 @@ import {
   ReceiptText,
   RefreshCw,
   Search,
+  Smartphone,
   Send,
   Wallet,
   X,
@@ -30,6 +31,7 @@ import { useLocalPin, useLocalProfile } from './localProfile'
 import Account from './Account'
 import Activity from './Activity'
 import Operations from './Operations'
+import MobileWorkspace from '../mobileMoney/MobileWorkspace'
 import Orders from './Orders'
 import type { OperationProps, Page, Permission, State } from './types'
 
@@ -42,6 +44,7 @@ type Entry = [Page, string, LucideIcon, Permission?]
 const nav: Entry[] = [
   ['home', 'Accueil', House],
   ['transfer', 'Nouveau transfert', Send, 'transfer'],
+  ['mobileMoney', 'Mobile Money', Smartphone, 'transfer'],
   ['advance', 'Nouvelle avance', HandCoins, 'advance'],
   ['simulate', 'Simuler un transfert', Calculator, 'rate'],
   ['repay', 'Encaisser', Wallet, 'repay'],
@@ -74,10 +77,25 @@ function find(state: State, go: LinkProps['go'], query: string) {
       results.push({ title, kind, detail, open: () => go(page, id) })
   }
   for (const [key, label] of menu(state)) add(label, 'Navigation', key)
+  if (state.permissions.includes('transfer'))
+    for (const op of state.mobileMoney?.operations ?? [])
+      add(
+        op.phone,
+        'Mobile Money',
+        'mobileMoney',
+        op.id,
+        [op.ref, op.operatorRef].filter(Boolean).join(' · '),
+      )
   for (const t of state.transfers)
     add(t.client + ' → ' + t.beneficiary, 'Transfert', 'detail', t.id, t.ref)
   for (const c of state.clients)
-    add(c.name, 'Client', state.permissions.includes('advance') ? 'clients' : 'repay', c.id, c.phone)
+    add(
+      c.name,
+      'Client',
+      state.permissions.includes('advance') ? 'clients' : 'repay',
+      c.id,
+      c.phone,
+    )
   for (const o of state.orders) add(o.recipient, 'Ordre de retrait', 'orders', o.id, o.ref)
   for (const r of state.activity)
     if (!r.transferId) add(r.name, 'Activité', r.mine ? 'activity' : 'reports', r.ref, r.ref)
@@ -253,6 +271,20 @@ export default function Shell(props: Props) {
   }
   function content() {
     switch (page) {
+      case 'mobileMoney':
+        return (
+          <MobileWorkspace
+            key={state.companyId + '/' + state.memberId}
+            role="collaborator"
+            onDismissSelection={close}
+            quote={{
+              clientRate: state.clientRate,
+              roundGNF: state.settings.roundGNF,
+              offerVersion: state.offerVersion,
+            }}
+            {...common}
+          />
+        )
       case 'home':
         return (
           <Home

@@ -67,12 +67,13 @@ function Receipt({ row }: { row: ClientReceipt }) {
 
 type Props = {
   file: File
+  title?: string
   close: () => void
   receipt?: ClientReceipt
   children?: ReactNode
 }
 
-export default function Document({ file, close, receipt, children }: Props) {
+export default function Document({ file, close, receipt, children, title }: Props) {
   const [original, setOriginal] = useState(false)
   const [failed, setFailed] = useState(false)
   const link = useRef<HTMLAnchorElement>(null)
@@ -87,7 +88,11 @@ export default function Document({ file, close, receipt, children }: Props) {
     return () => URL.revokeObjectURL(url)
   }, [file, original])
   return (
-    <Dialog title={receipt ? 'Justificatif client' : 'Rapport d’activité'} wide onClose={close}>
+    <Dialog
+      title={title ?? (receipt ? 'Justificatif client' : 'Rapport d’activité')}
+      wide
+      onClose={close}
+    >
       <div className={'local-document' + (!receipt || original ? ' local-wide-document' : '')}>
         <div className="local-document-actions">
           {viewer && (
@@ -119,7 +124,7 @@ export default function Document({ file, close, receipt, children }: Props) {
           <iframe
             className="local-pdf"
             ref={frame}
-            title={receipt ? 'PDF du justificatif' : 'PDF du rapport'}
+            title={receipt || title ? 'PDF du justificatif' : 'PDF du rapport'}
             onError={() => {
               setFailed(true)
               setOriginal(false)

@@ -1,4 +1,5 @@
 import { check } from "./core.js";
+import { mobileView } from "./mobileMoney.js";
 import { financeActions, financeView } from "./privateFinance.js";
 import { teamActions, teamView } from "./localTeam.js";
 import { reservationsFor } from "./treasuryReserves.js";
@@ -64,7 +65,7 @@ function transferView(t) {
   return {
     ...pick(
       t,
-      "id ref beneficiary correspondentId client at total initial paid status rate advance externalRef held companyShare previous legacyId",
+      "id ref beneficiary correspondentId client at total initial paid status rate advance externalRef held companyShare previous legacyId mobileId",
     ),
     canReveal: canReveal(t),
     history: t.history.map((h) => ({
@@ -112,6 +113,7 @@ export function correspondentView(s, m, userId) {
     userId: String(userId),
     revision: s.revision,
     privateRevision: counterRevision(s, m.id),
+    mobileMoney: mobileView(s, m.id),
     settings: { rate, roundGNF: s.settings.roundGNF, roundFCFA: s.settings.roundFCFA },
     clientRate: clientRate ?? rate,
     fixedRate: clientRate != null,

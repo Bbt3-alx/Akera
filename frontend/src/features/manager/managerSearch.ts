@@ -44,6 +44,7 @@ const pages: [string, string, string?, string?][] = [
   ['Transactions', 'transactions', undefined, 'transferts historique'],
   ['Dossiers à vérifier', 'transactions', 'verify', 'justificatifs'],
   ['Paiements', 'payments', undefined, 'versements'],
+  ['Mobile Money', 'mobileMoney', undefined, 'Orange Money Wave dépôt retrait'],
   ['Payer un transfert', 'pay'],
   ['Avances et créances', 'advances'],
   ['Incidents', 'incidents', undefined, 'trop-versés'],
@@ -60,10 +61,20 @@ const pages: [string, string, string?, string?][] = [
   ['Paramètres', 'settings'],
   ['Profil de l’entreprise', 'settings', 'company'],
   ['Taux et règles de paiement', 'rates'],
-  ['Mon profil', 'profile', undefined, 'mon compte photo nom d’usage téléphone adresse e-mail identité'],
+  [
+    'Mon profil',
+    'profile',
+    undefined,
+    'mon compte photo nom d’usage téléphone adresse e-mail identité',
+  ],
   ['Notifications', 'profile', 'notifications', 'préférences du profil rappels cloche'],
   ['Apparence', 'appearance', undefined, 'mon compte préférences thème clair sombre système'],
-  ['Sécurité du compte', 'profile', 'security', 'connexion PIN déconnexion changer le mot de passe'],
+  [
+    'Sécurité du compte',
+    'profile',
+    'security',
+    'connexion PIN déconnexion changer le mot de passe',
+  ],
   ['PIN de transaction', 'security', undefined, 'sécurité'],
   ['Mes entreprises', 'settings', 'companies'],
   ['Invitations reçues', 'settings', 'received'],
@@ -91,13 +102,24 @@ export function searchRegister(s: ManagerState, companyId: string, userId: strin
   ) {
     const fields = [title, kind, ...detail.split(' · '), ...aliases].map((v) => fold(v || ''))
     if (!words.every((part) => fields.some((field) => field.includes(part)))) return
-    const rank = fields[0] === term ? 0 : fields.includes(term) ? 1 : fields[0].startsWith(term) ? 2 : 3
+    const rank =
+      fields[0] === term ? 0 : fields.includes(term) ? 1 : fields[0].startsWith(term) ? 2 : 3
     matches.push({ rank, item: { kind, title, detail, page, selected } })
   }
   for (const [label, page, selected, aliases] of pages)
     add('Page', label, '', page, selected, aliases, selected === 'company' ? s.companyName : '')
 
   const people = new Map<string, string>()
+  for (const op of s.mobileMoney?.operations ?? [])
+    add(
+      'Mobile Money',
+      op.ref,
+      join(op.phone, op.operatorRef),
+      'mobileMoney',
+      op.id,
+      op.client,
+      op.transferRef,
+    )
   for (const m of s.members) {
     if (m.role === 'buyer') continue
     people.set(m.id, m.name)

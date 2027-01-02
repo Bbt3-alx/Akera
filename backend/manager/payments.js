@@ -50,7 +50,7 @@ export const paymentAccess = {
   payTransfer: { roles: ["employee", "manager"], permission: "pay" },
 };
 
-function collectTransfer(s, p, ctx) {
+function collectTransfer(s, p, ctx, mobileId) {
   if (ctx.correspondentWorkspace) requireOrigin(ctx);
   const member = correspondent(s, ctx.memberId);
   const currency = p.currency ?? "FCFA";
@@ -92,7 +92,9 @@ function collectTransfer(s, p, ctx) {
     ...(client && { clientId: client.id }), roundGNF: s.settings.roundGNF,
   };
   if (loss) recordMovement(s, ctx, "loss", t, loss);
-  activateCode(s, t);
+  // Mobile deposits are settled by the company, never by a withdrawal code.
+  if (mobileId) t.mobileId = mobileId;
+  else activateCode(s, t);
   t.shareable = false;
   log(t, ctx, advance ? "Avance confirmée" : "Collecte confirmée");
   const receiptId = clientReceipt(s, t, ctx, advance ? "advance" : "cash", advance ? 0 : gross);
@@ -227,7 +229,7 @@ function verifyTransfer(s, p, ctx) {
 async function payTransfer(s, p, ctx) {
   const t = requireTransfer(s, p, ctx);
   check(
-    payable(t) && t.code && t.code === field(p.code, "Code").toUpperCase(),
+    !t.mobileId && payable(t) && t.code && t.code === field(p.code, "Code").toUpperCase(),
     "Code invalide ou dossier non payable.",
     409,
   );
@@ -243,21 +245,26 @@ async function payTransfer(s, p, ctx) {
           documentNumber: field(p.documentNumber, "Numéro de pièce", 80),
         }
       : {};
+  return postPayment(s, t, ctx, value, { ...document, identityChecked: true, agreement: !!remaining });
+}
+
+// Internal posting after checking either the withdrawal code and identity or
+// the company's Mobile Money confirmation. Only the former accepts instalments.
+export async function postPayment(s, t, ctx, value, details, mobileRef) {
+  const remaining = t.total - t.paid - value;
   const cashId = ctx.role === "employee" ? ctx.memberId : "main";
-  const line = moveCash(s, ctx, cashId, -value, "Versement", ref("VRS"));
+  const line = moveCash(s, ctx, cashId, -value, mobileRef ? "Dépôt Mobile Money" : "Versement", mobileRef ?? ref("VRS"));
   const margin = Math.round(value * t.rate - value * s.cost);
   check(Number.isSafeInteger(margin), "Marge hors limites.");
   const row = {
     ...line,
-    ...document,
+    ...details,
     transferId: t.id,
     amount: value,
     remaining,
     rate: t.rate,
     cost: s.cost,
     margin,
-    identityChecked: true,
-    agreement: !!remaining,
   };
   s.payments.unshift(row);
   t.paid += value;
@@ -268,6 +275,7 @@ async function payTransfer(s, p, ctx) {
 
 function requestChange(s, p, ctx) {
   const t = requireTransfer(s, p, ctx);
+  check(!t.mobileId, "Traitez ce dépôt depuis Mobile Money.", 409);
   check(payable(t), "Ce dossier ne peut plus recevoir de demande.", 409);
   const kind = p.kind;
   check(["cancel", "amount", "name", "replace", "hold"].includes(kind), "Type de demande inconnu.");
@@ -299,7 +307,7 @@ function requestChange(s, p, ctx) {
   return { ref: t.ref };
 }
 
-function approveCancellation(s, t, ctx) {
+export function approveCancellation(s, t, ctx) {
   const value = Math.min(t.companyShare, convert(t.paid, t.rate));
   const refund = Math.max(0, t.held - value);
   const advance = advanceFor(s, t);

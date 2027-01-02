@@ -7,6 +7,7 @@ export type { Permission, ClientReceipt }
 export type Client = { id: string; name: string; phone: string; debt: number; unresolved: boolean }
 export type Debt = { clientId: string; transferId: string; ref: string; at: string; debt: number }
 export type Transfer = {
+  mobileId?: string
   id: string
   ref: string
   client: string
@@ -44,6 +45,7 @@ export type Activity = {
   receipt?: string
 }
 export type State = {
+  mobileMoney?: import('../mobileMoney/types').MobileData
   companyId: string
   companyName: string
   memberId: string
@@ -66,6 +68,7 @@ export type State = {
 export type OperationPage = 'transfer' | 'simulate' | 'advance' | 'repay' | 'clients' | 'detail'
 export type Page =
   | OperationPage
+  | 'mobileMoney'
   | 'home'
   | 'activity'
   | 'reports'

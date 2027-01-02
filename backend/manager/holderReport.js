@@ -23,6 +23,7 @@ const operations = {
   name: "Nom corrigé",
 };
 const companyActions = {
+  requestMobile: "Collecte Mobile Money",
   collectTransfer: "Collecte",
   repayAdvance: "Remboursement",
   coverAdvance: "Couverture",

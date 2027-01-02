@@ -97,7 +97,7 @@ export function TransferDetail({ context, transfer: t }: DetailProps) {
   const { state, hidden, pending, navigate } = context
   const [completed, setCompleted] = useState<Panel>()
   const [requested, setRequested] = useState<Panel>('summary')
-  const enabled = state.permissions.includes(t.advance ? 'advance' : 'transfer')
+  const enabled = !t.mobileId && state.permissions.includes(t.advance ? 'advance' : 'transfer')
   const reveal =
     enabled && t.canReveal && t.paid < t.total && ['pending', 'partial'].includes(t.status)
   const correct = enabled && t.canCorrect && t.status === 'pending' && t.paid === 0
@@ -213,6 +213,11 @@ export function TransferDetail({ context, transfer: t }: DetailProps) {
             <p className="notice warn">
               Le gestionnaire doit vérifier ce dossier avant tout autre versement.
             </p>
+          )}
+          {t.mobileId && state.permissions.includes('transfer') && (
+            <button type="button" className="btn" onClick={() => navigate('mobileMoney', t.mobileId)}>
+              Voir l’opération Mobile Money
+            </button>
           )}
           {hidden && (reveal || correct || report) && (
             <p className="note">Affichez les montants pour continuer.</p>

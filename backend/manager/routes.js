@@ -15,6 +15,7 @@ import { saveDraft, openDraft, uuid } from "./opening.js";
 import { getWorkspace, execute, policy, buyerStatement, lookupTransferCode } from "./commands.js";
 import { counterPolicy, counterWorkspace } from "./commands.js";
 import { counterReceipt } from "./correspondentReceipt.js";
+import { mobileReceipt } from "./mobileReceipt.js";
 import { activityReport, reportCsv, reportPdf } from "./collaboratorReports.js";
 import { sendReport } from "./reportRoutes.js";
 import { acceptLocalInvitation } from "./localTeam.js";
@@ -125,6 +126,21 @@ router.get(
     res.json(await counterWorkspace(req.params.companyId, req.user.id, null, req.params.memberId));
   }),
 );
+const proofPath = "/mobile-money/:id/proof";
+function mobileProof(role) {
+  return catchAsync(async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const { companyId, memberId, id } = req.params;
+    if (role !== "collaborator") check(req.context.role === role, "Accès refusé.", 403);
+    const state = role === "manager"
+      ? await getWorkspace(companyId, req.user.id, true)
+      : await counterWorkspace(companyId, req.user.id, null, memberId);
+    const pdf = await mobileReceipt(state, id);
+    res.set("Content-Disposition", 'inline; filename="justificatif-mobile-money.pdf"');
+    res.type("application/pdf").send(pdf);
+  });
+}
+router.get(delegated + proofPath, mobileProof("collaborator"));
 router.post(
   delegated + "/reports/:format",
   catchAsync(async (req, res) => {
@@ -204,6 +220,7 @@ router.get(
   }),
 );
 router.post("/:companyId/reports/:format", catchAsync((req, res) => sendReport(req, res, false)));
+router.get("/:companyId" + proofPath, mobileProof("manager"));
 router.get(
   "/:companyId/company-logo",
   catchAsync(async (req, res) => {
@@ -231,6 +248,7 @@ router.get(
   }),
 );
 router.post("/:companyId/correspondent/reports/:format", catchAsync((req, res) => sendReport(req, res, true)));
+router.get("/:companyId/correspondent" + proofPath, mobileProof("partner"));
 router.post(
   "/:companyId/correspondent/recover",
   catchAsync(async (req, res) => {

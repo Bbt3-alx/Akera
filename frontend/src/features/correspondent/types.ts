@@ -6,6 +6,7 @@ import type { FinanceView } from './finance'
 
 export type Transfer = Omit<Row, 'code' | 'installments' | 'shareable'> & { canReveal: boolean }
 export type State = {
+  mobileMoney?: import('../mobileMoney/types').MobileData
   companyId: string
   companyName: string
   memberId: string

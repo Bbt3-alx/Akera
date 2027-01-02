@@ -414,6 +414,22 @@ it.each([false, true])(
   },
 )
 
+it('redirige les dépôts personnels vers Mobile Money sans code ni correction, selon le droit', async () => {
+  const props = fixture('detail', ['transfer'], 'own')
+  props.state.transfers[0].mobileId = 'mm-1'
+  props.state.transfers[0].history = [{ label: 'Dépôt demandé', actor: 'Awa', at }]
+  render(props)
+  expect(button('Afficher le code')).toBeUndefined()
+  expect(button('Corriger une faute')).toBeUndefined()
+  expect(content()).toContain('Dépôtdemandé')
+  await click('Voir l’opération Mobile Money')
+  expect(props.navigate).toHaveBeenCalledWith('mobileMoney', 'mm-1')
+  props.state.permissions = ['reports']
+  render(props)
+  expect(button('Voir l’opération Mobile Money')).toBeUndefined()
+  expect(props.run).not.toHaveBeenCalled()
+})
+
 it('retire le code dès le masquage, la suspension ou la perte du droit', async () => {
   const props = fixture('detail', ['transfer'], 'own')
   props.run.mockResolvedValue({ code })

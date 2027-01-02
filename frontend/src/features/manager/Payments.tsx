@@ -254,9 +254,8 @@ function Journal({
       if (status === 'due' ? !payable(t) : status !== 'all' && status !== t.status) return false
       if (period.from && (t.at.slice(0, 10) < period.from || t.at.slice(0, 10) > period.to))
         return false
-      return clean([t.ref, t.externalRef, t.beneficiary, t.client, t.code].join(' ')).includes(
-        clean(query),
-      )
+      const code = t.mobileId ? '' : t.code
+      return clean([t.ref, t.externalRef, t.beneficiary, t.client, code].join(' ')).includes(clean(query))
     })
     .sort((a, b) => (Date.parse(a.at) - Date.parse(b.at)) * (desc ? -1 : 1))
   const pages = Math.ceil(list.length / 10)
@@ -521,10 +520,12 @@ type Panel = 'detail' | 'verify' | 'share' | 'code' | 'prepare' | 'change' | 'in
 function Details({
   state,
   hidden,
+  go,
   t,
   show,
 }: ManagerProps & { t: Transfer; show: (panel: Panel) => void }) {
   const correspondent = state.members.find((m) => m.id === t.correspondentId)
+  const mobileId = t.mobileId
   const advance = state.advances.find((a) => a.transferId === t.id)
   const incident = state.incidents.find((a) => a.transferId === t.id)
   const refund = state.refunds.find((r) => r.transferId === t.id)
@@ -592,16 +593,18 @@ function Details({
                   {fmt(p.at)} · {p.cashId === 'main' ? 'Caisse principale' : 'Caisse de ' + p.actor}
                 </small>
                 <small>Solde restant {fcfa(p.remaining)}</small>
-                <details>
-                  <summary>Contrôle d’identité</summary>
-                  {p.documentNumber ? (
-                    <p>
-                      {p.documentType} · {hidden ? '••••' : p.documentNumber}
-                    </p>
-                  ) : (
-                    'Pièce vérifiée'
-                  )}
-                </details>
+                {!mobileId && (
+                  <details>
+                    <summary>Contrôle d’identité</summary>
+                    {p.documentNumber ? (
+                      <p>
+                        {p.documentType} · {hidden ? '••••' : p.documentNumber}
+                      </p>
+                    ) : (
+                      'Pièce vérifiée'
+                    )}
+                  </details>
+                )}
               </div>
             </div>
           ))}
@@ -609,7 +612,13 @@ function Details({
           {payable(t) ? <Clock size={16} /> : <CheckCheck size={16} />}
           <div>
             {payable(t) ? 'Reste à payer · ' + fcfa(t.total - t.paid) : states[t.status][0]}
-            <small>{payable(t) ? 'Aucune réservation de FCFA' : 'Paiement indisponible'}</small>
+            <small>
+              {mobileId
+                ? 'Dépôt Mobile Money'
+                : payable(t)
+                  ? 'Aucune réservation de FCFA'
+                  : 'Paiement indisponible'}
+            </small>
           </div>
         </div>
       </div>
@@ -618,7 +627,9 @@ function Details({
           Justificatif manquant. Le solde de {fcfa(t.total - t.paid)} est bloqué jusqu’à vérification.
         </p>
       )}
-      {t.request && <p className="notice warn">En attente de décision · {t.request.reason}</p>}
+      {!mobileId && t.request && (
+        <p className="notice warn">En attente de décision · {t.request.reason}</p>
+      )}
       {advance?.unrecoverable && (
         <p className="notice warn">
           Impayé signalé. Le correspondant reste redevable et le bénéficiaire conserve son droit au
@@ -669,30 +680,35 @@ function Details({
           </div>
         )}
       </dl>
-      {payable(t) && (
+      {mobileId && (
+        <button className="btn primary large" onClick={() => go('mobileMoney', mobileId)}>
+          {payable(t) ? 'Traiter le dépôt Mobile Money' : 'Voir l’opération Mobile Money'}
+        </button>
+      )}
+      {!mobileId && payable(t) && (
         <button className="btn primary large" onClick={() => show('code')}>
           <Banknote size={16} />
           Préparer un versement
         </button>
       )}
-      {payable(t) && t.code && t.shareable && (
+      {!mobileId && payable(t) && t.code && t.shareable && (
         <button className="btn" onClick={() => show('share')}>
           <Share2 size={16} />
           Partager le nouveau code
         </button>
       )}
-      {t.status === 'verify' && (
+      {!mobileId && t.status === 'verify' && (
         <button className="btn primary" onClick={() => show('verify')}>
           Vérifier le dossier
         </button>
       )}
-      {(payable(t) || t.request) && (
+      {!mobileId && (payable(t) || t.request) && (
         <button className="btn" onClick={() => show('change')}>
           <Pencil size={16} />
           {t.request ? 'Examiner la demande' : 'Correction ou annulation'}
         </button>
       )}
-      {t.status === 'incident' && (
+      {!mobileId && t.status === 'incident' && (
         <button className="btn primary" onClick={() => show('incident')}>
           Régulariser le trop-versé
         </button>
@@ -738,7 +754,8 @@ export default function Payments(props: ManagerProps) {
   const [receipt, setReceipt] = useState('')
   const [error, setError] = useState('')
   const t = state.transfers.find((t) => t.id === chosen) ?? external
-  const show = panel ?? (t ? 'detail' : undefined)
+  // A refresh or a direct payment URL must never expose a cash action on a mobile deposit.
+  const show = t?.mobileId ? 'detail' : panel ?? (t ? 'detail' : undefined)
   const issued = state.receipts.find((r) => r.ref === receipt)
   function close() {
     if (pending || checking) return
@@ -773,6 +790,12 @@ export default function Payments(props: ManagerProps) {
       if (current && current.revision > match.state.revision)
         throw new Error('Le dossier a changé. Vérifiez le code à nouveau.')
       cache.setQueryData(queryKey, match.state)
+      const matched = match.state.transfers.find((row) => row.id === match.id)
+      if (matched?.mobileId) {
+        setCode('')
+        go('mobileMoney', matched.mobileId)
+        return
+      }
       setChosen(match.id)
       setPanel('prepare')
     } catch (e) {

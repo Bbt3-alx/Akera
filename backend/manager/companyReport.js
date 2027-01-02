@@ -17,6 +17,7 @@ const transitLabels = {
   blocked: "Écart",
 };
 const cashActions = {
+  requestMobile: "Collecte Mobile Money",
   collectTransfer: "Collecte",
   repayAdvance: "Remboursement",
   coverAdvance: "Couverture",

@@ -15,6 +15,7 @@ import {
   Menu,
   Percent,
   Search,
+  Smartphone,
   Send,
   Settings,
   Users,
@@ -36,6 +37,7 @@ import Home from './Home'
 import Transfer from './Transfer'
 import Reports from '../reports/Reports'
 import Transactions from './Transactions'
+import MobileWorkspace from '../mobileMoney/MobileWorkspace'
 import Clients from './Clients'
 import Team from './Team'
 import Treasury from './Treasury'
@@ -45,6 +47,7 @@ const activity: Item[] = [
   ['home', 'Accueil', House],
   ['new', 'Nouveau transfert', Send],
   ['transactions', 'Transactions', ArrowLeftRight],
+  ['mobileMoney', 'Mobile Money', Smartphone],
   ['clients', 'Clients', BookUser],
   ['advances', 'Avances', HandCoins],
   ['reports', 'Rapports', ChartNoAxesCombined],
@@ -126,10 +129,16 @@ function find(s: State, go: Props['go'], query: string) {
   const term = clean(query)
   const results: LocalResult[] = []
   function add(title: string, kind: string, page: string, id?: string) {
-    if (term && clean(title).includes(term))
-      results.push({ title, kind, open: () => go(page, id) })
+    if (term && clean(title).includes(term)) results.push({ title, kind, open: () => go(page, id) })
   }
   for (const [key, label] of pages) add(label, 'Navigation', key)
+  for (const op of s.mobileMoney?.operations ?? [])
+    add(
+      [op.ref, op.phone, op.operatorRef].filter(Boolean).join(' · '),
+      'Mobile Money',
+      'mobileMoney',
+      op.id,
+    )
   for (const t of s.transfers)
     add(
       [t.ref, t.client, t.beneficiary, t.externalRef].filter(Boolean).join(' · '),
@@ -225,10 +234,29 @@ export default function Shell(props: Props & { user: AuthUser; notice: string })
   const large = ['transactions', 'advances', 'clients'].includes(page)
   function content() {
     switch (page) {
+      case 'mobileMoney':
+        return (
+          <MobileWorkspace
+            key={state.companyId + '/' + state.memberId}
+            role="partner"
+            onDismissSelection={() => go('mobileMoney')}
+            quote={{
+              clientRate: state.clientRate,
+              roundGNF: state.settings.roundGNF,
+              expectedRate: state.settings.rate,
+            }}
+            {...props}
+          />
+        )
       case 'new':
         return <Transfer {...props} key={selected} />
       case 'reports':
-        return <Reports {...props} key={state.companyId + '/' + state.memberId + '/' + (selected ?? '')} />
+        return (
+          <Reports
+            {...props}
+            key={state.companyId + '/' + state.memberId + '/' + (selected ?? '')}
+          />
+        )
       case 'transactions':
         return <Transactions {...props} key={selected} />
       case 'clients':
@@ -374,7 +402,11 @@ export default function Shell(props: Props & { user: AuthUser; notice: string })
           <main
             className={
               'akm-view' +
-              (large ? ' wide' : ['new', 'rates', 'pin', 'settings'].includes(page) ? ' formpage' : '')
+              (large
+                ? ' wide'
+                : ['new', 'rates', 'pin', 'settings'].includes(page)
+                  ? ' formpage'
+                  : '')
             }
             ref={main}
             tabIndex={-1}

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { check } from "./core.js";
+import { mobileView } from "./mobileMoney.js";
 import { localPermissions } from "./localTeam.js";
 import { canReveal, counterRevision, refusalLabels } from "./correspondent.js";
 import { financeView, oldest, recordedTerms } from "./privateFinance.js";
@@ -56,6 +57,16 @@ function offerVersion(s, memberId) {
 // Explicit allow-list, independent of the much broader rights of the account holder.
 export function authorizeLocal(s, viewer, action, p) {
   const has = (right) => viewer.permissions.includes(right);
+  if (action === "requestMobile") {
+    allow(has("transfer") && !p.acceptLoss && !p.coverage && p.expectedRate == null);
+    check(
+      p.offerVersion === offerVersion(s, viewer.memberId) &&
+        p.clientRate === clientRate(s, viewer.owner),
+      "Le taux a changé. Relisez la demande.",
+      409,
+    );
+    return;
+  }
   if (action === "collectTransfer") {
     allow(has(p.advance === true ? "advance" : "transfer"));
     allow(!p.clientId || has("advance"));
@@ -92,7 +103,8 @@ export function authorizeLocal(s, viewer, action, p) {
 export function recordLocal(s, viewer, action, p, result, ctx) {
   const author = { id: viewer.member.id, name: viewer.member.name };
   const authors = (s.private.localAuthors ??= {});
-  if (action === "collectTransfer") authors[result.id] = author;
+  if (action === "collectTransfer" || action === "requestMobile") authors[result.id] = author;
+  if (action === "requestMobile") authors[result.transferId] = author;
   if (result.receiptId) authors[result.receiptId] = author;
   if (action === "reportDefault" || action === "requestChange") {
     (s.private.localEvents ??= []).unshift({
@@ -153,7 +165,8 @@ export function delegatedView(s, v) {
         advance: t.advance,
         history: history(t),
         canReveal: enabled && canReveal(t),
-        canCorrect: enabled && t.status === "pending" && !t.paid,
+        ...(t.mobileId && { mobileId: t.mobileId }),
+        canCorrect: !t.mobileId && enabled && t.status === "pending" && !t.paid,
         canReport:
           enabled &&
           !!a &&
@@ -268,6 +281,7 @@ export function delegatedView(s, v) {
     permissions: v.permissions,
     revision: s.revision,
     privateRevision: counterRevision(s, v.memberId),
+    mobileMoney: mobileView(s, v.memberId, v),
     ...(has("rate") || has("transfer") || has("advance")
       ? {
           offerVersion: offerVersion(s, v.memberId),

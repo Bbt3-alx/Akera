@@ -1,0 +1,123 @@
+.akm .mm-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 28%);
+  gap: 12px;
+  margin-block: 20px;
+}
+.akm .mm-list {
+  container-type: inline-size;
+}
+.akm .mm-line {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1.4fr 1.25fr 94px 16px;
+  align-items: center;
+  width: 100%;
+  gap: 14px;
+  padding: 14px 8px;
+  text-align: left;
+  border-top: var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+.akm .mm-head {
+  border-top: 0;
+  padding-block: 6px;
+}
+.akm .mm-line small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+.akm .mm-line > :nth-child(4) {
+  text-align: right;
+}
+.akm .mm-line > :nth-child(5) {
+  justify-self: end;
+}
+.akm .mm-line > svg {
+  color: var(--muted);
+}
+.akm button.mm-line:hover {
+  background: var(--hover);
+}
+.akm .mm-summary {
+  font-variant-numeric: tabular-nums;
+}
+.akm .mm-gross {
+  display: block;
+  color: var(--ink);
+  font-size: 16px;
+  margin-top: 6px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.akm .mm-accept {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.akm .mm-summary > div {
+  display: grid;
+  grid-template-columns: minmax(92px, 35%) 1fr;
+  gap: 8px;
+  align-items: baseline;
+  padding-block: 9px;
+  border-bottom: var(--rule);
+}
+.akm .mm-summary dt {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+.akm .mm-summary dd {
+  text-align: right;
+  color: var(--ink);
+  user-select: text;
+}
+.akm .mm-page > .notice {
+  margin-top: 16px;
+}
+.akm .mm-page .btn {
+  min-height: 44px;
+}
+@container (max-width: 720px) {
+  .akm .mm-head,
+  .akm .mm-line > svg {
+    display: none;
+  }
+  .akm button.mm-line {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    padding-inline: 2px;
+    align-items: start;
+  }
+  .akm .mm-line > :nth-child(4) {
+    grid-area: 1 / 2;
+    font-weight: 550;
+  }
+  .akm .mm-line > :nth-child(5) {
+    grid-area: 2 / 2;
+  }
+  .akm .mm-line > :nth-child(3) {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 20px;
+  }
+}
+@media (max-width: 620px) {
+  .akm .mm-filters {
+    grid-template-columns: 1fr;
+  }
+  .akm .mm-page .titlebar {
+    gap: 12px;
+  }
+  .akm .mm-page label > :is(input, select) {
+    height: 44px;
+    font-size: 16px;
+  }
+}
