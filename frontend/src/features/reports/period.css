@@ -1,0 +1,204 @@
+.akm .facet.report-period-trigger {
+  justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.akm .report-period-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.akm .report-period-trigger[aria-expanded='true'] {
+  border-color: var(--focus);
+  color: var(--ink);
+}
+.akm dialog.report-period-picker {
+  position: fixed;
+  inset: var(--picker-top) auto auto var(--picker-left);
+  margin: 0;
+  width: min(492px, calc(100vw - 24px));
+  max-height: calc(100dvh - 20px);
+  padding: 20px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  box-shadow:
+    0 14px 40px rgb(0 0 0 / 18%),
+    0 3px 10px rgb(0 0 0 / 7%);
+}
+.akm .report-period-picker::backdrop {
+  background: transparent;
+}
+.akm .report-period-picker[open] {
+  display: grid;
+  gap: 16px;
+}
+.akm .report-period-picker label {
+  display: block;
+  font-weight: 500;
+}
+.akm dialog.report-period-picker label > select,
+.akm dialog.report-period-picker label > input[type='date'] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 4px 10px;
+  font-weight: 400;
+  color: var(--ink);
+}
+.akm .period-fields,
+.akm .period-years {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.akm .period-years {
+  position: relative;
+}
+.akm .report-period-picker .period-years > .icon {
+  position: absolute;
+  inset-block-start: 0;
+  height: 32px;
+  width: 32px;
+  background: transparent;
+}
+.akm .period-years > .icon:first-child {
+  left: 0;
+}
+.akm .period-years > .icon:last-child {
+  right: 0;
+}
+.akm .period-years > .icon:disabled {
+  opacity: 0.45;
+}
+.akm .period-year > strong {
+  display: block;
+  text-align: center;
+  line-height: 32px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.akm .period-months {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  row-gap: 4px;
+  margin-top: 8px;
+}
+.akm .report-period-picker .period-months button {
+  height: 36px;
+  font-size: 14px;
+  text-align: center;
+  background: transparent;
+}
+.akm .report-period-picker .period-months button:disabled {
+  opacity: 0.56;
+}
+.akm .period-months button[aria-pressed='true'] {
+  background: var(--select);
+  color: var(--ink);
+}
+.akm .period-months button:is([data-start], [data-end]) {
+  box-shadow: inset 0 0 0 1px var(--blue);
+  border-radius: 8px;
+  color: var(--blue);
+  font-weight: 600;
+}
+.akm .period-months button:not(:disabled):hover,
+.akm .period-years > .icon:not(:disabled):hover {
+  border-radius: 8px;
+  background: var(--hover);
+}
+.akm .period-months button:focus-visible {
+  z-index: 1;
+}
+.akm .report-period-picker .period-hint {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.akm .period-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.akm .period-actions .btn.quiet {
+  margin-inline-end: auto;
+  padding-inline: 4px;
+}
+@media (max-width: 680px) {
+  .akm .strip .facet.report-period-trigger {
+    flex: 0 1 auto;
+    justify-content: space-between;
+  }
+  .akm .strip.akc-filters .report-period-trigger[data-range] {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 560px) {
+  .akm dialog.report-period-picker {
+    inset: auto 0 0;
+    width: 100vw;
+    max-width: 100vw;
+    max-height: calc(100dvh - 8px);
+    border-radius: 16px 16px 0 0;
+    padding: 16px 14px max(14px, env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+  .akm .report-period-picker::backdrop {
+    background: rgb(5 6 20 / 38%);
+  }
+  .akm .period-fields {
+    gap: 8px;
+  }
+  .akm dialog.report-period-picker label > input[type='date'],
+  .akm dialog.report-period-picker label > select {
+    height: 44px;
+    padding-inline: 6px;
+    font-size: 16px;
+  }
+  .akm .period-years {
+    grid-template-columns: 1fr;
+  }
+  .akm .period-year:first-of-type {
+    display: none;
+  }
+  .akm .period-year > strong {
+    line-height: 44px;
+  }
+  .akm .report-period-picker .period-years > .icon {
+    height: 44px;
+    width: 44px;
+  }
+  .akm .report-period-picker .period-months button {
+    height: 44px;
+    font-size: 15px;
+  }
+  .akm .report-period-picker .period-actions .btn {
+    min-height: 44px;
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 360px) {
+  .akm .report-period-picker .period-actions {
+    gap: 4px;
+  }
+  .akm .report-period-picker .period-actions .btn {
+    padding-inline: 7px;
+  }
+  .akm dialog.report-period-picker label > input[type='date'] {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .akm .report-period-picker button:not(:disabled),
+  .akm .report-period-trigger:not(:disabled) {
+    transition: none;
+  }
+}

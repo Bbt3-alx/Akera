@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ReportLink } from '../reports/Reports'
 import { ArrowUpRight, Plus } from 'lucide-react'
 import Dialog, { money } from './Dialog'
 import { Command, Filter, Item, Line, NumberField, Reason } from './TreasuryControls'
@@ -90,6 +91,11 @@ export default function TreasuryCash(api: ManagerProps) {
       backDisabled={api.pending}
     >
       <div className="stack tr-list">
+        {!view && !record && !movement && (
+          <div className="report-links">
+            <ReportLink go={go} topic={page === 'cash' ? 'cash' : 'orders'} />
+          </div>
+        )}
         {view === 'deposit' ? (
           <Command api={api} action="cashDeposit" submit="Confirmer le dépôt" onDone={back}>
             <NumberField label="Montant en FCFA" onValue={setValue} />

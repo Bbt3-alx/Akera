@@ -1,0 +1,273 @@
+.akm .ak-reports,
+.akm .report-result,
+.akm .report-modal,
+.akm .report-reading,
+.akm .report-pdf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.akm .ak-reports .titlebar {
+  margin: 0;
+}
+.akm .report-filters,
+.akm .report-actions,
+.akm .report-links {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.akm .report-links {
+  align-items: center;
+}
+.akm .report-filters {
+  padding-bottom: 20px;
+  border-bottom: var(--rule);
+}
+.akm .report-filters > label,
+.akm .report-date {
+  display: grid;
+  align-content: end;
+  gap: 6px;
+  flex: 1 1 180px;
+  max-width: 360px;
+  font-size: 14px;
+  color: var(--text);
+}
+.akm .report-filters > label select,
+.akm .report-filters .report-period-trigger,
+.akm .report-filters > label input {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 15px;
+  color: var(--ink);
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.akm .report-filters .report-period-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.akm .report-filters .report-search span {
+  position: relative;
+}
+.akm .report-search svg {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.akm .report-filters > label input[type='search'] {
+  padding-left: 34px;
+}
+.akm .report-result > .report-actions {
+  justify-content: flex-end;
+}
+.akm .report-reading header {
+  display: grid;
+  gap: 4px;
+}
+.akm .report-reading header p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.akm .report-table {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-top: 8px;
+}
+.akm .report-table .btn {
+  justify-self: start;
+}
+.akm .report-scroll {
+  overflow: auto;
+}
+.akm .report-table table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.akm .report-table :is(th, td) {
+  border-bottom: var(--rule);
+  padding: 11px 10px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  min-width: 88px;
+}
+.akm .report-table th {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 13px;
+  background: var(--surface);
+}
+.akm .report-table .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.akm .report-table td.numeric {
+  white-space: nowrap;
+}
+.akm .report-table dl > div {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 6px 10px;
+}
+.akm .report-table dd {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: right;
+}
+.akm .sheet.center:has(.report-modal, .report-pdf) {
+  width: min(1020px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+}
+.akm .report-pdf iframe {
+  width: 100%;
+  height: calc(100dvh - 218px);
+  min-height: 240px;
+  border: none;
+  background: var(--soft);
+}
+.akm .strip .report-open {
+  border-radius: 9px;
+}
+.akm .strip .report-period-trigger {
+  max-width: 100%;
+}
+.akm .report-journal > .facet,
+.akm .report-journal > .report-open {
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+@media (min-width: 681px) {
+  .akm .report-journal ~ .payment-list td {
+    padding-block: 7px;
+  }
+}
+@media (max-width: 800px) {
+  .akm .report-filters > label,
+  .akm .report-date {
+    max-width: none;
+  }
+  .akm .report-filters > label select,
+  .akm .report-filters > label input,
+  .akm .report-period-trigger,
+  .akm .report-actions .btn,
+  .akm .report-open {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .akm .report-actions .btn {
+    flex: 1 1 auto;
+    white-space: nowrap;
+    font-size: 14px;
+  }
+  .akm .report-table table,
+  .akm .report-table tbody {
+    display: block;
+  }
+  .akm .report-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .akm .report-table tr {
+    display: block;
+    border-bottom: var(--rule);
+    padding: 10px 0;
+  }
+  .akm .report-table td,
+  .akm .report-table td.numeric {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 12px;
+    white-space: normal;
+    text-align: right;
+    border: none;
+    padding: 3px 0;
+    min-width: 0;
+  }
+  .akm .report-table td::before {
+    content: attr(data-heading);
+    text-align: left;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .akm .report-table dl > div {
+    padding-inline: 0;
+  }
+  .akm .report-filters {
+    gap: 12px;
+  }
+}
+@media (max-width: 680px) {
+  .akm .strip.report-journal > .facet,
+  .akm .strip.report-journal > .report-open {
+    flex: 1 0 auto;
+    min-height: 44px;
+    padding-inline: 9px;
+  }
+  .akm .strip.report-journal .report-period-trigger[data-range],
+  .akm .strip.report-journal > .report-open {
+    flex-basis: 100%;
+  }
+  .akm .strip.report-journal > .report-open {
+    order: 1;
+  }
+  .akm .strip.report-journal > .facet.right {
+    margin-left: 0;
+  }
+  .akm .strip.report-journal > select {
+    width: auto;
+    flex: 1 1 130px;
+    min-height: 44px;
+    max-width: 100%;
+  }
+  .akm.akc .strip.akc-filters .report-open,
+  .akm.akc .strip.akc-filters .report-period-trigger {
+    max-width: none;
+    width: 100%;
+  }
+  .akm.akc .strip.akc-filters .report-open {
+    grid-column: 1/-1;
+    grid-row: 4;
+  }
+  .akm.akc .strip.akc-filters .akc-filter-buttons {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .akm.akc .strip.akc-filters .report-period-trigger {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .akm.akc .strip.akc-filters .report-period-trigger[data-range] {
+    grid-column: 1/-1;
+  }
+  .akm.akc .strip.akc-filters:has(.report-period-trigger[data-range]) .akc-filter-buttons {
+    grid-row: 4;
+    grid-column: 1/-1;
+  }
+  .akm.akc .strip.akc-filters:has(.report-period-trigger[data-range]) .report-open {
+    grid-row: 5;
+  }
+  .akm .strip .report-period-trigger,
+  .akm .strip .report-open {
+    flex: 1 1 124px;
+  }
+  .akm .report-links {
+    width: 100%;
+  }
+}

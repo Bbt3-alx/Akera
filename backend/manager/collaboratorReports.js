@@ -154,7 +154,7 @@ export function activityReport(state, request) {
   };
 }
 
-function cell(value) {
+export function csvCell(value) {
   if (value === null) return "";
   if (typeof value === "number") return String(value);
   const text = singleLine(value);
@@ -176,7 +176,7 @@ export function reportCsv(report) {
     ],
     ...report.rows.map((r) => [r.at, r.ref, r.kind, r.name, r.actor, r.status, r.amount]),
   ];
-  return "\uFEFF" + rows.map((row) => row.map(cell).join(";")).join("\r\n") + "\r\n";
+  return "\uFEFF" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n") + "\r\n";
 }
 
 const utc = new Intl.DateTimeFormat("fr-FR", {

@@ -1,3 +1,4 @@
+import { ReportLink } from '../reports/Reports'
 import { useState } from 'react'
 import { ArrowRight, ChevronRight, Wallet } from 'lucide-react'
 import Dialog, { money } from '../manager/Dialog'
@@ -44,6 +45,7 @@ function Cash({ state: s, hidden, go }: Props) {
     <div className="stack">
       <div className="titlebar">
         <h1>Caisse</h1>
+        <ReportLink go={go} topic="cash" />
         <button className="btn" onClick={() => go('orders')}>
           Ordres de retrait <ArrowRight size={16} />
         </button>
@@ -234,7 +236,10 @@ function Orders(props: Props) {
   const gnf = format(hidden)
   return (
     <div className="stack">
-      <h1>Ordres de retrait</h1>
+      <div className="titlebar">
+        <h1>Ordres de retrait</h1>
+        <ReportLink go={props.go} topic="orders" />
+      </div>
       <div className="pair akc-actions">
         <span>Réservé · {gnf(s.locked)}</span>
         <label className="check">
@@ -333,6 +338,7 @@ function Profits(props: Props) {
     <div className="stack">
       <div className="titlebar akc-actions">
         <h1>Bénéfices</h1>
+        <ReportLink go={go} topic="profits" />
         <button className="btn primary" disabled={f.available <= 0} onClick={() => setConfirm(true)}>
           <Wallet size={16} />
           Retirer

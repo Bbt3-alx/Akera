@@ -1,3 +1,4 @@
+import { ReportLink } from '../reports/Reports'
 import { useState } from 'react'
 import { ArrowDownLeft, Download, HandCoins, Plus } from 'lucide-react'
 import Dialog, { money } from './Dialog'
@@ -138,6 +139,7 @@ export default function TreasuryExchange(api: ManagerProps) {
     <div className="tr-list">
       <div className="titlebar">
         <h1>{isOrder ? 'Ordre de retrait' : 'Change partenaire'}</h1>
+        <ReportLink go={go} topic={isOrder ? 'orders' : 'exchange'} />
         {isOrder ? (
           <button className="btn" onClick={() => go('exchange')}>
             Choisir un change

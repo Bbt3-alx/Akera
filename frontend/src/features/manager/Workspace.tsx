@@ -9,6 +9,7 @@ import { AUTH_ME_QUERY_KEY } from '../auth/hooks'
 import type { ManagerProps, ManagerState } from './types'
 import { RuleFields } from './OpeningFields'
 import { money } from './Dialog'
+import Reports from '../reports/Reports'
 import ManagerShell from './ManagerShell'
 import Audit from './Audit'
 import Payments from './Payments'
@@ -27,6 +28,7 @@ const pages = [
   'profile',
   'security',
   'audit',
+  'reports',
 ]
 const shortcuts: Record<string, string> = {
   '/app/collections': 'transactions',
@@ -260,6 +262,7 @@ export default function Workspace({ companyId }: { companyId: string }) {
     <ManagerShell {...props}>
       {paymentPages.includes(page) && <Payments key={page + '-' + (selected ?? '')} {...props} />}
       {treasuryPages.includes(page) && <Treasury key={page + '-' + (selected ?? '')} {...props} />}
+      {page === 'reports' && <Reports {...props} key={companyId + '/' + (selected ?? '')} />}
       {page === 'audit' && <Audit key={selected} {...props} />}
     </ManagerShell>
   )

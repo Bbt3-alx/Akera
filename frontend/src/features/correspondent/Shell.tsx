@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Ref } from 'react'
 import {
   Activity,
+  ChartNoAxesCombined,
   ArrowLeftRight,
   Banknote,
   Bell,
@@ -32,6 +33,7 @@ import { clean } from './transferData'
 import type { Props, State } from './types'
 import Home from './Home'
 import Transfer from './Transfer'
+import Reports from '../reports/Reports'
 import Transactions from './Transactions'
 import Clients from './Clients'
 import Team from './Team'
@@ -44,6 +46,7 @@ const activity: Item[] = [
   ['transactions', 'Transactions', ArrowLeftRight],
   ['clients', 'Clients', BookUser],
   ['advances', 'Avances', HandCoins],
+  ['reports', 'Rapports', ChartNoAxesCombined],
 ]
 const cash: Item[] = [
   ['cash', 'Caisse', Wallet],
@@ -249,6 +252,8 @@ export default function Shell(props: Props & { user: AuthUser; notice: string })
     switch (page) {
       case 'new':
         return <Transfer {...props} key={selected} />
+      case 'reports':
+        return <Reports {...props} key={state.companyId + '/' + state.memberId + '/' + (selected ?? '')} />
       case 'transactions':
         return <Transactions {...props} key={selected} />
       case 'clients':

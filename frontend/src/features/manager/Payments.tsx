@@ -16,6 +16,9 @@ import {
   Share2,
 } from 'lucide-react'
 import { http } from '../../shared/api/http'
+import PeriodPicker from '../reports/PeriodPicker'
+import { daysPeriod, utcToday } from '../reports/period'
+import { JournalExport } from '../reports/Reports'
 import Dialog, { money } from './Dialog'
 import { ChangeForm, IncidentForm, PaymentForm, ShareCode, VerifyForm } from './PaymentsForms'
 import type { ManagerProps, ManagerState } from './types'
@@ -136,7 +139,7 @@ function Summary({
   const first = days
     ? end - days + 1
     : rows.reduce((minimum, t) => Math.min(minimum, Math.floor(Date.parse(t.at) / day)), end)
-  const length = days || 30
+  const length = Math.min(30, Math.max(2, days || 30))
   const bins: number[] = Array.from({ length }, () => 0)
   const span = days ? days : Math.max(1, end - first + 1)
   for (const t of rows) {
@@ -181,7 +184,9 @@ function Summary({
                 vectorEffect="non-scaling-stroke"
                 fill="none"
                 points={bins
-                  .map((n, i) => (i * 360) / (length - 1) + ',' + (154 - (144 * n) / max))
+                  .map((n, i) =>
+                    (i * 360) / (length - 1) + ',' + (154 - (144 * (days === 1 ? total : n)) / max),
+                  )
                   .join(' ')}
               />
             </svg>
@@ -224,8 +229,8 @@ function Journal({
   const advances = page === 'advances',
     incidents = page === 'incidents'
   const [query, setQuery] = useState('')
-  const [days, setDays] = useState(
-    advances || incidents || page === 'payments' || selected === 'verify' ? 0 : 30,
+  const [period, setPeriod] = useState(() =>
+    daysPeriod(advances || incidents || page === 'payments' || selected === 'verify' ? 0 : 30),
   )
   const [status, setStatus] = useState(
     page === 'payments' ? 'due' : selected === 'verify' ? 'verify' : 'all',
@@ -236,7 +241,8 @@ function Journal({
   const [summary, setSummary] = useState(false)
   const [desc, setDesc] = useState(true)
   const [index, setIndex] = useState(1)
-  const end = Math.floor(new Date().getTime() / day)
+  const end = Date.parse(period.to || utcToday()) / day
+  const days = period.from ? end - Date.parse(period.from) / day + 1 : 0
   const list = state.transfers
     .filter((t) => {
       if (
@@ -246,7 +252,8 @@ function Journal({
         return false
       if (partner && t.correspondentId !== partner) return false
       if (status === 'due' ? !payable(t) : status !== 'all' && status !== t.status) return false
-      if (days && Math.floor(Date.parse(t.at) / day) <= end - days) return false
+      if (period.from && (t.at.slice(0, 10) < period.from || t.at.slice(0, 10) > period.to))
+        return false
       return clean([t.ref, t.externalRef, t.beneficiary, t.client, t.code].join(' ')).includes(
         clean(query),
       )
@@ -257,7 +264,7 @@ function Journal({
   const reset = () => {
     setQuery('')
     setPartner('')
-    setDays(0)
+    setPeriod(daysPeriod(0))
     setStatus('all')
     setIndex(1)
     setDesc(true)
@@ -280,7 +287,7 @@ function Journal({
           </button>
         )}
       </div>
-      <div className="strip">
+      <div className="strip report-journal">
         <input
           type="search"
           value={query}
@@ -291,20 +298,13 @@ function Journal({
           placeholder="Nom ou référence"
           aria-label="Rechercher un transfert"
         />
-        <select
-          value={days}
-          aria-label="Période"
-          onChange={(e) => {
-            setDays(+e.target.value)
+        <PeriodPicker
+          value={period}
+          onChange={(p) => {
+            setPeriod(p)
             setIndex(1)
           }}
-        >
-          {[30, 14, 7, 0].map((n) => (
-            <option value={n} key={n}>
-              {n ? n + ' jours' : 'Toute période'}
-            </option>
-          ))}
-        </select>
+        />
         <select
           value={status}
           aria-label="État"
@@ -340,6 +340,19 @@ function Journal({
               ))}
           </select>
         )}
+        <JournalExport
+          state={state}
+          hidden={hidden}
+          count={list.length}
+          filters={{
+            ...period,
+            topic: advances ? 'advanceList' : incidents ? 'incidentList' : 'transactions',
+            status,
+            term: query,
+            partner,
+            desc,
+          }}
+        />
         <button className="facet mobile-sort" onClick={sort}>
           Date {desc ? '↓' : '↑'}
         </button>

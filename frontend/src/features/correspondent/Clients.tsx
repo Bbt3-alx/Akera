@@ -1,3 +1,4 @@
+import { ReportLink } from '../reports/Reports'
 import { useState } from 'react'
 import { ChevronRight, Plus, UserPlus } from 'lucide-react'
 import Dialog, { money } from '../manager/Dialog'
@@ -315,6 +316,7 @@ export default function Clients(props: Props) {
     <>
       <div className="titlebar">
         <h1>{advances ? 'Avances' : 'Clients'}</h1>
+        <ReportLink go={go} topic={advances ? 'advances' : 'clients'} />
         {advances ? (
           <button className="btn primary" onClick={() => go('new')}>
             <Plus size={16} />

@@ -1,3 +1,6 @@
+import { JournalExport } from '../reports/Reports'
+import { monthPeriod, utcToday } from '../reports/period'
+import PeriodPicker from '../reports/PeriodPicker'
 import { useEffect, useRef, useState } from 'react'
 import type { ManagerProps, ManagerState } from './types'
 import type { Commitment } from './treasuryTypes'
@@ -160,16 +163,19 @@ function Results(api: ManagerProps) {
   const { state: s, go, hidden } = api
   const linkedAdjustment = s.adjustments.find((a) => api.selected === 'adjustment:' + a.id)
   const linkedRow = useLinkedFocus<HTMLElement>(linkedAdjustment?.id)
-  const [month, setMonth] = useState(() =>
-    (linkedAdjustment?.at ?? new Date().toISOString()).slice(0, 7),
-  )
+  const [period, setPeriod] = useState(() => {
+    const date = new Date(linkedAdjustment?.at ?? utcToday())
+    return monthPeriod(date.getUTCFullYear(), date.getUTCMonth(), utcToday())
+  })
+  const within = ({ at }: { at: string }) =>
+    !period.from || (at.slice(0, 10) >= period.from && at.slice(0, 10) <= period.to)
   const [correction, setCorrection] = useState('')
   const [newCost, setNewCost] = useState(0)
   const g = (v: number) => money(v, 'GNF', hidden)
   const rate = (v: number) => (hidden ? '••••' : v.toLocaleString('fr-FR', { maximumFractionDigits: 8 }))
   const date = (at: string) => new Date(at).toLocaleDateString('fr-FR', { timeZone: 'UTC' })
-  const payments = s.payments.filter((p) => p.at.startsWith(month))
-  const changes = s.adjustments.filter((a) => a.at.startsWith(month))
+  const payments = s.payments.filter(within)
+  const changes = s.adjustments.filter(within)
   const stock = s.movements
     .filter((m) => m.acquisition)
     .map((m) => ({ at: m.at, ref: m.ref, amount: m.amount, details: m.acquisition! }))
@@ -183,7 +189,7 @@ function Results(api: ManagerProps) {
           details: t.acquisition!,
         })),
     )
-    .filter((a) => a.at.startsWith(month))
+    .filter(within)
     .sort((a, b) => a.at.localeCompare(b.at))
   const payment = s.payments.find((p) => p.id === correction)
   const previous = payment ? s.adjustments.findLast((a) => a.paymentId === payment.id) : undefined
@@ -201,15 +207,15 @@ function Results(api: ManagerProps) {
     <div className="tr-list">
       <div className="titlebar">
         <h1>Résultats</h1>
-        <label>
-          Mois du rapport · UTC
-          <input
-            type="month"
-            required
-            value={month}
-            onChange={(e) => setMonth(e.target.value || month)}
+        <div className="report-links">
+          <PeriodPicker value={period} onChange={setPeriod} />
+          <JournalExport
+            state={s}
+            hidden={hidden}
+            filters={{ ...period, topic: 'results' }}
+            count={payments.length + stock.length + changes.length}
           />
-        </label>
+        </div>
       </div>
       <div className="stack">
         <dl>
@@ -263,7 +269,7 @@ function Results(api: ManagerProps) {
           </>
         )}
         <h3>Acquisitions de la période</h3>
-        {!stock.length && <p className="note">Aucune acquisition pendant ce mois.</p>}
+        {!stock.length && <p className="note">Aucune acquisition pendant cette période.</p>}
         <div>
           {stock.map((a) => (
             <details key={a.ref}>

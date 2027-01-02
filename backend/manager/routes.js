@@ -16,6 +16,7 @@ import { getWorkspace, execute, policy, buyerStatement, lookupTransferCode } fro
 import { counterPolicy, counterWorkspace } from "./commands.js";
 import { counterReceipt } from "./correspondentReceipt.js";
 import { activityReport, reportCsv, reportPdf } from "./collaboratorReports.js";
+import { sendReport } from "./reportRoutes.js";
 import { acceptLocalInvitation } from "./localTeam.js";
 import { receiptPdf } from "./paymentsReceipt.js";
 import {
@@ -202,6 +203,7 @@ router.get(
     res.json(await getWorkspace(req.params.companyId, req.user.id));
   }),
 );
+router.post("/:companyId/reports/:format", catchAsync((req, res) => sendReport(req, res, false)));
 router.get(
   "/:companyId/company-logo",
   catchAsync(async (req, res) => {
@@ -228,6 +230,7 @@ router.get(
     res.json(await counterWorkspace(req.params.companyId, req.user.id));
   }),
 );
+router.post("/:companyId/correspondent/reports/:format", catchAsync((req, res) => sendReport(req, res, true)));
 router.post(
   "/:companyId/correspondent/recover",
   catchAsync(async (req, res) => {

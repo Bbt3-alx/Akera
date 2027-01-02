@@ -12,6 +12,9 @@ import {
   Plus,
   Share2,
 } from 'lucide-react'
+import PeriodPicker from '../reports/PeriodPicker'
+import { daysPeriod } from '../reports/period'
+import { JournalExport } from '../reports/Reports'
 import Dialog, { money } from '../manager/Dialog'
 import { PaymentRows } from '../manager/Payments'
 import type { DecisionKind, TransferStatus } from '../manager/paymentTypes'
@@ -46,7 +49,7 @@ const changes: Record<DecisionKind, string> = {
 }
 type DetailProps = { context: Props; t: TransferRow }
 type Panel = 'detail' | 'change' | 'reveal' | 'refund'
-const day = 86400000
+
 
 function ChangeRequest({ t, context, done }: DetailProps & { done: (message: string) => void }) {
   const [kind, setKind] = useState<DecisionKind>('name')
@@ -506,7 +509,7 @@ export default function Transactions(props: Props) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [kind, setKind] = useState('all')
-  const [days, setDays] = useState(0)
+  const [period, setPeriod] = useState(() => daysPeriod(0))
   const [index, setIndex] = useState(1)
   const [desc, setDesc] = useState(true)
   const [summary, setSummary] = useState(false)
@@ -514,13 +517,12 @@ export default function Transactions(props: Props) {
     setDesc(!desc)
     setIndex(1)
   }
-  const end = Math.floor(new Date().getTime() / day)
   const list = state.transfers
     .filter(
       (t) =>
         (status === 'all' || t.status === status) &&
         (kind === 'all' || t.advance === (kind === 'advance')) &&
-        (!days || Math.floor(Date.parse(t.at) / day) > end - days) &&
+        (!period.from || (t.at.slice(0, 10) >= period.from && t.at.slice(0, 10) <= period.to)) &&
         clean([t.ref, t.externalRef, t.beneficiary, t.client].join(' ')).includes(clean(query)),
     )
     .sort((a, b) => (Date.parse(a.at) - Date.parse(b.at)) * (desc ? -1 : 1))
@@ -531,7 +533,7 @@ export default function Transactions(props: Props) {
     setQuery('')
     setStatus('all')
     setKind('all')
-    setDays(0)
+    setPeriod(daysPeriod(0))
     setDesc(true)
     setIndex(1)
   }
@@ -566,20 +568,13 @@ export default function Transactions(props: Props) {
             setIndex(1)
           }}
         />
-        <select
-          value={days}
-          aria-label="Période"
-          onChange={(e) => {
-            setDays(+e.target.value)
+        <PeriodPicker
+          value={period}
+          onChange={(p) => {
+            setPeriod(p)
             setIndex(1)
           }}
-        >
-          {[0, 30, 14, 7].map((n) => (
-            <option value={n} key={n}>
-              {n ? n + ' jours' : 'Toute période'}
-            </option>
-          ))}
-        </select>
+        />
         <select
           value={status}
           aria-label="État"
@@ -607,6 +602,12 @@ export default function Transactions(props: Props) {
           <option value="cash">Comptant</option>
           <option value="advance">Avance</option>
         </select>
+        <JournalExport
+          state={state}
+          hidden={hidden}
+          count={list.length}
+          filters={{ ...period, topic: 'transactions', status, term: query, kind, desc }}
+        />
         <div className="akc-filter-buttons">
           <button
             className="facet mobile-sort"

@@ -168,9 +168,11 @@ async function readState(company, session) {
   return s;
 }
 
-export async function getWorkspace(companyId, userId) {
+export async function getWorkspace(companyId, userId, forReport = false) {
   return runTransaction(async (session) => {
-    const company = await Company.findById(companyId).session(session);
+    const query = Company.findById(companyId).session(session);
+    if (forReport) query.select("+workspaceLogo");
+    const company = await query;
     validateCompany(company);
     const account = await Membership.findOne({
       company: companyId,
@@ -179,6 +181,10 @@ export async function getWorkspace(companyId, userId) {
     }).session(session);
     check(account, "Accès refusé.", 403);
     const s = await readState(company, session);
+    if (forReport) {
+      check(account.role === "manager" && s && company.correspondentWorkspace, "Registre indisponible.", 403);
+      return { ...visible(s), logo: company.workspaceLogo?.logo };
+    }
     if (account.role === "manager") return s ? visible(s) : previewLegacy(company, session);
     const m = s?.members.find((m) => m.membershipId === account.id && m.status === "active");
     check(m, "Accès refusé.", 403);
@@ -254,12 +260,13 @@ function localView(s, viewer) {
   return delegatedView({ ...s, transfers: localHistory(s, viewer.memberId) }, viewer);
 }
 
-export async function counterWorkspace(companyId, userId, recovery, delegatedMemberId) {
+export async function counterWorkspace(companyId, userId, recovery, delegatedMemberId, reportContext) {
   const filter = recovery && { company: companyId, actor: userId, key: uuid(recovery.commandId) };
   return runTransaction(async (session) => {
-    const company = filter
-      ? await lockOperation(companyId, session)
-      : await Company.findById(companyId).session(session);
+    check(!reportContext || (!filter && !delegatedMemberId), "Accès refusé.", 403);
+    const query = Company.findById(companyId).session(session);
+    if (reportContext) query.select("+workspaceLogo");
+    const company = filter ? await lockOperation(companyId, session) : await query;
     validateCompany(company);
     check(company.correspondentWorkspace, "Registre non ouvert.", 403);
     const s = await readState(company, session);
@@ -279,6 +286,7 @@ export async function counterWorkspace(companyId, userId, recovery, delegatedMem
       checkRole(m, { roles: ["correspondent"] });
     }
     const state = viewer ? localView(s, viewer) : correspondentView(s, m, userId);
+    if (reportContext) return { ...state, ...reportContext(s, m), logo: company.workspaceLogo?.logo };
     if (!filter) return state;
     const past = await Command.findOne(filter).session(session).lean();
     if (!past)

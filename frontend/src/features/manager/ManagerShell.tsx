@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
+  ChartNoAxesCombined,
   ArrowLeftRight,
   Banknote,
   Bell,
@@ -41,6 +42,7 @@ const activity: MenuItem[] = [
   ['home', 'Accueil', House],
   ['transactions', 'Transactions', ArrowLeftRight],
   ['payments', 'Paiements', HandCoins],
+  ['reports', 'Rapports', ChartNoAxesCombined],
 ]
 const treasury: MenuItem[] = [
   ['cash', 'Caisses', Wallet],
