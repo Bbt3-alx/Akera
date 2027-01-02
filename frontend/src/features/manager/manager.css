@@ -574,6 +574,66 @@
 }
 .akm .card .chart {
   margin-top: auto;
+  padding-top: 28px;
+}
+.akm .balance-plot {
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+.akm .balance-cursor {
+  position: absolute;
+  inset: 0 0 1px;
+  pointer-events: none;
+}
+.akm .balance-guide {
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  border-left: 1px dashed currentColor;
+  opacity: 0.7;
+}
+.akm .balance-point {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: currentColor;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 18%, transparent);
+}
+.akm .balance-caption {
+  position: absolute;
+  inset: -26px 8px auto;
+}
+.akm .balance-tip {
+  position: absolute;
+  width: max-content;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: var(--rule);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.akm .balance-tip strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 550;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .akm .balance-cursor {
+    animation: akm-inspect 110ms ease-out;
+  }
+  @keyframes akm-inspect {
+    from { opacity: 0; }
+  }
 }
 .akm .trend {
   width: 100%;

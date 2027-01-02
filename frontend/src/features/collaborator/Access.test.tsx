@@ -229,6 +229,33 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+it('centre la recherche au clic et limite les résultats aux droits de ce guichet', async () => {
+  configured = true
+  await show('/guichet')
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Rechercher dans Akera"]')!
+  trigger.focus()
+  await act(() => trigger.click())
+  const input = host.querySelector<HTMLInputElement>('dialog.sheet.center .akm-finder [role=combobox]')!
+  expect(input).toBe(document.activeElement)
+  const search = (term: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, term)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const options = () => host.querySelectorAll('dialog [role=option]')
+  expect(options()).toHaveLength(0)
+  search('Nouveau transfert')
+  expect(options()).toHaveLength(0)
+  search('RE-2')
+  expect(options()).toHaveLength(1)
+  expect(options()[0].textContent).toContain('Client du collègue')
+  await act(() => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  expect(host.querySelector('dialog')).toBeNull()
+  expect(document.activeElement).toBe(trigger)
+})
+
 it('masque le rapport et la recherche avant la réponse du serveur puis évacue les lignes révoquées', async () => {
   configured = true
   await show('/guichet?vue=reports')
@@ -236,7 +263,7 @@ it('masque le rapport et la recherche avant la réponse du serveur puis évacue 
   await act(() => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
   })
-  expect(document.activeElement).toBe(host.querySelector('dialog input[type=search]'))
+  expect(document.activeElement).toBe(host.querySelector('dialog.sheet.center [role=combobox]'))
   changed = true
   async function wake() {
     await act(() => {

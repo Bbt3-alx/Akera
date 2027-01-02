@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
   ChartNoAxesCombined,
@@ -29,6 +29,7 @@ import ManagerProfile from '../manager/ManagerProfile'
 import { TransactionPin } from '../manager/TransactionPin'
 import LogoutDialog from '../manager/LogoutDialog'
 import Dialog, { BackButton } from '../manager/Dialog'
+import { LocalSearch, type LocalResult } from '../manager/Finder'
 import { clean } from './transferData'
 import type { Props, State } from './types'
 import Home from './Home'
@@ -121,47 +122,26 @@ function Links({ rows, go }: { rows: Link[]; go: Props['go'] }) {
     </div>
   )
 }
-function SearchPanel({ state: s, go, field }: Props & { field: Ref<HTMLInputElement> }) {
-  const [text, setText] = useState('')
-  const term = clean(text)
-  const results: Link[] = pages.map(([key, label]) => [label, key])
-  if (term) {
-    for (const t of s.transfers)
-      results.push([
-        [t.ref, t.client, t.beneficiary, t.externalRef].filter(Boolean).join(' · '),
-        'transactions',
-        t.id,
-      ])
-    for (const c of s.finance.clients) results.push([c.name + ' · ' + c.phone, 'clients', c.id])
-    for (const o of s.orders) results.push([o.ref + ' · ' + o.recipient, 'orders', o.id])
-    for (const r of s.finance.receipts)
-      results.push([r.ref + ' · ' + r.client, 'transactions', r.transferId])
+function find(s: State, go: Props['go'], query: string) {
+  const term = clean(query)
+  const results: LocalResult[] = []
+  function add(title: string, kind: string, page: string, id?: string) {
+    if (term && clean(title).includes(term))
+      results.push({ title, kind, open: () => go(page, id) })
   }
-  const matches = results.filter(([label]) => clean(label).includes(term))
-  return (
-    <div className="stack">
-      <label>
-        Référence, nom ou rubrique
-        <input
-          ref={field}
-          type="search"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.nativeEvent.isComposing || !matches[0]) return
-            // La fermeture rend le focus au bouton précédent avant l’action native d’Entrée.
-            e.preventDefault()
-            go(matches[0][1], matches[0][2])
-          }}
-        />
-      </label>
-      {!matches.length && <p role="status">Aucun résultat dans cet établissement.</p>}
-      <Links rows={matches.slice(0, 30)} go={go} />
-      {matches.length > 30 && (
-        <p className="note">Précisez la recherche pour voir les autres résultats.</p>
-      )}
-    </div>
-  )
+  for (const [key, label] of pages) add(label, 'Navigation', key)
+  for (const t of s.transfers)
+    add(
+      [t.ref, t.client, t.beneficiary, t.externalRef].filter(Boolean).join(' · '),
+      'Transfert',
+      'transactions',
+      t.id,
+    )
+  for (const c of s.finance.clients) add(c.name + ' · ' + c.phone, 'Client', 'clients', c.id)
+  for (const o of s.orders) add(o.ref + ' · ' + o.recipient, 'Ordre de retrait', 'orders', o.id)
+  for (const r of s.finance.receipts)
+    add(r.ref + ' · ' + r.client, 'Reçu', 'transactions', r.transferId)
+  return results
 }
 function Navigation({ page, go }: Pick<Props, 'page' | 'go'>) {
   const link = ([key, label, Icon]: Item) => (
@@ -205,11 +185,6 @@ export default function Shell(props: Props & { user: AuthUser; notice: string })
   const notices = reminders(state, saved?.notifications)
   const initials = ((user.firstName?.[0] ?? '') + (user.lastName?.[0] ?? '')).toUpperCase() || 'C'
   const main = useRef<HTMLElement>(null)
-  const searchField = useRef<HTMLInputElement>(null)
-  // Le dialogue natif choisit son premier bouton à l’ouverture, après le montage du champ.
-  useEffect(() => {
-    if (panel === 'search') searchField.current?.focus()
-  }, [panel])
   const company = state.companyName
   const name = saved?.preferredName || user.firstName || state.name
   const title = pages.find(([key]) => key === page)?.[1] ?? 'Accueil'
@@ -429,9 +404,7 @@ export default function Shell(props: Props & { user: AuthUser; notice: string })
         <TransactionPin companyId={state.companyId} userId={user.id} onClose={close} />
       )}
       {panel === 'search' && (
-        <Dialog title="Rechercher dans Akera" onClose={close}>
-          <SearchPanel {...props} go={open} field={searchField} />
-        </Dialog>
+        <LocalSearch find={(query) => find(state, open, query)} close={close} />
       )}
       {panel === 'menu' && (
         <Dialog title={company} onClose={close}>

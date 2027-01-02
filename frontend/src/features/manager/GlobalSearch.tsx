@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { ChevronRight, Search } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { http } from '../../shared/api/http'
 import { useAuthStore } from '../auth/store'
 import { useCompaniesStore } from '../companies/store'
 import { searchRegister, type SearchResult } from './managerSearch'
 import type { ManagerProps, ManagerState } from './types'
-import './globalSearch.css'
+import Finder from './Finder'
+import { useFinder } from './useFinder'
 
 type Props = {
   companyId: string
@@ -14,7 +14,6 @@ type Props = {
   close: () => void
 }
 
-const batch = 15
 const unavailable = 'Recherche indisponible. Vérifiez votre accès à l’entreprise.'
 
 export default function GlobalSearch({ companyId, userId, go, close }: Props) {
@@ -36,23 +35,14 @@ export default function GlobalSearch({ companyId, userId, go, close }: Props) {
 }
 
 function SearchBox({ companyId, userId, go, close, session }: Required<Props> & { session: string }) {
-  const input = useRef<HTMLInputElement>(null)
-  const id = useId()
-  const [query, setQuery] = useState('')
+  const field = useFinder()
+  const { input, query, reset } = field
   const [attempt, setAttempt] = useState(0)
   const [matches, setMatches] = useState<SearchResult[] | 'error'>()
-  const [current, setCurrent] = useState(0)
-  const [limit, setLimit] = useState(batch)
   const term = query.trim()
-  const rows = Array.isArray(matches) ? matches.slice(0, limit) : []
-  const loading = !!term && matches === undefined
 
-  function reset() {
-    setMatches(undefined)
-    setCurrent(0)
-    setLimit(batch)
-  }
   function retry() {
+    setMatches(undefined)
     reset()
     setAttempt((n) => n + 1)
     input.current?.focus()
@@ -60,6 +50,7 @@ function SearchBox({ companyId, userId, go, close, session }: Required<Props> & 
   useEffect(() => {
     const frame = requestAnimationFrame(() => input.current?.focus())
     const refresh = () => {
+      setMatches(undefined)
       reset()
       setAttempt((n) => n + 1)
     }
@@ -70,7 +61,7 @@ function SearchBox({ companyId, userId, go, close, session }: Required<Props> & 
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('focus', refresh)
     }
-  }, [])
+  }, [input, reset])
 
   useEffect(() => {
     if (!term || document.hidden) return
@@ -108,104 +99,23 @@ function SearchBox({ companyId, userId, go, close, session }: Required<Props> & 
       return close()
     go(row.page, row.selected)
   }
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing) return
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      close()
-    }
-    if (!rows.length) return
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      pick(rows[current])
-    }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      const next = (current + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
-      setCurrent(next)
-      document.getElementById(id + '-' + next)?.scrollIntoView?.({ block: 'nearest' })
-    }
-  }
-
   return (
-    <div className="akm-finder">
-      <label className="finder-input">
-        <Search size={18} aria-hidden />
-        <input
-          type="search"
-          ref={input}
-          maxLength={120}
-          role="combobox"
-          aria-label="Rechercher dans Akera"
-          aria-autocomplete="list"
-          aria-controls={id}
-          aria-expanded={!!rows.length}
-          aria-activedescendant={rows.length ? id + '-' + current : undefined}
-          placeholder="Nom, référence ou page"
-          autoComplete="off"
-          spellCheck={false}
-          value={query}
-          onChange={(e) => {
-            if (term !== e.target.value.trim()) reset()
-            setQuery(e.target.value)
-          }}
-          onKeyDown={onKey}
-        />
-      </label>
-      {matches === 'error' ? (
-        <div className="stack">
-          <p role="alert">{unavailable}</p>
-          <button type="button" className="btn" onClick={retry}>
-            Réessayer
-          </button>
-        </div>
-      ) : (
-        <p className="note" role="status">
-          {!term
-            ? 'Recherchez dans les pages et les dossiers de l’entreprise active.'
-            : loading
-              ? 'Recherche en cours…'
-              : !matches?.length
-                ? 'Aucun résultat dans cette entreprise.'
-                : matches.length + (matches.length === 1 ? ' résultat' : ' résultats')}
-        </p>
-      )}
-      <div id={id} role="listbox" aria-label="Résultats" aria-busy={loading} hidden={!rows.length}>
-        {rows.map((row, i) => (
-          <div
-            id={id + '-' + i}
-            key={i}
-            role="option"
-            aria-selected={current === i}
-            onClick={() => pick(row)}
-          >
-            <span>
-              <strong>{row.title}</strong>
-              <small>
-                {row.kind}
-                {row.detail && ' · ' + row.detail}
-              </small>
-            </span>
-            <ChevronRight size={16} aria-hidden />
+    <Finder
+      field={field}
+      matches={matches === 'error' ? undefined : matches}
+      pick={pick}
+      close={close}
+      onChange={() => setMatches(undefined)}
+      error={
+        matches === 'error' ? (
+          <div className="stack">
+            <p role="alert">{unavailable}</p>
+            <button type="button" className="btn" onClick={retry}>
+              Réessayer
+            </button>
           </div>
-        ))}
-      </div>
-      {Array.isArray(matches) && matches.length > rows.length && (
-        <button
-          className="btn quiet"
-          type="button"
-          onClick={() => {
-            setLimit(limit + batch)
-            setCurrent(rows.length)
-            input.current?.focus()
-            requestAnimationFrame(() =>
-              document.getElementById(id + '-' + rows.length)?.scrollIntoView({ block: 'nearest' }),
-            )
-          }}
-        >
-          Afficher plus de résultats
-        </button>
-      )}
-    </div>
+        ) : null
+      }
+    />
   )
 }

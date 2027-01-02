@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Activity as ActivityIcon,
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { clean, formatRate } from '../correspondent/transferData'
 import Dialog, { money } from '../manager/Dialog'
+import { LocalSearch, type LocalResult } from '../manager/Finder'
 import { labels } from './accessData'
 import { useLocalPin, useLocalProfile } from './localProfile'
 import Account from './Account'
@@ -65,67 +66,22 @@ function menu(s: State) {
 }
 
 type LinkProps = { state: State; go: OperationProps['navigate']; hidden: boolean }
-function Find({ state, go, input }: LinkProps & { input: RefObject<HTMLInputElement | null> }) {
-  const [query, setQuery] = useState('')
-  const matches: { name: string; ref: string; open: () => void }[] = []
-  for (const [key, label] of menu(state))
-    matches.push({ name: label, ref: 'Navigation', open: () => go(key) })
+function find(state: State, go: LinkProps['go'], query: string) {
+  const term = clean(query)
+  const results: LocalResult[] = []
+  function add(title: string, kind: string, page: Page, id?: string, detail?: string) {
+    if (term && clean(title + ' ' + (detail ?? kind)).includes(term))
+      results.push({ title, kind, detail, open: () => go(page, id) })
+  }
+  for (const [key, label] of menu(state)) add(label, 'Navigation', key)
   for (const t of state.transfers)
-    matches.push({
-      name: t.client + ' → ' + t.beneficiary,
-      ref: t.ref,
-      open: () => go('detail', t.id),
-    })
+    add(t.client + ' → ' + t.beneficiary, 'Transfert', 'detail', t.id, t.ref)
   for (const c of state.clients)
-    matches.push({
-      name: c.name,
-      ref: c.phone,
-      open: () => go(state.permissions.includes('advance') ? 'clients' : 'repay', c.id),
-    })
-  for (const o of state.orders)
-    matches.push({ name: o.recipient, ref: o.ref, open: () => go('orders', o.id) })
+    add(c.name, 'Client', state.permissions.includes('advance') ? 'clients' : 'repay', c.id, c.phone)
+  for (const o of state.orders) add(o.recipient, 'Ordre de retrait', 'orders', o.id, o.ref)
   for (const r of state.activity)
-    if (!r.transferId)
-      matches.push({
-        name: r.name,
-        ref: r.ref,
-        open: () => go(r.mine ? 'activity' : 'reports', r.ref),
-      })
-  const rows = matches
-    .filter((m) => clean(m.name + ' ' + m.ref).includes(clean(query)))
-    .slice(0, 30)
-  return (
-    <div className="stack">
-      <label>
-        Rechercher
-        <input
-          type="search"
-          ref={input}
-          placeholder="Nom, référence ou action"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              rows[0]?.open()
-            }
-          }}
-        />
-      </label>
-      <div>
-        {rows.map((m, i) => (
-          <button className="choice" key={i} onClick={m.open}>
-            <span className="grow">
-              {m.name}
-              <small>{m.ref}</small>
-            </span>
-            <ChevronRight size={16} />
-          </button>
-        ))}
-        {!rows.length && <p role="status">Aucun résultat dans cet établissement.</p>}
-      </div>
-    </div>
-  )
+    if (!r.transferId) add(r.name, 'Activité', r.mine ? 'activity' : 'reports', r.ref, r.ref)
+  return results
 }
 
 function Home({
@@ -226,11 +182,6 @@ export default function Shell(props: Props) {
   const [hidden, setHidden] = useState(false)
   const [updating, setUpdating] = useState(false)
   const main = useRef<HTMLElement>(null)
-  const searchInput = useRef<HTMLInputElement>(null)
-  // Focus only after the child dialog has run showModal().
-  useEffect(() => {
-    if (panel === 'search') searchInput.current?.focus()
-  }, [panel])
   const profile = useLocalProfile(state.companyId, state.memberId)
   const pin = useLocalPin(state.companyId, state.memberId)
   const entries = menu(state)
@@ -478,9 +429,7 @@ export default function Shell(props: Props) {
         </Dialog>
       )}
       {panel === 'search' && (
-        <Dialog title="Rechercher dans Akera" onClose={() => setPanel(undefined)}>
-          <Find input={searchInput} state={state} go={go} hidden={hidden} />
-        </Dialog>
+        <LocalSearch find={(query) => find(state, go, query)} close={() => setPanel(undefined)} />
       )}
       {children}
     </div>

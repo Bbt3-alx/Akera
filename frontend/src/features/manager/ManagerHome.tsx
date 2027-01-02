@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -27,6 +27,13 @@ const label = new Intl.DateTimeFormat('fr-FR', {
   month: 'short',
   timeZone: 'Africa/Bamako',
 })
+const fullDate = new Intl.DateTimeFormat('fr-FR', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'Africa/Bamako',
+})
 
 // Les deux guichets sont à UTC. Dérouler les mouvements à rebours depuis le disponible observé.
 function balances({ movements, cash, openedAt }: ManagerState) {
@@ -41,7 +48,7 @@ function balances({ movements, cash, openedAt }: ManagerState) {
   const daily = []
   let value = cash.main
   for (let i = end; i > end - 30 && i >= first; i--) {
-    daily.push({ date: label.format(i * day), value })
+    daily.push({ date: label.format(i * day), at: i * day, value })
     value -= deltas.get(i) ?? 0
   }
   return { daily: daily.reverse(), change: cash.main - value }
@@ -49,6 +56,7 @@ function balances({ movements, cash, openedAt }: ManagerState) {
 
 function History({ values }: { values: ReturnType<typeof balances>['daily'] }) {
   const id = useId()
+  const [active, setActive] = useState<number | null>(null)
   if (values.length < 2)
     return <div className="empty note">La courbe sera disponible après deux jours d’activité.</div>
   const amounts = values.map((d) => d.value)
@@ -60,11 +68,36 @@ function History({ values }: { values: ReturnType<typeof balances>['daily'] }) {
     .map((n, i) => {
       if (!i) return 'M0,' + y(n)
       return (
-        'C' + [(i - 0.58) * step, y(amounts[i - 1]), (i - 0.42) * step, y(n), i * step, y(n)].join(' ')
+        'C' +
+        [(i - 0.58) * step, y(amounts[i - 1]), (i - 0.42) * step, y(n), i * step, y(n)].join(' ')
       )
     })
     .join(' ')
-  const ticks = new Set(Array.from({ length: 5 }, (_, i) => Math.round((i * (values.length - 1)) / 4)))
+  const ticks = new Set(
+    Array.from({ length: 5 }, (_, i) => Math.round((i * (values.length - 1)) / 4)),
+  )
+  const last = values.length - 1
+  const index = Math.min(active ?? last, last)
+  const selected = values[index]
+  const date = fullDate.format(selected.at)
+  const amount = money(selected.value)
+  const x = (100 * index) / last + '%'
+  function point(event: PointerEvent<HTMLDivElement>) {
+    const { left, width } = event.currentTarget.getBoundingClientRect()
+    if (!width) return
+    const nearest = Math.round(((event.clientX - left) / width) * last)
+    setActive(Math.max(0, Math.min(last, nearest)))
+  }
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    const { key } = event
+    if (key === 'Home') setActive(0)
+    else if (key === 'End') setActive(last)
+    else if (key === 'ArrowLeft' || key === 'ArrowDown') setActive(Math.max(0, index - 1))
+    else if (key === 'ArrowRight' || key === 'ArrowUp') setActive(Math.min(last, index + 1))
+    else if (key === 'Escape') setActive(null)
+    else return
+    event.preventDefault()
+  }
   return (
     <figure
       className="chart blue"
@@ -79,22 +112,73 @@ function History({ values }: { values: ReturnType<typeof balances>['daily'] }) {
         money(max)
       }
     >
-      <svg aria-hidden="true" className="trend" viewBox="0 0 460 160" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id={id} x2="0" y2="1">
-            <stop stopColor="currentColor" stopOpacity=".28" />
-            <stop offset="1" stopColor="currentColor" stopOpacity=".035" />
-          </linearGradient>
-        </defs>
-        <path d={path + ' L460,160 L0,160 Z'} fill={'url(#' + id + ')'} />
-        <path
-          d={path}
-          vectorEffect="non-scaling-stroke"
-          stroke="currentColor"
-          strokeWidth="1.1"
-          fill="none"
-        />
-      </svg>
+      <div
+        className="balance-plot"
+        role="slider"
+        tabIndex={0}
+        aria-label="Solde quotidien de la caisse principale"
+        aria-valuemin={1}
+        aria-valuemax={values.length}
+        aria-valuenow={index + 1}
+        aria-valuetext={date + ', ' + amount}
+        onPointerMove={point}
+        onPointerDown={(event) => {
+          event.currentTarget.focus({ preventScroll: true })
+          point(event)
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType !== 'touch') setActive(null)
+        }}
+        onPointerCancel={() => setActive(null)}
+        onFocus={() => setActive((day) => day ?? last)}
+        onBlur={() => setActive(null)}
+        onKeyDown={navigate}
+      >
+        <svg
+          aria-hidden="true"
+          className="trend"
+          viewBox="0 0 460 160"
+          preserveAspectRatio="none"
+          style={
+            active === null
+              ? undefined
+              : {
+                  maskImage:
+                    'linear-gradient(to right, black ' + x + ', rgb(0 0 0 / 35%) ' + x + ')',
+                }
+          }
+        >
+          <defs>
+            <linearGradient id={id} x2="0" y2="1">
+              <stop stopColor="currentColor" stopOpacity=".28" />
+              <stop offset="1" stopColor="currentColor" stopOpacity=".035" />
+            </linearGradient>
+          </defs>
+          <path d={path + ' L460,160 L0,160 Z'} fill={'url(#' + id + ')'} />
+          <path
+            d={path}
+            vectorEffect="non-scaling-stroke"
+            stroke="currentColor"
+            strokeWidth="1.1"
+            fill="none"
+          />
+        </svg>
+        {active !== null && (
+          <div className="balance-cursor" aria-hidden="true">
+            <span className="balance-guide" style={{ left: x }} />
+            <span
+              className="balance-point"
+              style={{ left: x, top: (y(selected.value) / 160) * 100 + '%' }}
+            />
+            <div className="balance-caption">
+              <div className="balance-tip" style={{ left: x, transform: 'translateX(-' + x + ')' }}>
+                {date}
+                <strong>{amount}</strong>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
       <figcaption className="keys">
         {Array.from(ticks, (i) => (
           <span key={i}>{values[i].date}</span>
@@ -172,8 +256,12 @@ function Balance({ state, go, hidden }: ManagerProps) {
 
 function TreasurySummary({ state, go, hidden }: ManagerProps) {
   const { reserves, transits } = state
-  const blocked = transits.filter((t) => t.status === 'blocked').reduce((sum, t) => sum + t.amount, 0)
-  const pending = transits.filter((t) => t.status === 'pending').reduce((sum, t) => sum + t.amount, 0)
+  const blocked = transits
+    .filter((t) => t.status === 'blocked')
+    .reduce((sum, t) => sum + t.amount, 0)
+  const pending = transits
+    .filter((t) => t.status === 'pending')
+    .reduce((sum, t) => sum + t.amount, 0)
   const account = (
     Icon: LucideIcon,
     text: string,
@@ -214,7 +302,9 @@ function TreasurySummary({ state, go, hidden }: ManagerProps) {
   )
 }
 
-export default function ManagerHome(props: ManagerProps & { firstName: string; quick: () => void }) {
+export default function ManagerHome(
+  props: ManagerProps & { firstName: string; quick: () => void },
+) {
   const { firstName, quick, state, hidden, go } = props
   const rows = [...state.transfers].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 5)
   const incidents = state.incidents.filter((i) => !i.closedAt).length

@@ -679,14 +679,38 @@ it('place le curseur dans la recherche après ouverture du dialogue, au clic et 
   const trigger = node('[aria-label="Rechercher dans Akera"]')
   trigger.focus()
   act(() => trigger.click())
-  expect(document.activeElement).toBe(node('dialog input[type=search]'))
+  expect(document.activeElement).toBe(node('dialog.sheet.center .akm-finder [role=combobox]'))
   click('dialog [aria-label=Fermer]')
   expect(document.activeElement).toBe(trigger)
   act(() => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
   })
-  expect(document.activeElement).toBe(node('dialog input[type=search]'))
+  expect(document.activeElement).toBe(node('dialog.sheet.center .akm-finder [role=combobox]'))
   open.mockRestore()
+})
+
+it('parcourt les transferts dans la recherche centrée et ouvre le résultat sélectionné', () => {
+  const p = fixture('transactions')
+  const user = { id: 'user', firstName: 'Moussa', lastName: 'Diallo', email: 'm@example.test', isVerified: true }
+  act(() => root.render(<Shell {...p} user={user} notice="" />))
+  click('button[aria-label="Rechercher dans Akera"]')
+  const input = node('dialog.sheet.center [role=combobox]')
+  const selected = () => node('dialog [role=option][aria-selected=true]')
+  const press = (key: string) =>
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    })
+  expect(input.getAttribute('aria-expanded')).toBe('false')
+  enter('dialog input', 'TR-00')
+  expect(host.querySelectorAll('dialog [role=option]')).toHaveLength(3)
+  expect(selected().textContent).toContain('TR-003')
+  press('ArrowDown')
+  expect(document.activeElement).toBe(input)
+  expect(selected().textContent).toContain('TR-002')
+  expect(input.getAttribute('aria-activedescendant')).toBe(selected().id)
+  press('Enter')
+  expect(p.go).toHaveBeenCalledExactlyOnceWith('transactions', 'two')
+  expect(host.querySelector('dialog')).toBeNull()
 })
 
 it('consomme Entrée dans la recherche pour ne pas activer aussi le bouton de retour du focus', () => {
